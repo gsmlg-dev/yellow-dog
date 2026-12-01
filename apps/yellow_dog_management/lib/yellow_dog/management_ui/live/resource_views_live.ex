@@ -69,7 +69,11 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
   defp close(socket), do: assign(socket, editing: nil, form: nil)
 
   defp reload(socket) do
-    assign(socket, views: DnsViews.resources(), workers: Domain.list_workers())
+    assign(socket,
+      views: DnsViews.resources(),
+      fallback: DnsViews.fallback(),
+      workers: Domain.list_workers()
+    )
   end
 
   defp open(%{assigns: %{workers: []}} = socket, _view), do: socket
@@ -163,8 +167,7 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
           >Add DNS View</button>
         </div>
         <p :if={@workers == []}>Register a Worker to assign a View.</p>
-        <p :if={@views == []}>No DNS Views configured.</p>
-        <table :if={@views != []} id="dns-view-resources" class="table">
+        <table id="dns-view-resources" class="table">
           <thead>
             <tr>
               <th>Name</th><th>Priority</th><th>Recursion</th><th>Workers</th><th>Actions</th>
@@ -172,7 +175,12 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
           </thead>
           <tbody>
             <tr :for={view <- @views} id={"dns-view-#{view["id"]}"}>
-              <td>{view["name"]} <span :if={not view["enabled"]}>Disabled</span></td>
+              <td>
+                <.link navigate={"/management/dns/views/#{view["id"]}/zones"} class="link">
+                  {view["name"]}
+                </.link>
+                <span :if={not view["enabled"]}>Disabled</span>
+              </td>
               <td>{view["priority"]}</td>
               <td>{if view["recursion_enabled"], do: "Enabled", else: "Disabled"}</td>
               <td>
@@ -193,6 +201,17 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
                   phx-value-id={view["id"]}
                 >Delete</button>
               </td>
+            </tr>
+            <tr id="dns-view-fallback">
+              <td>
+                <.link navigate="/management/dns/views/fallback/zones" class="link">
+                  {@fallback["id"]}
+                </.link>
+              </td>
+              <td>Last · No ACL</td>
+              <td>{if @fallback["recursion_enabled"], do: "Enabled", else: "Disabled"}</td>
+              <td>All Workers</td>
+              <td></td>
             </tr>
           </tbody>
         </table>

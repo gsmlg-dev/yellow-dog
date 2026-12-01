@@ -11,7 +11,7 @@ defmodule YellowDog.ManagementUI.Navigation do
 
   @sections [
     %{id: :nodes, label: "Node Management", path: "/management/servers", icon: "server-network"},
-    %{id: :data, label: "Data Configuration", path: "/management/zones", icon: "database"},
+    %{id: :data, label: "Data Configuration", path: "/management/dns/views", icon: "database"},
     %{id: :monitoring, label: "Monitoring", path: "/management", icon: "monitor-dashboard"},
     %{id: :system, label: "System Configuration", path: "/system/process-map", icon: "cog"}
   ]
@@ -30,23 +30,25 @@ defmodule YellowDog.ManagementUI.Navigation do
   ]
 
   @routes [
-    {:data, :dns_zones,
-     [
-       ["management", "zones", "new", "cloud"],
-       ["management", "zones", :zone_id, "sync"]
-       | for(
-           prefix <- [["management", "zones"], ["server", :server_id, "dns", "zones"]],
-           suffix <- @zone_suffixes,
-           do: prefix ++ suffix
-         )
-     ]},
-    {:data, :dns_forward_zones, [["management", "dns", "forward-zones"]]},
     {:data, :dns_views,
      [
        ["management", "dns", "views"],
        ["server", :server_id, "dns", "views"],
-       ["server", :server_id, "dns", "views", :service_id]
-     ]},
+       ["server", :server_id, "dns", "views", :service_id],
+       ["management", "zones", "new", "cloud"],
+       ["management", "zones", :zone_id, "sync"],
+       ["management", "dns", "forward-zones"]
+     ] ++
+       for(
+         prefix <- [["management", "zones"], ["server", :server_id, "dns", "zones"]],
+         suffix <- @zone_suffixes,
+         do: prefix ++ suffix
+       ) ++
+       for(
+         suffix <- [["new", "cloud"], ["forwarding"], [:zone_id, "sync"] | @zone_suffixes],
+         suffix != ["new"],
+         do: ["management", "dns", "views", :view_id, "zones" | suffix]
+       )},
     {:data, :dns_acls,
      [
        ["management", "dns", "acl"],
@@ -138,13 +140,6 @@ defmodule YellowDog.ManagementUI.Navigation do
 
     [
       group("DNS", [
-        available(:dns_zones, "Zones and records", "folder-outline", "/management/zones"),
-        available(
-          :dns_forward_zones,
-          "Forward zones",
-          "server-network",
-          "/management/dns/forward-zones"
-        ),
         available(:dns_views, "Views", "eye", "/management/dns/views"),
         contextual(
           :dns_acls,

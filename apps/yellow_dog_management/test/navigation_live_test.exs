@@ -122,9 +122,9 @@ defmodule YellowDog.Management.NavigationLiveTest do
     base = "/server/nav-worker/dns"
 
     for {path, item} <- [
-          {"#{base}/zones/import", "dns_zones"},
-          {"#{base}/zones/#{zone["id"]}/records/bulk", "dns_zones"},
-          {"#{base}/zones/#{zone["id"]}/records/0/edit", "dns_zones"},
+          {"#{base}/zones/import", "dns_views"},
+          {"#{base}/zones/#{zone["id"]}/records/bulk", "dns_views"},
+          {"#{base}/zones/#{zone["id"]}/records/0/edit", "dns_views"},
           {"#{base}/views/#{service["id"]}", "dns_views"},
           {"#{base}/acl/#{service["id"]}", "dns_acls"}
         ] do
@@ -146,19 +146,16 @@ defmodule YellowDog.Management.NavigationLiveTest do
         |> LazyHTML.query("#app-sidebar-navigation a[aria-current='page']")
 
       assert LazyHTML.attribute(active, "data-nav-item") == [item]
-      assert has_element?(view, "[data-nav-item='dns_zones'][href='/management/zones']")
+      refute has_element?(view, "[data-nav-item='dns_zones']")
 
-      if item in ["dns_views", "dns_acls"] do
-        assert has_element?(
-                 view,
-                 "[data-nav-item='dns_views'][href='/management/dns/views']"
-               )
+      assert has_element?(view, "[data-nav-item='dns_views'][href='/management/dns/views']")
 
-        assert has_element?(
-                 view,
-                 "[data-nav-item='dns_acls'][href='#{base}/acl/#{service["id"]}']"
-               )
-      end
+      acl_path =
+        if path =~ service["id"],
+          do: "#{base}/acl/#{service["id"]}",
+          else: "#{base}/acl"
+
+      assert has_element?(view, "[data-nav-item='dns_acls'][href='#{acl_path}']")
     end
   end
 
@@ -195,11 +192,11 @@ defmodule YellowDog.Management.NavigationLiveTest do
        %{conn: conn} do
     mutate("create_worker", %{"id" => "nav-unselected", "name" => "Unselected Worker"})
 
-    for path <- ["/management/zones", "/management/dns/views"] do
+    for path <- ["/management/dns/views/fallback/zones", "/management/dns/views"] do
       {:ok, view, _} = live(conn, path)
       refute has_element?(view, "#server-selection-form")
       assert has_element?(view, "[data-nav-item='dns_views'][href='/management/dns/views']")
-      assert has_element?(view, "[data-nav-item='dns_zones'][href='/management/zones']")
+      refute has_element?(view, "[data-nav-item='dns_zones']")
     end
   end
 

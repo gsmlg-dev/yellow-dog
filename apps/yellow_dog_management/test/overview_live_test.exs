@@ -41,7 +41,7 @@ defmodule YellowDog.Management.OverviewLiveTest do
 
       for {path, label} <- [
             {"/management/servers", "Manage Servers"},
-            {"/management/zones", "Manage DNS Zones"},
+            {"/management/dns/views", "Manage DNS Views"},
             {"/management/config", "Manage Configuration"},
             {"/management/events", "View All Events"}
           ] do

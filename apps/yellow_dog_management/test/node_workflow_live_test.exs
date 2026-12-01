@@ -130,8 +130,7 @@ defmodule YellowDog.Management.NodeWorkflowLiveTest do
 
     refute has_element?(policy, "[name='service[recursion]']")
     refute has_element?(policy, "[name='service[forward_zones]']")
-    assert has_element?(policy, "a[href='/management/dns/views']")
-    assert has_element?(policy, "a[href='/management/dns/forward-zones']")
+    assert has_element?(policy, "a[href='/management/dns/views']", "Manage DNS Views and Zones")
 
     submit(policy, "save_service", %{
       "service" => %{"allow_query" => "10.10.10.5/24\n192.168.0.0/16"}

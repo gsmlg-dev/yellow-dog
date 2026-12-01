@@ -2,8 +2,8 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
   use YellowDog.ManagementUI, :live_view
 
   alias YellowDog.ConfigSpec
-  alias YellowDog.Management.{DnsRecordText, Domain}
-  alias YellowDog.ManagementUI.Hooks.CurrentPath
+  alias YellowDog.Management.{DnsRecordText, DnsViews, Domain, ZoneAssignmentChoices}
+  alias YellowDog.ManagementUI.{CloudDnsForms, Hooks.CurrentPath, Submission}
 
   @max_toml_bytes 1_048_576
 
@@ -16,6 +16,8 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
        page_title: "Import Zone",
        workers: Domain.list_workers(),
        server_id: nil,
+       view_id: nil,
+       modal: nil,
        scope_error: nil,
        base_path: "/management/zones",
        source_form: to_form(%{"toml" => ""}, as: "import"),
@@ -35,17 +37,22 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
     path_params = CurrentPath.route_path_params(socket, uri)
     server_id = path_params["server_id"]
 
+    view_id = path_params["view_id"]
+
     base_path =
-      if server_id,
-        do: "/server/#{URI.encode(server_id, &URI.char_unreserved?/1)}/dns/zones",
-        else: "/management/zones"
+      cond do
+        view_id -> "/management/dns/views/#{URI.encode(view_id, &URI.char_unreserved?/1)}/zones"
+        server_id -> "/server/#{URI.encode(server_id, &URI.char_unreserved?/1)}/dns/zones"
+        true -> "/management/zones"
+      end
 
     {:noreply,
      socket
      |> clear_preview()
      |> assign(
        server_id: server_id,
-       scope_error: scope_error(server_id),
+       view_id: view_id,
+       scope_error: scope_error(server_id, view_id),
        base_path: base_path,
        workers: Domain.list_workers(),
        editor_reset: Ecto.UUID.generate(),
@@ -113,8 +120,68 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
     end
   end
 
-  def handle_event("import_zone", %{"import" => params} = event, socket) when is_map(params) do
-    worker_error = scope_error(socket.assigns.server_id)
+  def handle_event(
+        "import_zone",
+        %{"import" => %{"resource_id" => id}, "_preview" => preview},
+        %{assigns: %{view_id: view_id, preview_id: preview}} = socket
+      )
+      when is_binary(view_id) and is_binary(preview) do
+    with {:ok, resource} <- selected_resource(socket.assigns.resources, id),
+         {:ok, view} <- DnsViews.get_resource(view_id) do
+      workers =
+        view["worker_ids"]
+        |> ZoneAssignmentChoices.dns_workers()
+
+      form = %{
+        id: "zone-import-#{Ecto.UUID.generate()}",
+        title: "Import #{resource["content"]["name"]}",
+        schema: %{
+          type: "object",
+          additionalProperties: false,
+          required: ["worker_ids"],
+          properties: %{"worker_ids" => CloudDnsForms.worker_field(workers)}
+        },
+        initial: %{"worker_ids" => []}
+      }
+
+      {:noreply, socket |> Submission.new() |> assign(:modal, %{form: form, resource: resource})}
+    else
+      {:error, error} -> {:noreply, assign(socket, :errors, error_messages(error))}
+    end
+  end
+
+  def handle_event(
+        "submit_modal",
+        %{"worker_ids" => workers},
+        %{assigns: %{view_id: view_id, modal: %{resource: resource}}} = socket
+      ) do
+    payload = %{"content" => resource["content"], "view_id" => view_id, "worker_ids" => workers}
+
+    {socket, key} =
+      Submission.prepare(socket, "create_zone", payload, socket.assigns.submission_id)
+
+    case YellowDog.ManagementUI.Commands.command(socket, "create_zone", payload, key) do
+      {:ok, zone} ->
+        {:reply, %{},
+         socket
+         |> assign(:modal, nil)
+         |> put_flash(:info, "DNS zone imported.")
+         |> push_navigate(to: "#{socket.assigns.base_path}/#{zone["id"]}/records")}
+
+      {:error, %{message: message}} ->
+        {:reply, %{error: message}, socket}
+    end
+  end
+
+  def handle_event("close_modal", _, socket), do: {:noreply, assign(socket, :modal, nil)}
+
+  def handle_event(
+        "import_zone",
+        %{"import" => params} = event,
+        %{assigns: %{view_id: nil}} = socket
+      )
+      when is_map(params) do
+    worker_error = scope_error(socket.assigns.server_id, nil)
 
     with nil <- worker_error,
          true <- is_binary(event["_preview"]) && event["_preview"] == socket.assigns.preview_id,
@@ -182,6 +249,7 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
   defp clear_preview(socket) do
     assign(socket,
       plan: nil,
+      modal: nil,
       resources: [],
       selected_resource: nil,
       preview_id: nil,
@@ -210,9 +278,16 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
   defp selected_resource(_resources, _resource_id),
     do: {:error, ["Select a DNS resource from the validated WorkerPlan."]}
 
-  defp scope_error(nil), do: nil
+  defp scope_error(_server_id, view_id) when is_binary(view_id) do
+    case DnsViews.get_resource(view_id) do
+      {:ok, _view} -> nil
+      {:error, error} -> error.message
+    end
+  end
 
-  defp scope_error(server_id) do
+  defp scope_error(nil, nil), do: nil
+
+  defp scope_error(server_id, nil) do
     case Domain.get_worker(server_id) do
       {:ok, _worker} -> nil
       {:error, error} -> error.message <> ". Zone import is disabled for this selection."
@@ -244,7 +319,7 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
         <h1>Import Zone</h1>
         <div class="management-actions">
           <.link navigate={@base_path} class="btn btn-ghost">Zones</.link>
-          <.link navigate={@base_path <> "/new"} class="btn btn-primary">New Zone</.link>
+          <.link :if={!@view_id} navigate={@base_path <> "/new"} class="btn btn-primary">New Zone</.link>
         </div>
         <p class="management-help">
           Import one DNS Zone draft from a shared WorkerPlan TOML export. No Worker is required on
@@ -376,6 +451,7 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
           </div>
         </.card>
       </div>
+      <CloudDnsForms.modal form={@modal && @modal.form} />
     </Layouts.app>
     """
   end

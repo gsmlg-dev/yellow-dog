@@ -557,6 +557,32 @@ defmodule YellowDog.Worker.DnsAdapterTest do
       refute_received {:view_root, _, _}
       refute_received {:view_forward, _}
 
+      catch_all_views = [
+        view("fallback", nil, false, []),
+        view("z-recursive", 10, true, [view_network("allow", primary_clients)]),
+        view("a-local", 10, false, [
+          view_network("deny", ["127.0.0.2/32", "127.0.0.4/32"]),
+          view_network("allow", primary_clients)
+        ])
+      ]
+
+      assert :ok =
+               ProtocolAdapter.update(
+                 adapter,
+                 put_in(service, ["config", "views"], catch_all_views),
+                 resources
+               )
+
+      for transport <- [:udp, :tcp] do
+        for {source, ra} <- [{{127, 0, 0, 1}, 0}, {{127, 0, 0, 2}, 1}, {{127, 0, 0, 3}, 0}] do
+          assert {:ok, %{header: %{aa: 1, ra: ^ra}, anlist: [%{data: %{data: {192, 0, 2, 53}}}]}} =
+                   query(transport, port, "ns1.example.com.", 1, source)
+        end
+
+        assert {:ok, %{header: %{rcode: %{value: <<5::4>>}, ra: 0}, anlist: []}} =
+                 query(transport, port, "ns1.example.com.", 1, {127, 0, 0, 4})
+      end
+
       assert :ok =
                ProtocolAdapter.update(
                  adapter,
@@ -566,6 +592,73 @@ defmodule YellowDog.Worker.DnsAdapterTest do
 
       assert {:ok, %{header: %{rcode: %{value: <<5::4>>}, ra: 0}, anlist: []}} =
                query(:tcp, port, "x.external.test.", 1, {127, 0, 0, 2})
+    end
+
+    test "each client's View sees only its own authoritative and forwarding zones" do
+      local_forwarder =
+        fake_upstream(fn q -> upstream_reply(q, [a_record("x.corp.test.", 1)]) end)
+
+      public_forwarder =
+        fake_upstream(fn q -> upstream_reply(q, [a_record("x.corp.test.", 3)]) end)
+
+      resources =
+        for {view_id, address} <- [{"internal", "192.0.2.1"}, {"fallback", "192.0.2.3"}] do
+          resource(address)
+          |> Map.merge(%{"id" => "zone-#{view_id}", "view_id" => view_id})
+          |> Map.delete("digest")
+        end
+
+      port = free_port()
+
+      service = %{
+        service(port)
+        | "config" => %{
+            "listen" => %{"mode" => "all_ipv4"},
+            "transports" => %{"udp" => %{"port" => port}, "tcp" => %{"port" => port}},
+            "views" => [
+              view("internal", 10, false, [view_network("allow", ["127.0.0.1/32"])]),
+              view("empty", 20, false, [view_network("allow", ["127.0.0.2/32"])]),
+              view("fallback", nil, false, [])
+            ],
+            "forward_zones" => [
+              Map.put(forward("corp.test.", [local_forwarder]), "view_id", "internal"),
+              Map.put(forward("corp.test.", [public_forwarder]), "view_id", "fallback")
+            ]
+          },
+          "resources" => Enum.map(resources, & &1["id"])
+      }
+
+      plan = %{
+        "worker_id" => "test-worker",
+        "schema_version" => 1,
+        "revision" => 1,
+        "services" => [service],
+        "resources" => resources
+      }
+
+      assert {:ok, %{"services" => [service], "resources" => resources}} =
+               ConfigSpec.normalize_plan(plan)
+
+      start_supervised!(
+        {ProtocolAdapter, service: service, resources: resources, data_dir: System.tmp_dir!()}
+      )
+
+      for transport <- [:udp, :tcp] do
+        for client <- [1, 3] do
+          source = {127, 0, 0, client}
+
+          assert {:ok, %{header: %{aa: 1}, anlist: [%{data: %{data: {192, 0, 2, ^client}}}]}} =
+                   query(transport, port, "ns1.example.com.", 1, source)
+
+          assert {:ok, %{header: %{aa: 0}, anlist: [%{data: %{data: {10, 0, 0, ^client}}}]}} =
+                   query(transport, port, "x.corp.test.", 1, source)
+        end
+
+        for name <- ["ns1.example.com.", "x.corp.test."] do
+          assert {:ok, %{header: %{rcode: %{value: <<5::4>>}}, anlist: []}} =
+                   query(transport, port, name, 1, {127, 0, 0, 2})
+        end
+      end
     end
 
     test "authoritative zones still answer with aa=1 when recursion and forwarding are on" do

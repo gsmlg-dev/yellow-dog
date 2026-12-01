@@ -24,6 +24,12 @@ defmodule YellowDog.Management.ZoneAssignmentChoices do
       )
 
     query =
+      case options["worker_ids"] do
+        ids when is_list(ids) -> from([w, _s] in query, where: w.id in ^ids)
+        nil -> query
+      end
+
+    query =
       if search == "" do
         query
       else
@@ -72,6 +78,13 @@ defmodule YellowDog.Management.ZoneAssignmentChoices do
       "displayed" => length(rows),
       "has_next" => page * @page_size < total
     }
+  end
+
+  def dns_workers(worker_ids) do
+    worker_ids
+    |> Enum.map(&%{"worker_id" => &1})
+    |> selected()
+    |> Enum.filter(&(&1["dns_service_count"] == 1))
   end
 
   # These identities are independent of the candidate page. Every selected service

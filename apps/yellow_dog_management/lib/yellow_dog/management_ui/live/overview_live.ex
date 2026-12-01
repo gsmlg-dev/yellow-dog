@@ -53,7 +53,7 @@ defmodule YellowDog.ManagementUI.OverviewLive do
           <.card title="DNS Zones">
             <p class="text-3xl font-bold" id="management-zone-count">{length(@zones)}</p>
             <p class="mb-4 text-on-surface-variant">Shared drafts and immutable resource versions.</p>
-            <.link navigate="/management/zones" class="btn btn-primary">Manage DNS Zones</.link>
+            <.link navigate="/management/dns/views" class="btn btn-primary">Manage DNS Views</.link>
           </.card>
           <.card title="Recent Events">
             <p class="text-3xl font-bold" id="management-recent-event-count">

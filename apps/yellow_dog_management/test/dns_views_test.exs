@@ -32,6 +32,72 @@ defmodule YellowDog.Management.DnsViewsTest do
     %{scope: %{"worker_id" => worker["id"], "service_id" => service["id"]}, default: default}
   end
 
+  test "authoritative zones are scoped to their View and its selected Workers", %{scope: scope} do
+    other = mutate("create_worker", %{"id" => "other-node", "name" => "Other Worker"})
+    other_service = mutate("put_service", Fixtures.service(other["id"], other["revision"]))
+    view = mutate("create_dns_view", create(scope, "internal"))
+    payload = Fixtures.zone()
+    fallback_zone = mutate("create_zone", payload)
+    assert fallback_zone["view_id"] == "fallback"
+
+    scoped = Map.put(payload, "view_id", view["id"])
+    error("invalid_workers", "create_zone", Map.put(scoped, "worker_ids", [other["id"]]))
+    zone = mutate("create_zone", Map.put(scoped, "worker_ids", [scope["worker_id"]]))
+    assert zone["view_id"] == view["id"]
+    assert zone["name"] == fallback_zone["name"]
+    error("conflict", "create_zone", scoped)
+
+    assert [%{"id" => zone_id, "view_id" => view_id}] =
+             Domain.list_zone_catalog(%{"view_id" => view["id"]})["zones"]
+
+    assert {zone_id, view_id} == {zone["id"], view["id"]}
+
+    assert [%{"id" => fallback_id}] =
+             Domain.list_zone_catalog(%{"view_id" => "fallback"})["zones"]
+
+    assert fallback_id == fallback_zone["id"]
+
+    assert [%{"id" => version_id, "version" => 1}] = Domain.list_versions(zone_id)
+
+    assert {:ok, %{"assignments" => [%{"worker_id" => primary_id}]} = assignments} =
+             Domain.get_zone_assignments(zone_id)
+
+    assert primary_id == scope["worker_id"]
+    error("conflict", "delete_dns_view", edit(scope, view))
+
+    assert {:ok, %{"plan" => %{"resources" => [%{"id" => ^zone_id, "view_id" => ^view_id}]}}} =
+             Domain.preview_target(primary_id)
+
+    error("invalid_workers", "assign", %{
+      "worker_id" => other["id"],
+      "service_id" => other_service["id"],
+      "resource_version_id" => version_id,
+      "expected_revision" => other_service["worker_revision"]
+    })
+
+    error("invalid_workers", "set_zone_assignments", %{
+      "zone_id" => zone_id,
+      "expected_assignment_token" => assignments["assignment_token"],
+      "expected_worker_revisions" => assignments["worker_revisions"],
+      "assignments" => [
+        %{
+          "worker_id" => other["id"],
+          "service_id" => other_service["id"],
+          "resource_version_id" => version_id
+        }
+      ]
+    })
+
+    assert {:ok, ^assignments} = Domain.get_zone_assignments(zone_id)
+
+    assert {:ok, %{"plan" => %{"resources" => []}}} = Domain.preview_target(other["id"])
+    mutate("update_dns_view", edit(scope, view, %{"enabled" => false}))
+    assert {:ok, %{"plan" => %{"resources" => []}}} = Domain.preview_target(primary_id)
+
+    assert {:ok, %{"assignments" => [%{"worker_id" => ^primary_id}]}} =
+             Domain.get_zone_assignments(zone_id)
+  end
+
   test "pure rule normalization preserves order, emptiness and canonical desired inputs without writes" do
     before = {receipts(), business_snapshot(), Repo.all(DnsView)}
 
@@ -110,7 +176,8 @@ defmodule YellowDog.Management.DnsViewsTest do
     third = mutate("create_worker", %{"id" => "third-worker", "name" => "Third Worker"})
     original = worker_revisions([scope["worker_id"], second["id"], third["id"]])
     assert DnsViews.resources() == []
-    refute DnsViews.has_assignments?(scope["worker_id"])
+    fallback = %{"id" => "fallback", "recursion_enabled" => false, "client_rules" => []}
+    assert DnsViews.target_views(scope["worker_id"]) == [fallback]
 
     attrs = %{
       "name" => "shared",
@@ -124,13 +191,13 @@ defmodule YellowDog.Management.DnsViewsTest do
       "worker_ids" => [scope["worker_id"], second["id"], scope["worker_id"]]
     }
 
+    assert {:error, %{code: "invalid_request"}} =
+             DnsViews.save_resource(ui_caller(), %{attrs | "name" => "fallback"})
+
     assert {:ok, resource} = DnsViews.save_resource(ui_caller(), attrs)
     id = resource["id"]
     assert resource["worker_ids"] == [second["id"], scope["worker_id"]]
     assert [^resource] = DnsViews.resources()
-    assert DnsViews.has_assignments?(scope["worker_id"])
-    assert DnsViews.has_assignments?(second["id"])
-    refute DnsViews.has_assignments?(third["id"])
 
     assert DnsViews.target_views(second["id"]) == [
              %{
@@ -141,8 +208,12 @@ defmodule YellowDog.Management.DnsViewsTest do
                  %{"action" => "deny", "kind" => "networks", "networks" => ["192.0.2.7/32"]},
                  %{"action" => "allow", "kind" => "any"}
                ]
-             }
+             },
+             fallback
            ]
+
+    assert DnsViews.target_views(scope["worker_id"]) == DnsViews.target_views(second["id"])
+    assert DnsViews.target_views(third["id"]) == [fallback]
 
     assert [%{"id" => ^id, "name" => "shared"}] = DnsViews.references(second["id"], 1)
     assert {:ok, %{"id" => ^id}} = DnsViews.get(scope["worker_id"], scope["service_id"], id)
@@ -165,10 +236,9 @@ defmodule YellowDog.Management.DnsViewsTest do
     assert {:ok, %{"id" => ^id, "revision" => 2} = updated} =
              DnsViews.save_resource(ui_caller(), updated_attrs)
 
-    assert DnsViews.target_views(second["id"]) == []
-    assert DnsViews.has_assignments?(second["id"])
-    refute DnsViews.has_assignments?(scope["worker_id"])
-    assert DnsViews.has_assignments?(third["id"])
+    for worker_id <- Map.keys(original) do
+      assert DnsViews.target_views(worker_id) == [fallback]
+    end
 
     assert worker_revisions(Map.keys(original)) ==
              Map.merge(original, %{
@@ -182,8 +252,7 @@ defmodule YellowDog.Management.DnsViewsTest do
 
     assert {:ok, ^updated} = DnsViews.delete_resource(ui_caller(), id, updated["revision"])
     assert DnsViews.resources() == []
-    refute DnsViews.has_assignments?(second["id"])
-    refute DnsViews.has_assignments?(third["id"])
+    assert DnsViews.target_views(second["id"]) == [fallback]
   end
 
   test "names are unique within one Worker and assignments validate before writing",

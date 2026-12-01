@@ -34,36 +34,27 @@ defmodule YellowDog.ConfigSpec do
 
   @spec normalize_resource(map()) :: {:ok, map()} | {:error, [error()]}
   def normalize_resource(resource) when is_map(resource) do
-    with :ok <- shape(resource, ~w(id type schema_version version content), ~w(digest), []),
+    with :ok <-
+           shape(resource, ~w(id type schema_version version content), ~w(digest view_id), []),
          {:ok, id} <- identity(resource["id"], ["id"]),
          :ok <- equal(resource["type"], "dns_zone", ["type"]),
          :ok <- equal(resource["schema_version"], 1, ["schema_version"]),
          {:ok, version} <- positive(resource["version"], ["version"]),
-         {:ok, content} <- zone(resource["content"], ["content"]) do
+         {:ok, content} <- zone(resource["content"], ["content"]),
+         {:ok, scope} <- optional_field(resource, "view_id", &identity/2, []) do
       digest = semantic_digest(content)
 
       case {Map.has_key?(resource, "digest"), resource["digest"]} do
-        {false, nil} ->
+        declared when declared in [{false, nil}, {true, digest}] ->
           {:ok,
-           %{
+           Map.merge(scope, %{
              "id" => id,
              "type" => "dns_zone",
              "schema_version" => 1,
              "version" => version,
              "content" => content,
              "digest" => digest
-           }}
-
-        {true, ^digest} ->
-          {:ok,
-           %{
-             "id" => id,
-             "type" => "dns_zone",
-             "schema_version" => 1,
-             "version" => version,
-             "content" => content,
-             "digest" => digest
-           }}
+           })}
 
         {true, declared} when is_binary(declared) ->
           err(["digest"], :digest_mismatch, "expected digest does not match normalized content")
@@ -264,7 +255,8 @@ defmodule YellowDog.ConfigSpec do
            allow_query(Map.get(config, "allow_query", []), path ++ ["allow_query"]),
          {:ok, zones} <-
            forward_zones(Map.get(config, "forward_zones", []), path ++ ["forward_zones"]),
-         {:ok, views} <- optional_field(config, "views", &dns_views/2, path) do
+         {:ok, views} <- optional_field(config, "views", &dns_views/2, path),
+         :ok <- view_references(zones, views, path ++ ["forward_zones"]) do
       {:ok,
        Map.merge(views, %{
          "recursion" => recursion,
@@ -275,13 +267,20 @@ defmodule YellowDog.ConfigSpec do
   end
 
   defp dns_views(value, path) do
-    with {:ok, views} <- bounded_list(value, @max_views, path),
+    with {:ok, views} <- bounded_list(value, @max_views + 1, path),
          {:ok, views} <- map_indexed(views, &dns_view/2, path),
          :ok <- unique(views, "id", path),
-         :ok <- single_default_view(views, path) do
+         :ok <- single_default_view(views, path),
+         {:ok, _} <- bounded_list(Enum.reject(views, &fallback_dns_view?/1), @max_views, path) do
       {:ok, Enum.sort_by(views, &{Map.get(&1, "priority", @max_view_priority + 1), &1["id"]})}
     end
   end
+
+  @doc "Identifies the built-in catch-all DNS View in a Worker plan."
+  def fallback_dns_view?(%{"id" => "fallback", "client_rules" => []} = view),
+    do: not is_map_key(view, "priority")
+
+  def fallback_dns_view?(_), do: false
 
   defp dns_view(view, path) when is_map(view) do
     with :ok <- shape(view, ~w(id recursion_enabled client_rules), ["priority"], path),
@@ -637,19 +636,41 @@ defmodule YellowDog.ConfigSpec do
     by_id = Map.new(resources, &{&1["id"], &1})
 
     Enum.reduce_while(services, :ok, fn service, _ ->
-      names = Enum.map(service["resources"], &get_in(by_id[&1], ["content", "name"]))
+      zones = Enum.map(service["resources"], &Map.fetch!(by_id, &1))
+      path = ["services", service["id"], "resources"]
 
-      if length(names) == length(Enum.uniq(names)) do
+      with :ok <- view_references(zones, service["config"], path),
+           :ok <-
+             unique_zone_names(zones, &get_in(&1, ["content", "name"]), path, :duplicate_zone) do
         {:cont, :ok}
       else
-        {:halt,
-         err(
-           ["services", service["id"], "resources"],
-           :duplicate_zone,
-           "one service cannot select two versions of the same DNS zone"
-         )}
+        error -> {:halt, error}
       end
     end)
+  end
+
+  defp view_references(zones, config, path) do
+    views = MapSet.new(Map.get(config, "views", []), & &1["id"])
+
+    case Enum.find(zones, fn
+           %{"view_id" => id} -> not MapSet.member?(views, id)
+           _ -> false
+         end) do
+      nil -> :ok
+      %{"view_id" => id} -> err(path, :missing_reference, "DNS View #{id} is not in this service")
+    end
+  end
+
+  defp unique_zone_names(zones, name, path, code) do
+    overlapping? =
+      zones
+      |> Enum.group_by(name, & &1["view_id"])
+      |> Enum.any?(fn
+        {_name, [_]} -> false
+        {_name, views} -> nil in views or length(Enum.uniq(views)) != length(views)
+      end)
+
+    if overlapping?, do: err(path, code, "DNS zone names must be unique within a view"), else: :ok
   end
 
   defp single_dns_service(services) when length(services) <= 1, do: :ok
@@ -819,16 +840,17 @@ defmodule YellowDog.ConfigSpec do
   defp forward_zones(value, path) do
     with {:ok, list} <- bounded_list(value, @max_forward_zones, path),
          {:ok, zones} <- map_indexed(list, &forward_zone/2, path),
-         :ok <- unique(zones, "name", path, :duplicate_forward_zone) do
-      {:ok, Enum.sort_by(zones, & &1["name"])}
+         :ok <- unique_zone_names(zones, & &1["name"], path, :duplicate_forward_zone) do
+      {:ok, Enum.sort_by(zones, &{&1["name"], &1["view_id"]})}
     end
   end
 
   defp forward_zone(zone, path) when is_map(zone) do
-    with :ok <- shape(zone, ~w(name forwarders), [], path),
+    with :ok <- shape(zone, ~w(name forwarders), ["view_id"], path),
          {:ok, name} <- forward_zone_name(zone["name"], path ++ ["name"]),
-         {:ok, forwarders} <- forwarders(zone["forwarders"], path ++ ["forwarders"]) do
-      {:ok, %{"name" => name, "forwarders" => forwarders}}
+         {:ok, forwarders} <- forwarders(zone["forwarders"], path ++ ["forwarders"]),
+         {:ok, scope} <- optional_field(zone, "view_id", &identity/2, path) do
+      {:ok, Map.merge(scope, %{"name" => name, "forwarders" => forwarders})}
     end
   end
 

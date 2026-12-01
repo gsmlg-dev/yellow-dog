@@ -469,7 +469,11 @@ async function dnsPolicyResourceSmoke({navigate, evaluate, until, click, workers
   await submitModal();
   await until(() => evaluate(`document.querySelector('#dns-view-resources')?.textContent.includes('browser-recursion')`), 'View saved with multiple assigned Workers');
 
-  await navigate('/management/dns/forward-zones');
+  const viewPath = await evaluate(`Array.from(document.querySelectorAll('#dns-view-resources a')).find(link => link.textContent.trim() === 'browser-recursion').getAttribute('href')`);
+  await click(`a[href="${viewPath}"]`);
+  await until(() => evaluate(`location.pathname === ${JSON.stringify(viewPath)}`), 'Open the View zones');
+  await click(`a[href="${viewPath}/forwarding"]`);
+  await until(() => evaluate(`location.pathname === ${JSON.stringify(viewPath + '/forwarding')}`), 'Open the View forwarding zones');
   await click('#add-forward-zone');
   await modalReady();
   await setField('/name', 'forward-browser.test.');

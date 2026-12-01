@@ -27,6 +27,7 @@ defmodule YellowDog.Management.Zone do
   @primary_key {:id, :binary_id, autogenerate: true}
   schema "management_zones" do
     field(:name, :string)
+    field(:dns_view_id, :binary_id)
     field(:revision, :integer, default: 1)
     field(:deleted_at, :utc_datetime_usec)
     has_many(:rrsets, YellowDog.Management.Rrset)

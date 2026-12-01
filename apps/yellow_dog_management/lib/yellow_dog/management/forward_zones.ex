@@ -5,15 +5,16 @@ defmodule YellowDog.Management.ForwardZones do
   import Ecto.Query
 
   alias YellowDog.ConfigSpec
-  alias YellowDog.Management.{Access, Database, ForwardZone, Repo, Service, Worker}
+  alias YellowDog.Management.{Access, Database, DnsViews, ForwardZone, Repo, Service, Worker}
   alias YellowDog.Management.ForwardZone.Assignment
 
-  def list(caller) do
-    with :ok <- Access.authorize(caller, "config:read") do
+  def list(caller, view_id \\ "fallback") do
+    with :ok <- Access.authorize(caller, "config:read"),
+         {:ok, view} <- DnsViews.get_resource(view_id) do
       Database.read(fn ->
         zones =
           Repo.all(
-            from(zone in ForwardZone,
+            from(zone in view_zones(view_id),
               left_join: assignment in Assignment,
               on: assignment.forward_zone_id == zone.id,
               group_by: zone.id,
@@ -31,7 +32,13 @@ defmodule YellowDog.Management.ForwardZones do
           |> Enum.map(fn {zone, worker_ids} -> %{zone | worker_ids: worker_ids} end)
 
         workers =
-          Repo.all(from(w in Worker, order_by: [w.name, w.id], select: map(w, [:id, :name])))
+          Repo.all(
+            from(w in Worker,
+              where: w.id in ^view["worker_ids"],
+              order_by: [w.name, w.id],
+              select: map(w, [:id, :name])
+            )
+          )
 
         %{zones: zones, workers: workers}
       end)
@@ -40,11 +47,19 @@ defmodule YellowDog.Management.ForwardZones do
 
   def create(caller, params) do
     write(caller, fn ->
-      {zone, worker_ids} = input!(params)
+      {zone, worker_ids} = input!(params, Map.has_key?(params, "view_id"))
       workers = lock_workers!(worker_ids)
-      validate_assignments!(zone, worker_ids, nil)
+      view_id = DnsViews.lock_zone_view!(Map.get(params, "view_id", "fallback"))
+      DnsViews.validate_zone_workers!(view_id, worker_ids)
+      validate_assignments!(zone, view_id, worker_ids, nil)
 
-      saved = Repo.insert!(%ForwardZone{name: zone["name"], forwarders: zone["forwarders"]})
+      saved =
+        Repo.insert!(%ForwardZone{
+          name: zone["name"],
+          forwarders: zone["forwarders"],
+          dns_view_id: view_id
+        })
+
       assign_workers(saved.id, worker_ids)
       bump_workers(workers)
       %{saved | worker_ids: worker_ids}
@@ -54,9 +69,15 @@ defmodule YellowDog.Management.ForwardZones do
   def update(caller, id, expected_revision, params) do
     write(caller, fn ->
       saved = lock_zone!(id, expected_revision)
-      {zone, worker_ids} = input!(params)
+      view_id = DnsViews.zone_view_id(saved.dns_view_id)
+
+      if Map.get(params, "view_id", view_id) != view_id,
+        do: abort("invalid_request", "A forwarding zone must remain in its DNS View")
+
+      {zone, worker_ids} = input!(params, true)
       workers = lock_workers!(Enum.uniq(worker_ids ++ assigned_workers(saved.id)))
-      validate_assignments!(zone, worker_ids, saved.id)
+      DnsViews.validate_zone_workers!(saved.dns_view_id, worker_ids)
+      validate_assignments!(zone, saved.dns_view_id, worker_ids, saved.id)
 
       saved =
         saved
@@ -85,37 +106,68 @@ defmodule YellowDog.Management.ForwardZones do
   end
 
   @doc "Load a Worker's forwarding zones in the canonical WorkerPlan shape."
-  def target_zones(worker_id) do
+  def target_zones(worker_id, views \\ nil) do
+    views = views || DnsViews.target_views(worker_id)
+    view_ids = MapSet.new(views, & &1["id"])
+
     Repo.all(
       from(assignment in Assignment,
         join: zone in ForwardZone,
         on: zone.id == assignment.forward_zone_id,
         where: assignment.worker_id == ^worker_id,
-        order_by: zone.name,
-        select: %{"name" => zone.name, "forwarders" => zone.forwarders}
+        order_by: [zone.name, zone.dns_view_id],
+        select: %{
+          "name" => zone.name,
+          "forwarders" => zone.forwarders,
+          "view_id" => zone.dns_view_id
+        }
       )
     )
+    |> Enum.map(&Map.update!(&1, "view_id", fn id -> DnsViews.zone_view_id(id) end))
+    |> Enum.filter(&MapSet.member?(view_ids, &1["view_id"]))
+  end
+
+  def merge_target_zones(legacy, assigned) do
+    assigned_keys = MapSet.new(assigned, &{&1["view_id"], &1["name"]})
+
+    previous =
+      legacy
+      |> Enum.map(&Map.put(&1, "view_id", DnsViews.zone_view_id(nil)))
+      |> Enum.reject(&MapSet.member?(assigned_keys, {&1["view_id"], &1["name"]}))
+
+    previous ++ assigned
   end
 
   defp write(caller, fun) do
     with :ok <- Access.authorize(caller, "data:write"),
-         {:ok, result} <- Database.read(fn -> Repo.transaction(fun) end) do
+         {:ok, result} <- Database.read(fn -> Repo.transaction(fn -> run_write(fun) end) end) do
       result
     end
   end
 
-  defp input!(%{"name" => name, "forwarders" => forwarders, "worker_ids" => ids} = params)
-       when map_size(params) == 3 do
-    unless is_list(ids) and ids != [] and Enum.all?(ids, &valid_worker_id?/1) and
-             length(Enum.uniq(ids)) == length(ids) do
-      abort("invalid_workers", "Select one or more distinct registered Workers")
+  defp run_write(fun) do
+    fun.()
+  catch
+    {:management_abort, error} -> Repo.rollback(error)
+  end
+
+  defp input!(%{"name" => name, "forwarders" => forwarders} = params, allow_empty?) do
+    if Map.keys(params) -- ~w(name forwarders worker_ids view_id) != [],
+      do: abort("invalid_request", "Unknown forwarding zone fields")
+
+    ids = Map.get(params, "worker_ids", [])
+
+    unless is_list(ids) and length(ids) <= 256 and (allow_empty? or ids != []) and
+             Enum.all?(ids, &valid_worker_id?/1) and length(Enum.uniq(ids)) == length(ids) do
+      abort("invalid_workers", "Select distinct registered Workers")
     end
 
     [zone] = normalize!([%{"name" => name, "forwarders" => forwarders}])
     {zone, Enum.sort(ids)}
   end
 
-  defp input!(_), do: abort("invalid_request", "Enter a suffix, upstreams and Worker assignments")
+  defp input!(_, _),
+    do: abort("invalid_request", "Enter a suffix, upstreams and Worker assignments")
 
   defp valid_worker_id?(id) when is_binary(id) and byte_size(id) in 1..64,
     do: Regex.match?(~r/\A[A-Za-z0-9._-]+\z/, id)
@@ -158,13 +210,21 @@ defmodule YellowDog.Management.ForwardZones do
       else: abort("worker_not_found", "One or more selected Workers are no longer registered")
   end
 
-  defp validate_assignments!(zone, worker_ids, previous_zone_id) do
+  defp validate_assignments!(zone, view_id, worker_ids, previous_zone_id) do
+    zone = Map.put(zone, "view_id", DnsViews.zone_view_id(view_id))
+
     assigned =
       from(assignment in Assignment,
         join: saved in ForwardZone,
         on: saved.id == assignment.forward_zone_id,
         where: assignment.worker_id in ^worker_ids,
-        select: {assignment.worker_id, %{"name" => saved.name, "forwarders" => saved.forwarders}}
+        select:
+          {assignment.worker_id,
+           %{
+             "name" => saved.name,
+             "forwarders" => saved.forwarders,
+             "view_id" => saved.dns_view_id
+           }}
       )
 
     assigned =
@@ -174,7 +234,12 @@ defmodule YellowDog.Management.ForwardZones do
         assigned
       end
 
-    current = assigned |> Repo.all() |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    current =
+      assigned
+      |> Repo.all()
+      |> Enum.group_by(&elem(&1, 0), fn {_worker, zone} ->
+        Map.update!(zone, "view_id", &DnsViews.zone_view_id/1)
+      end)
 
     legacy =
       Repo.all(
@@ -188,19 +253,16 @@ defmodule YellowDog.Management.ForwardZones do
     Enum.each(worker_ids, fn worker_id ->
       existing = Map.get(current, worker_id, [])
 
-      if Enum.any?(existing, &(&1["name"] == zone["name"])) do
+      if Enum.any?(existing, &(&1["view_id"] == zone["view_id"] and &1["name"] == zone["name"])) do
         abort("forward_zone_conflict", "A selected Worker already has this forwarding suffix")
       end
 
-      assigned_zones = [zone | existing]
-      suffixes = MapSet.new(assigned_zones, & &1["name"])
-
-      previous =
-        Enum.reject(Map.get(legacy, worker_id, []), &MapSet.member?(suffixes, &1["name"]))
-
-      normalize!(previous ++ assigned_zones)
+      normalize!(merge_target_zones(Map.get(legacy, worker_id, []), [zone | existing]))
     end)
   end
+
+  defp view_zones("fallback"), do: from(z in ForwardZone, where: is_nil(z.dns_view_id))
+  defp view_zones(id), do: from(z in ForwardZone, where: z.dns_view_id == ^id)
 
   defp assigned_workers(id) do
     Repo.all(from(a in Assignment, where: a.forward_zone_id == ^id, select: a.worker_id))

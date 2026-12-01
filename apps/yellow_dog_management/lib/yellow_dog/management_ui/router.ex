@@ -35,6 +35,22 @@ defmodule YellowDog.ManagementUI.Router do
       live "/management/config", ConfigLive, :index
       live "/management/dns/acl", DnsAclsLive, :selector
       live "/management/dns/views", ResourceViewsLive, :index
+      live "/management/dns/views/:view_id/zones", ZonesLive, :index
+      live "/management/dns/views/:view_id/zones/new/cloud", CloudDnsLive, :new
+      live "/management/dns/views/:view_id/zones/import", ZoneImportLive, :import
+      live "/management/dns/views/:view_id/zones/forwarding", ForwardZonesLive, :index
+      live "/management/dns/views/:view_id/zones/:zone_id/sync", CloudDnsLive, :sync
+      live "/management/dns/views/:view_id/zones/:zone_id/edit", ZonesLive, :edit
+      live "/management/dns/views/:view_id/zones/:zone_id/versions", ZonesLive, :versions
+      live "/management/dns/views/:view_id/zones/:zone_id/application", ZonesLive, :application
+      live "/management/dns/views/:view_id/zones/:zone_id/records", RecordsLive, :index
+      live "/management/dns/views/:view_id/zones/:zone_id/records/new", RecordsLive, :new
+      live "/management/dns/views/:view_id/zones/:zone_id/records/bulk", RecordsLive, :bulk
+
+      live "/management/dns/views/:view_id/zones/:zone_id/records/:rr_index/edit",
+           RecordsLive,
+           :edit
+
       live "/management/dns/forward-zones", ForwardZonesLive, :index
       live "/server", WorkersLive, :index
       live "/server/:server_id/dashboard", WorkerLive, :show

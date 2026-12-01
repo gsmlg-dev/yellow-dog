@@ -3,13 +3,16 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
 
   alias YellowDog.Management.CloudDns
   alias YellowDog.Management.CloudDns.Provider
-  alias YellowDog.Management.Domain
+  alias YellowDog.Management.{DnsViews, Domain, ZoneAssignmentChoices}
   alias YellowDog.ManagementUI.CloudDnsForms
 
   @impl true
   def mount(params, _session, socket) do
     socket =
       assign(socket,
+        view_id: params["view_id"] || "fallback",
+        scoped?: Map.has_key?(params, "view_id"),
+        base_path: view_zone_path(params["view_id"]),
         selected: nil,
         review: nil,
         direction: nil,
@@ -25,14 +28,26 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
 
     case socket.assigns.live_action do
       :new ->
-        {:ok,
-         socket
-         |> assign(page_title: "New DNS Zone", zone: nil)
-         |> refresh()
-         |> load_pending_zone_names()}
+        case DnsViews.get_resource(socket.assigns.view_id) do
+          {:ok, view} ->
+            {:ok,
+             socket
+             |> assign(page_title: "#{view["name"]} · Cloud-synced zone", zone: nil)
+             |> refresh()
+             |> load_pending_zone_names()}
+
+          {:error, error} ->
+            {:ok,
+             socket
+             |> put_flash(:error, error.message)
+             |> push_navigate(to: "/management/dns/views")}
+        end
 
       :sync ->
-        with {:ok, zone} <- Domain.get_zone(params["zone_id"]) do
+        view_id = socket.assigns.view_id
+
+        with {:ok, zone} <- Domain.get_zone(params["zone_id"]),
+             %{"view_id" => ^view_id} <- zone do
           socket =
             socket
             |> assign(page_title: "Cloud Sync", zone: zone)
@@ -43,17 +58,30 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
 
           {:ok, if(selected, do: select(socket, selected), else: back_to_zone(socket))}
         else
-          {:error, error} ->
+          _ ->
             {:ok,
              socket
-             |> put_flash(:error, error.message)
-             |> push_navigate(to: "/management/zones")}
+             |> put_flash(:error, "Zone not found in this View")
+             |> push_navigate(to: socket.assigns.base_path)}
         end
     end
   end
 
   @impl true
   def handle_event(_event, _params, %{assigns: %{working: true}} = socket), do: {:noreply, socket}
+
+  def handle_event(
+        "open_binding",
+        %{"mode" => "import"},
+        %{assigns: %{live_action: :new, scoped?: true, providers: [_ | _] = providers}} = socket
+      ) do
+    {:noreply,
+     assign(socket,
+       mode: :choose_import_provider,
+       modal: CloudDnsForms.import_provider_form(providers),
+       remote_zones: nil
+     )}
+  end
 
   def handle_event(
         "open_binding",
@@ -94,7 +122,9 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
   end
 
   def handle_event("close_modal", _, %{assigns: %{mode: :import}} = socket),
-    do: {:noreply, socket |> cancel_async(:remote_zones) |> assign(mode: nil)}
+    do:
+      {:noreply,
+       socket |> cancel_async(:remote_zones) |> assign(mode: nil, modal: nil, remote_zones: nil)}
 
   def handle_event("close_modal", _, socket),
     do: {:noreply, assign(socket, modal: nil, mode: nil)}
@@ -111,7 +141,11 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
     {:noreply, load_remote_zones(socket, socket.assigns.import_provider)}
   end
 
-  def handle_event("import_cloud_zone", params, %{assigns: %{mode: :import}} = socket) do
+  def handle_event(
+        "import_cloud_zone",
+        params,
+        %{assigns: %{mode: :import, scoped?: false}} = socket
+      ) do
     with %{"provider_id" => id, "remote_id" => remote_id} <- params,
          %{import_provider: ^id, remote_zones: {:ok, zones}} <- socket.assigns,
          %{name: name} <- Enum.find(zones, &(&1.id == remote_id)),
@@ -120,6 +154,37 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
     else
       {:error, reason} -> {:noreply, assign(socket, :import_error, message(reason))}
       _ -> {:noreply, assign(socket, :import_error, "Select a cloud zone for this provider.")}
+    end
+  end
+
+  def handle_event(
+        "submit_modal",
+        %{"provider_id" => id},
+        %{assigns: %{mode: :choose_import_provider}} = socket
+      ) do
+    if Enum.any?(socket.assigns.providers, &(&1.id == id)) do
+      {:reply, %{}, socket |> assign(mode: :import, modal: nil) |> load_remote_zones(id)}
+    else
+      {:reply, %{error: "Choose a configured Cloud Provider."}, socket}
+    end
+  end
+
+  def handle_event(
+        "submit_modal",
+        %{"remote_id" => id, "worker_ids" => workers},
+        %{assigns: %{scoped?: true, mode: :import, remote_zones: {:ok, zones}}} = socket
+      ) do
+    with %{name: name} <- Enum.find(zones, &(&1.id == id)),
+         {:ok, binding} <-
+           add_binding(socket, "import", %{
+             "provider_id" => socket.assigns.import_provider,
+             "remote_id" => id,
+             "worker_ids" => workers
+           }) do
+      {:reply, %{}, socket |> remember_zone_name(binding, name) |> binding_added(binding)}
+    else
+      {:error, reason} -> {:reply, %{error: message(reason)}, socket}
+      _ -> {:reply, %{error: "Choose a cloud zone."}, socket}
     end
   end
 
@@ -179,12 +244,17 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp add_binding(socket, mode, params) do
-    fields = if mode == "import", do: ~w(provider_id remote_id), else: ~w(provider_id zone_id)
-    CloudDns.add(socket.assigns.caller, Map.put(Map.take(params, fields), "mode", mode))
+    fields =
+      if mode == "import", do: ~w(provider_id remote_id worker_ids), else: ~w(provider_id zone_id)
+
+    attrs =
+      Map.merge(Map.take(params, fields), %{"mode" => mode, "view_id" => socket.assigns.view_id})
+
+    CloudDns.add(socket.assigns.caller, attrs)
   end
 
   defp binding_added(socket, %{zone_id: id} = binding) when is_binary(id),
-    do: push_navigate(socket, to: sync_path(binding))
+    do: push_navigate(socket, to: sync_path(socket, binding))
 
   defp binding_added(socket, binding),
     do: socket |> assign(modal: nil, mode: nil) |> refresh() |> select(binding)
@@ -253,6 +323,25 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
   @impl true
   def handle_async(
         :remote_zones,
+        {:ok, {:ok, [_ | _] = zones} = result},
+        %{assigns: %{scoped?: true, mode: :import, remote_zones: :loading}} = socket
+      ) do
+    workers =
+      case DnsViews.get_resource(socket.assigns.view_id) do
+        {:ok, view} ->
+          view["worker_ids"]
+          |> ZoneAssignmentChoices.dns_workers()
+
+        {:error, _} ->
+          []
+      end
+
+    {:noreply,
+     assign(socket, remote_zones: result, modal: CloudDnsForms.scoped_import_form(zones, workers))}
+  end
+
+  def handle_async(
+        :remote_zones,
         {:ok, result},
         %{assigns: %{mode: :import, remote_zones: :loading}} = socket
       ),
@@ -283,7 +372,7 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
 
   def handle_async(:pull, {:ok, {:ok, binding}}, %{assigns: %{live_action: :new}} = socket) do
     {:noreply,
-     socket |> put_flash(:info, success(:pull)) |> push_navigate(to: sync_path(binding))}
+     socket |> put_flash(:info, success(:pull)) |> push_navigate(to: sync_path(socket, binding))}
   end
 
   def handle_async(action, {:ok, {:ok, result}}, socket) do
@@ -302,8 +391,10 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
     do: {:noreply, socket |> assign(working: false) |> show_error(:operation_interrupted)}
 
   defp refresh(%{assigns: %{live_action: :new}} = socket) do
-    with {:ok, bindings} <- CloudDns.list(socket.assigns.caller, nil),
-         {:ok, zones} <- CloudDns.zones(socket.assigns.caller),
+    %{caller: caller, view_id: view_id} = socket.assigns
+
+    with {:ok, bindings} <- CloudDns.pending_imports(caller, view_id),
+         {:ok, zones} <- CloudDns.zones(caller, view_id),
          {:ok, providers} <- CloudDns.providers(socket.assigns.caller) do
       assign(socket, bindings: bindings, zones: zones, providers: providers)
     else
@@ -321,11 +412,16 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
     assign(socket, bindings: bindings, zones: [], providers: [])
   end
 
-  defp sync_path(binding),
-    do: "/management/zones/#{binding.zone_id}/sync?binding_id=#{binding.id}"
+  defp view_zone_path(nil), do: "/management/zones"
+
+  defp view_zone_path(id),
+    do: "/management/dns/views/#{URI.encode(id, &URI.char_unreserved?/1)}/zones"
+
+  defp sync_path(socket, binding),
+    do: "#{socket.assigns.base_path}/#{binding.zone_id}/sync?binding_id=#{binding.id}"
 
   defp back_to_zone(socket),
-    do: push_navigate(socket, to: "/management/zones/#{socket.assigns.zone["id"]}/edit")
+    do: push_navigate(socket, to: "#{socket.assigns.base_path}/#{socket.assigns.zone["id"]}/edit")
 
   defp select(socket, binding),
     do: assign(socket, selected: binding, review: nil, direction: nil, error: nil)
@@ -416,12 +512,15 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
     ~H"""
     <Layouts.app caller={@caller} flash={@flash} current_path={@current_path}>
       <h1>{if @zone, do: "#{@zone["name"]} · Cloud Sync", else: @page_title}</h1>
-      <.link navigate={
-        if @zone, do: "/management/zones/#{@zone["id"]}/edit", else: "/management/zones"
-      }>
+      <.link navigate={if @zone, do: "#{@base_path}/#{@zone["id"]}/edit", else: @base_path}>
         {if @zone, do: "Back to Zone", else: "Back to Zones"}
       </.link>
-      <CloudDnsForms.zone_type_links :if={@live_action == :new} cloud?={true} />
+      <CloudDnsForms.zone_type_links :if={@live_action == :new && !@scoped?} cloud?={true} />
+      <p :if={@scoped? && @remote_zones == :loading} role="status">Loading cloud zones…</p>
+      <p :if={@scoped? && @remote_zones == {:ok, []}} role="status">No cloud zones found.</p>
+      <p :if={@scoped? && match?({:error, _}, @remote_zones)} role="alert" class="alert alert-error">
+        {zone_list_error(@remote_zones)}
+      </p>
 
       <.card :if={@live_action == :new} title="Cloud-synced authoritative zone">
         <.link :if={@providers == []} navigate="/system/cloud-providers">Configure a Cloud Provider</.link>
@@ -552,7 +651,7 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
         </div>
       </.card>
       <CloudDnsForms.import_modal
-        :if={@mode == :import}
+        :if={@mode == :import && !@scoped?}
         providers={@providers}
         provider_id={@import_provider}
         remote_zones={@remote_zones}

@@ -79,7 +79,11 @@ defmodule YellowDog.Management.Operations do
         "GET",
         "/zones",
         S.object(
-          Map.merge(S.paging(), %{"search" => S.string(253), "sort" => S.enum(~w(name revision))}),
+          Map.merge(S.paging(), %{
+            "search" => S.string(253),
+            "sort" => S.enum(~w(name revision)),
+            "view_id" => S.dns_view_id()
+          }),
           []
         ),
         S.page(S.zone_metadata())
@@ -98,7 +102,10 @@ defmodule YellowDog.Management.Operations do
         "create_zone",
         "POST",
         "/zones",
-        S.zone_input(),
+        S.zone_input(%{}, %{
+          "view_id" => S.dns_view_id(),
+          "worker_ids" => S.array(S.identity(), 256)
+        }),
         S.zone(),
         "data:write"
       ),

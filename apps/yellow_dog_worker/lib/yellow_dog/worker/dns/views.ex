@@ -1,5 +1,6 @@
 defmodule YellowDog.Worker.Dns.Views do
   @moduledoc false
+  alias YellowDog.ConfigSpec
   alias YellowDog.Worker.Dns.Acl
 
   def compile(views) when is_list(views) do
@@ -7,7 +8,13 @@ defmodule YellowDog.Worker.Dns.Views do
       %{"id" => id, "recursion_enabled" => recursion, "client_rules" => rules} = view, {:ok, acc}
       when is_binary(id) and is_boolean(recursion) and is_list(rules) ->
         with {:ok, rules} <- compile_rules(rules) do
-          priority = if is_map_key(view, "priority"), do: {0, view["priority"]}, else: {1, 0}
+          priority =
+            cond do
+              is_map_key(view, "priority") -> {0, view["priority"]}
+              ConfigSpec.fallback_dns_view?(view) -> {2, 0}
+              true -> {1, 0}
+            end
+
           {:cont, {:ok, [{priority, id, recursion, rules} | acc]}}
         else
           error -> {:halt, error}
@@ -25,9 +32,21 @@ defmodule YellowDog.Worker.Dns.Views do
   def compile(_views), do: {:error, :invalid_dns_views}
 
   def select(views, ip) do
-    Enum.find_value(views, fn {_priority, id, recursion, rules} ->
-      if first_match(rules, ip) == "allow", do: %{scope: {:view, id}, recursion: recursion}
+    Enum.reduce_while(views, nil, fn
+      {{2, 0}, id, recursion, []}, nil ->
+        {:halt, %{scope: {:view, id}, recursion: recursion}}
+
+      {_priority, id, recursion, rules}, previous ->
+        case first_match(rules, ip) do
+          "allow" -> {:halt, %{scope: {:view, id}, recursion: recursion}}
+          "deny" -> {:cont, :denied}
+          nil -> {:cont, previous}
+        end
     end)
+    |> case do
+      :denied -> nil
+      policy -> policy
+    end
   end
 
   defp first_match(rules, ip) do

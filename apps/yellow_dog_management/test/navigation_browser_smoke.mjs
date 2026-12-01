@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 
 const sections = [
   ['nodes', 'Node Management', '/management/servers'],
-  ['data', 'Data Configuration', '/management/zones'],
+  ['data', 'Data Configuration', '/management/dns/views'],
   ['monitoring', 'Monitoring', '/management'],
   ['system', 'System Configuration', '/system/process-map'],
 ];
@@ -97,11 +97,11 @@ export function navigationSmoke({ cdp, evaluate, navigate, until }) {
     await click(toggle);
     await until(() => evaluate(`document.querySelector(${JSON.stringify(toggle)}).getAttribute('aria-expanded') === 'false'`), 'Pointer did not collapse the sidebar');
     await click('nav[aria-label="Main navigation"] a[data-section="data"]');
-    await until(() => evaluate(`location.pathname === '/management/zones' && !!document.querySelector('.phx-connected')`), 'Live navigation failed with the sidebar collapsed');
-    await selected('data', 'dns_zones');
+    await until(() => evaluate(`location.pathname === '/management/dns/views' && !!document.querySelector('.phx-connected')`), 'Live navigation failed with the sidebar collapsed');
+    await selected('data', 'dns_views');
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(toggle)}).getAttribute('aria-expanded')`), 'false', 'Live navigation lost the compact sidebar preference');
     await reload();
-    await selected('data', 'dns_zones');
+    await selected('data', 'dns_views');
     await until(() => evaluate(`document.querySelector(${JSON.stringify(toggle)}).getAttribute('aria-expanded') === 'false' && document.querySelector('#app-sidebar').getBoundingClientRect().width < ${expanded.sidebar - 80}`), 'Refresh lost the compact sidebar preference');
     await key(' ', toggle);
     await until(() => evaluate(`document.querySelector(${JSON.stringify(toggle)}).getAttribute('aria-expanded') === 'true' && document.querySelector('#app-sidebar').getBoundingClientRect().width > ${expanded.sidebar - 5}`), 'Space did not expand the desktop sidebar');
@@ -112,7 +112,7 @@ export function navigationSmoke({ cdp, evaluate, navigate, until }) {
       await click(`#theme-toggle label[for="theme-toggle-${theme}"]`);
       await until(() => evaluate(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`), `${theme} theme did not activate`);
       if (await evaluate(`document.querySelector('#theme-toggle').open`)) await click('#theme-toggle > summary');
-      await selected('data', 'dns_zones');
+      await selected('data', 'dns_views');
       assert.equal(await evaluate(`getComputedStyle(document.querySelector('nav[aria-label="Main navigation"] a')).color !== getComputedStyle(document.querySelector('.navbar')).backgroundColor`), true, `Primary navigation is invisible in ${theme}`);
       assert.equal(await evaluate(`document.querySelector('#app-sidebar').scrollWidth <= document.querySelector('#app-sidebar').clientWidth`), true, `Sidebar overflows in ${theme}`);
       await screenshot(`desktop-${theme}`);
@@ -121,7 +121,7 @@ export function navigationSmoke({ cdp, evaluate, navigate, until }) {
 
   async function scrollPreserved() {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 420, deviceScaleFactor: 1, mobile: false });
-    await navigate('/management/zones');
+    await navigate('/management/dns/views');
     const scrollTarget = '#app-sidebar-navigation [data-left-menu-scroll]';
     const point = await evaluate(`(() => {
       const box = document.querySelector(${JSON.stringify(scrollTarget)}).getBoundingClientRect();
@@ -134,8 +134,8 @@ export function navigationSmoke({ cdp, evaluate, navigate, until }) {
     await until(() => evaluate(`location.pathname === '/management/servers' && !!document.querySelector('.phx-connected')`), 'Switching away from a scrolled section failed');
     await selected('nodes', 'workers');
     await click('nav[aria-label="Main navigation"] a[data-section="data"]');
-    await until(() => evaluate(`location.pathname === '/management/zones' && !!document.querySelector('.phx-connected')`), 'Returning to a scrolled section failed');
-    await selected('data', 'dns_zones');
+    await until(() => evaluate(`location.pathname === '/management/dns/views' && !!document.querySelector('.phx-connected')`), 'Returning to a scrolled section failed');
+    await selected('data', 'dns_views');
     await until(() => evaluate(`Math.abs(document.querySelector(${JSON.stringify(scrollTarget)}).scrollTop - ${saved}) <= 1`), 'Returning to Data lost its menu scroll position');
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   }
@@ -195,13 +195,32 @@ export function navigationSmoke({ cdp, evaluate, navigate, until }) {
     await navigate('/management');
   }
 
+  async function viewZones(workerId, zoneId) {
+    const path = '/management/dns/views/fallback/zones';
+    await navigate('/management/dns/views');
+    await click(`#dns-view-fallback a[href="${path}"]`);
+    await until(() => evaluate(`location.pathname === ${JSON.stringify(path)} && !!document.querySelector('#zones-table')`), 'View link did not open its zones');
+    await selected('data', 'dns_views');
+    assert.equal(await evaluate(`!!document.querySelector('#zone-${zoneId} a[href="${path}/${zoneId}/records"]')`), true);
+    await click('#new-zone-type-popover-trigger');
+    await until(() => evaluate(`!!document.querySelector('#new-zone-type-popover:popover-open')`), 'New Zone type menu did not open');
+    assert.equal(await evaluate(`!!document.querySelector('#new-zone-type-popover a[href="${path}/new/cloud"]')`), true);
+    await click('#new-view-zone');
+    await until(() => evaluate(`!!document.querySelector('dialog [data-field-path="/name"]')`), 'New Zone did not open the DuskMoon form');
+    assert.equal(await evaluate(`document.querySelector('dialog [data-field-path]').dataset.fieldPath`), '/name');
+    const form = await evaluate(`JSON.parse(document.querySelector('[id^="view-zone-form-"]').dataset.form)`);
+    assert.deepEqual(form.schema.properties.worker_ids.items.enum, [workerId], 'Wrong Worker choices');
+    await key('Escape');
+    await until(() => evaluate(`!document.querySelector('[id^="view-zone-form-"]')`), 'Escape did not close the Zone form');
+  }
+
   async function scoped(workerId, serviceId, zoneId) {
     const prefix = `/server/${encodeURIComponent(workerId)}/dns`;
     const routes = [
-      [`${prefix}/zones`, 'dns_zones'],
-      [`${prefix}/zones/import`, 'dns_zones'],
-      [`${prefix}/zones/${zoneId}/records/0/edit`, 'dns_zones'],
-      [`${prefix}/zones/${zoneId}/records/bulk`, 'dns_zones'],
+      [`${prefix}/zones`, 'dns_views'],
+      [`${prefix}/zones/import`, 'dns_views'],
+      [`${prefix}/zones/${zoneId}/records/0/edit`, 'dns_views'],
+      [`${prefix}/zones/${zoneId}/records/bulk`, 'dns_views'],
       [`${prefix}/views/${encodeURIComponent(serviceId)}`, 'dns_views'],
       [`${prefix}/acl/${encodeURIComponent(serviceId)}`, 'dns_acls'],
     ];
@@ -209,11 +228,9 @@ export function navigationSmoke({ cdp, evaluate, navigate, until }) {
       await navigate(`${path}?server_id[]=other&service_id=other#navigation`);
       await selected('data', item);
       assert.equal(await evaluate(`document.querySelector('#server-selection-form-select').value`), workerId, 'Scoped Data navigation lost the selected Worker');
-      if (item === 'dns_views' || item === 'dns_acls') {
-        const destination = item === 'dns_views' ? 'acl' : 'views';
-        const otherItem = item === 'dns_views' ? 'dns_acls' : 'dns_views';
-        assert.equal(await evaluate(`document.querySelector('#app-sidebar-navigation a[data-nav-item="${otherItem}"]').getAttribute('href')`), item === 'dns_acls' ? '/management/dns/views' : `${prefix}/${destination}/${encodeURIComponent(serviceId)}`, 'DNS resource link scope');
-      }
+      const aclPath = path.includes(serviceId) ? `${prefix}/acl/${encodeURIComponent(serviceId)}` : `${prefix}/acl`;
+      assert.equal(await evaluate(`document.querySelector('#app-sidebar-navigation a[data-nav-item="dns_acls"]').getAttribute('href')`), aclPath, 'ACL link scope');
+      assert.equal(await evaluate(`document.querySelector('#app-sidebar-navigation a[data-nav-item="dns_views"]').getAttribute('href')`), '/management/dns/views', 'View link scope');
     }
     const [aclPath] = routes.at(-1);
     const beforeReload = (await cdp('Page.getFrameTree')).frameTree.frame.loaderId;
@@ -233,5 +250,5 @@ export function navigationSmoke({ cdp, evaluate, navigate, until }) {
     await navigate(`/server/${encodeURIComponent(workerId)}/dashboard`);
   }
 
-  return { global, scoped };
+  return { global, scoped, viewZones };
 }

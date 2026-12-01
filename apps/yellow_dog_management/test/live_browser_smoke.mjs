@@ -180,6 +180,7 @@ async function runSmoke() {
     const service = await api('/commands/put_service', { worker_id: created.id, expected_revision: created.revision, id: 'dns', type: 'dns', desired_state: 'stopped', config: { listen_address: '127.0.0.1', port: 15353 } });
     const worker = await api(`/workers/${created.id}`);
     await navigation.scoped(created.id, service.id, zone.id);
+    await navigation.viewZones(created.id, zone.id);
     assert.deepEqual(await api(`/workers/${created.id}`), worker, 'Navigation changed Worker configuration, target history or assignments');
     assert.deepEqual((await api(`/zones/${zone.id}`)).records, zone.records, 'Scoped navigation changed Zone data');
     assert.deepEqual(errors, [], 'JavaScript, CSP or asset errors');

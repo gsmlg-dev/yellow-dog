@@ -20,22 +20,40 @@ defmodule YellowDog.Worker.Dns.Resolver do
   @max_cname_hops 16
   @max_udp 1232
 
-  def build(resources) when is_list(resources) do
-    Enum.reduce_while(resources, {:ok, %{}}, fn resource, {:ok, zones} ->
+  defp build(resources) when is_list(resources) do
+    Enum.reduce_while(resources, {:ok, %{}}, fn resource, {:ok, scopes} ->
       case build_zone(resource) do
-        {:ok, name, zone} when not is_map_key(zones, name) ->
-          {:cont, {:ok, Map.put(zones, name, zone)}}
+        {:ok, name, zone} ->
+          view_id = resource["view_id"]
 
-        {:ok, name, _} ->
-          {:halt, {:error, {:duplicate_zone, name}}}
+          if duplicate_zone?(scopes, view_id, name) do
+            {:halt, {:error, {:duplicate_zone, name}}}
+          else
+            {:cont, {:ok, Map.update(scopes, view_id, %{name => zone}, &Map.put(&1, name, zone))}}
+          end
 
         error ->
           {:halt, error}
       end
     end)
+    |> case do
+      {:ok, scopes} ->
+        {shared, scopes} = Map.pop(scopes, nil, %{})
+        scoped = Map.new(scopes, fn {id, zones} -> {id, Map.merge(shared, zones)} end)
+        {:ok, Map.put(scoped, nil, shared)}
+
+      error ->
+        error
+    end
   end
 
-  def build(_), do: {:error, :invalid_resources}
+  defp build(_), do: {:error, :invalid_resources}
+
+  defp duplicate_zone?(scopes, view_id, name) do
+    Enum.any?(scopes, fn {id, zones} ->
+      (id == view_id or is_nil(id) or is_nil(view_id)) and is_map_key(zones, name)
+    end)
+  end
 
   @doc """
   Builds the per-service query context: authoritative zones, compiled client policy,
@@ -122,12 +140,14 @@ defmodule YellowDog.Worker.Dns.Resolver do
     name = question.name |> to_string() |> String.downcase()
     key = String.trim_trailing(name, ".")
     <<type::16>> = question.type.value
+    view_id = view_id(policy.scope)
+    zones = Map.get(context.zones, view_id, context.zones[nil])
 
     cond do
-      zone = matching_zone(name, context.zones) ->
-        authoritative(zone, name, question.type.value, context.zones, @max_cname_hops)
+      zone = matching_zone(name, zones) ->
+        authoritative(zone, name, question.type.value, zones, @max_cname_hops)
 
-      servers = forward_servers(key, context.forward_zones) ->
+      servers = forward_servers(key, context.forward_zones, view_id) ->
         cache = Cache.scoped(context.cache, {:forward, policy.scope})
 
         upstream(cache, key, type, fn ->
@@ -148,6 +168,9 @@ defmodule YellowDog.Worker.Dns.Resolver do
         {5, 0, 0, [], []}
     end
   end
+
+  defp view_id({:view, id}), do: id
+  defp view_id(:legacy), do: nil
 
   defp recursion_available(result, %{scope: :legacy}), do: result
 
@@ -295,9 +318,11 @@ defmodule YellowDog.Worker.Dns.Resolver do
   defp udp_limit(nil), do: 512
   defp udp_limit(%{class: %{value: <<size::16>>}}), do: size |> max(512) |> min(@max_udp)
 
-  defp forward_servers(key, forward_zones) do
-    Enum.find_value(forward_zones, fn {zone, servers} ->
-      if zone == "" or key == zone or String.ends_with?(key, "." <> zone), do: servers
+  defp forward_servers(key, forward_zones, view_id) do
+    Enum.find_value(forward_zones, fn {scope, zone, servers} ->
+      if (is_nil(scope) or scope == view_id) and
+           (zone == "" or key == zone or String.ends_with?(key, "." <> zone)),
+         do: servers
     end)
   end
 
@@ -311,11 +336,12 @@ defmodule YellowDog.Worker.Dns.Resolver do
 
   defp forward_zones(zones) when is_list(zones) do
     Enum.reduce_while(zones, {:ok, []}, fn
-      %{"name" => name, "forwarders" => [_ | _] = forwarders}, {:ok, acc} when is_binary(name) ->
+      %{"name" => name, "forwarders" => [_ | _] = forwarders} = zone, {:ok, acc}
+      when is_binary(name) ->
         case forwarders(forwarders) do
           {:ok, servers} ->
-            {:cont,
-             {:ok, [{name |> String.downcase() |> String.trim_trailing("."), servers} | acc]}}
+            name = name |> String.downcase() |> String.trim_trailing(".")
+            {:cont, {:ok, [{zone["view_id"], name, servers} | acc]}}
 
           error ->
             {:halt, error}
@@ -325,8 +351,11 @@ defmodule YellowDog.Worker.Dns.Resolver do
         {:halt, {:error, :invalid_forward_zone}}
     end)
     |> case do
-      {:ok, zones} -> {:ok, Enum.sort_by(zones, fn {zone, _} -> byte_size(zone) end, :desc)}
-      error -> error
+      {:ok, zones} ->
+        {:ok, Enum.sort_by(zones, fn {_view, zone, _servers} -> byte_size(zone) end, :desc)}
+
+      error ->
+        error
     end
   end
 

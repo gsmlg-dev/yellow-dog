@@ -208,6 +208,7 @@ defmodule YellowDog.Management.Domain do
             select: %{
               "id" => a.id,
               "zone_id" => z.id,
+              "view_id" => z.dns_view_id,
               "name" => fragment("?->>'name'", v.content),
               "resource_version_id" => v.id,
               "version" => v.version,
@@ -215,6 +216,7 @@ defmodule YellowDog.Management.Domain do
             }
           )
         )
+        |> Enum.map(&Map.update!(&1, "view_id", fn id -> DnsViews.zone_view_id(id) end))
 
       views = DnsViews.references(worker_id, limit)
 
@@ -563,18 +565,24 @@ defmodule YellowDog.Management.Domain do
   end
 
   defp dispatch("create_zone", params) do
-    allowed_keys(params, ~w(name records content))
+    allowed_keys(params, ~w(name records content view_id worker_ids))
+    workers = params |> Map.get("worker_ids", []) |> lock_zone_workers()
+    view_id = DnsViews.lock_zone_view!(Map.get(params, "view_id", "fallback"))
+    DnsViews.validate_zone_workers!(view_id, Enum.map(workers, & &1.id))
+
     id = Ecto.UUID.generate()
     content = zone_content(params)
     resource = normalize_resource(id, 1, content)
     name = resource["content"]["name"]
 
-    if Repo.exists?(from(z in Zone, where: z.name == ^name and is_nil(z.deleted_at))),
+    if Repo.exists?(from(z in view_zones(view_id), where: z.name == ^name)),
       do: abort("conflict", "Active Zone name already exists")
 
-    zone = Repo.insert!(%Zone{id: id, name: name})
+    zone = Repo.insert!(%Zone{id: id, name: name, dns_view_id: view_id})
     replace_rrsets(zone.id, resource["content"]["records"])
-    zone |> Repo.preload(:rrsets) |> zone_map()
+    zone = Repo.preload(zone, :rrsets)
+    assign_new_zone(zone, workers)
+    zone_map(zone)
   end
 
   defp dispatch("update_zone", params) do
@@ -586,7 +594,7 @@ defmodule YellowDog.Management.Domain do
     name = resource["content"]["name"]
 
     if Repo.exists?(
-         from(z in Zone, where: z.name == ^name and z.id != ^zone.id and is_nil(z.deleted_at))
+         from(z in view_zones(zone.dns_view_id), where: z.name == ^name and z.id != ^zone.id)
        ),
        do: abort("conflict", "Active Zone name already exists")
 
@@ -616,39 +624,7 @@ defmodule YellowDog.Management.Domain do
   defp dispatch("confirm_zone", params) do
     zone = lock_zone(required_string(params, "id", 64))
     expect_revision(zone.revision, params)
-
-    case Repo.one(
-           from(v in ResourceVersion,
-             where: v.zone_id == ^zone.id and v.source_revision == ^zone.revision
-           )
-         ) do
-      nil ->
-        zone = Repo.preload(zone, :rrsets)
-
-        number =
-          Repo.one(
-            from(v in ResourceVersion, where: v.zone_id == ^zone.id, select: max(v.version))
-          ) || 0
-
-        resource =
-          normalize_resource(zone.id, number + 1, %{
-            "name" => zone.name,
-            "records" => records(zone)
-          })
-
-        %ResourceVersion{
-          zone_id: zone.id,
-          version: number + 1,
-          source_revision: zone.revision,
-          content: resource["content"],
-          digest: resource["digest"]
-        }
-        |> Repo.insert!()
-        |> version_map()
-
-      version ->
-        version_map(version)
-    end
+    zone |> confirm_zone_version() |> version_map()
   end
 
   defp dispatch(operation, params)
@@ -740,6 +716,7 @@ defmodule YellowDog.Management.Domain do
     zone = lock_zone(version.zone_id)
     worker = lock_worker(required_string(params, "worker_id", 64))
     expect_revision(worker.revision, params)
+    DnsViews.validate_zone_workers!(zone.dns_view_id, [worker.id])
     service = required_service(worker.id, params)
     if service.type != "dns", do: abort("unsupported", "DNS Zones require a DNS service")
 
@@ -805,9 +782,7 @@ defmodule YellowDog.Management.Domain do
   defp dispatch("confirm_target", params) do
     worker = lock_worker(required_string(params, "worker_id", 64))
     expect_revision(worker.revision, params)
-    latest = latest_target(worker.id)
-    revision = if latest, do: latest.revision + 1, else: 1
-    plan = build_plan(worker.id, revision)
+    plan = build_plan(worker.id, next_target_revision(worker.id))
     validate_certificate_references(Enum.map(plan["services"], & &1["config"]))
 
     publish_target(worker, plan)
@@ -899,6 +874,44 @@ defmodule YellowDog.Management.Domain do
     end
   end
 
+  defp view_zones(nil),
+    do: from(z in Zone, where: is_nil(z.deleted_at) and is_nil(z.dns_view_id))
+
+  defp view_zones(view_id),
+    do: from(z in Zone, where: is_nil(z.deleted_at) and z.dns_view_id == ^view_id)
+
+  defp lock_zone_workers(ids) when is_list(ids) and length(ids) <= 256 do
+    unless Enum.all?(ids, &(is_binary(&1) and Regex.match?(@worker_id, &1))) and
+             length(Enum.uniq(ids)) == length(ids),
+           do: abort("invalid_request", "Select distinct registered Workers")
+
+    ids |> Enum.sort() |> Enum.map(&lock_worker/1)
+  end
+
+  defp lock_zone_workers(_ids),
+    do: abort("invalid_request", "Select at most 256 registered Workers")
+
+  defp assign_new_zone(_zone, []), do: :ok
+
+  defp assign_new_zone(zone, workers) do
+    version = confirm_zone_version(zone)
+
+    Enum.each(workers, fn worker ->
+      service =
+        Repo.get_by(Service, worker_id: worker.id, type: "dns") ||
+          abort("not_found", "Configure a DNS Service for the selected Worker first")
+
+      Repo.insert!(%Assignment{
+        service_id: service.id,
+        zone_id: zone.id,
+        resource_version_id: version.id
+      })
+
+      build_plan(worker.id, next_target_revision(worker.id))
+      bump_worker(worker)
+    end)
+  end
+
   defp required_version(id) do
     unless match?({:ok, _}, Ecto.UUID.cast(id)),
       do: abort("invalid_request", "Version ID must be a UUID")
@@ -978,11 +991,17 @@ defmodule YellowDog.Management.Domain do
       Repo.all(from(s in Service, where: s.worker_id == ^worker_id, order_by: s.instance_id))
 
     service_ids = Enum.map(services, & &1.id)
+    views = DnsViews.target_views(worker_id)
+    view_ids = MapSet.new(views, & &1["id"])
 
     assignments =
       Repo.all(
-        from(a in Assignment, where: a.service_id in ^service_ids, preload: [:resource_version])
+        from(a in Assignment,
+          where: a.service_id in ^service_ids,
+          preload: [:resource_version, :zone]
+        )
       )
+      |> Enum.filter(&MapSet.member?(view_ids, DnsViews.zone_view_id(&1.zone.dns_view_id)))
 
     assignments
     |> Enum.group_by(& &1.zone_id)
@@ -998,16 +1017,15 @@ defmodule YellowDog.Management.Domain do
           "id" => service.instance_id,
           "type" => service.type,
           "desired_state" => service.desired_state,
-          "config" => dns_target_config(service.config, worker_id),
+          "config" => dns_target_config(service.config, worker_id, views),
           "resources" => refs |> Map.get(service.id, []) |> Enum.map(& &1.zone_id) |> Enum.sort()
         }
       end)
 
     resources =
       assignments
-      |> Enum.map(& &1.resource_version)
-      |> Enum.uniq_by(& &1.id)
-      |> Enum.map(&resource_map/1)
+      |> Enum.uniq_by(& &1.resource_version_id)
+      |> Enum.map(&resource_map(&1.resource_version, &1.zone.dns_view_id))
       |> Enum.sort_by(&{&1["id"], &1["version"]})
 
     unwrap_spec(
@@ -1021,21 +1039,15 @@ defmodule YellowDog.Management.Domain do
     )
   end
 
-  defp dns_target_config(config, worker_id) do
-    forward_zones = ForwardZones.target_zones(worker_id)
-    assigned_suffixes = MapSet.new(forward_zones, & &1["name"])
+  defp dns_target_config(config, worker_id, views) do
+    forward_zones = ForwardZones.target_zones(worker_id, views)
 
-    previous =
-      Enum.reject(config["forward_zones"] || [], &MapSet.member?(assigned_suffixes, &1["name"]))
-
-    config =
-      Map.merge(config, %{"forward_zones" => previous ++ forward_zones, "recursion" => false})
-
-    if DnsViews.has_assignments?(worker_id) do
-      Map.put(config, "views", DnsViews.target_views(worker_id))
-    else
-      Map.delete(config, "views")
-    end
+    Map.merge(config, %{
+      "forward_zones" =>
+        ForwardZones.merge_target_zones(config["forward_zones"] || [], forward_zones),
+      "recursion" => false,
+      "views" => views
+    })
   end
 
   defp empty_plan(worker_id) do
@@ -1080,6 +1092,40 @@ defmodule YellowDog.Management.Domain do
     end
   end
 
+  defp confirm_zone_version(zone) do
+    case Repo.one(
+           from(v in ResourceVersion,
+             where: v.zone_id == ^zone.id and v.source_revision == ^zone.revision
+           )
+         ) do
+      nil ->
+        zone = Repo.preload(zone, :rrsets)
+
+        number =
+          Repo.one(
+            from(v in ResourceVersion, where: v.zone_id == ^zone.id, select: max(v.version))
+          ) || 0
+
+        resource =
+          normalize_resource(zone.id, number + 1, %{
+            "name" => zone.name,
+            "records" => records(zone)
+          })
+
+        %ResourceVersion{
+          zone_id: zone.id,
+          version: number + 1,
+          source_revision: zone.revision,
+          content: resource["content"],
+          digest: resource["digest"]
+        }
+        |> Repo.insert!()
+
+      version ->
+        version
+    end
+  end
+
   defp normalize_resource(id, version, content) do
     unwrap_spec(
       ConfigSpec.normalize_resource(%{
@@ -1099,7 +1145,7 @@ defmodule YellowDog.Management.Domain do
       if content == nil do
         Map.take(params, ~w(name records))
       else
-        unless Map.keys(params) -- ~w(id expected_revision content) == [],
+        unless Map.keys(params) -- ~w(id expected_revision content view_id worker_ids) == [],
           do: abort("invalid_request", "Zone fields must be inside content or at the top level")
 
         content
@@ -1191,6 +1237,7 @@ defmodule YellowDog.Management.Domain do
     %{
       "id" => zone.id,
       "name" => zone.name,
+      "view_id" => DnsViews.zone_view_id(zone.dns_view_id),
       "revision" => zone.revision,
       "records" => records(zone)
     }
@@ -1207,12 +1254,13 @@ defmodule YellowDog.Management.Domain do
     }
   end
 
-  defp resource_map(version) do
+  defp resource_map(version, view_id) do
     %{
       "id" => version.zone_id,
       "type" => "dns_zone",
       "schema_version" => 1,
       "version" => version.version,
+      "view_id" => DnsViews.zone_view_id(view_id),
       "content" => version.content,
       "digest" => version.digest
     }
@@ -1282,6 +1330,8 @@ defmodule YellowDog.Management.Domain do
         expect_revision(worker.revision, %{"expected_revision" => revisions[worker_id]})
         worker
       end)
+
+    DnsViews.validate_zone_workers!(zone.dns_view_id, submitted_worker_ids)
 
     selections =
       Enum.map(submitted, fn selection ->

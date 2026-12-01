@@ -3,7 +3,7 @@ defmodule YellowDog.Management.CloudDns do
   import Ecto.Changeset
   import Ecto.Query
 
-  alias YellowDog.Management.{Access, Caller, Domain, Repo, Zone}
+  alias YellowDog.Management.{Access, Caller, DnsViews, Domain, Repo, Zone}
   alias YellowDog.Management.CloudDns.{Binding, Cloudflare, Provider, Records, Route53}
 
   @providers %{"route53" => Route53, "cloudflare" => Cloudflare}
@@ -27,23 +27,39 @@ defmodule YellowDog.Management.CloudDns do
     end
   end
 
+  def pending_imports(caller, view_id) do
+    with :ok <- Access.ui_admin(caller) do
+      query =
+        from(b in Binding,
+          where: is_nil(b.zone_id),
+          order_by: b.inserted_at,
+          preload: [:provider]
+        )
+
+      {:ok, query |> in_view(view_id) |> Repo.all()}
+    end
+  end
+
   def synced_zone?(caller, zone_id) do
     Access.ui_admin(caller) == :ok and
       Repo.exists?(from(b in Binding, where: b.zone_id == ^zone_id))
   end
 
-  def zones(caller) do
+  def zones(caller, view_id \\ "fallback") do
     with :ok <- Access.ui_admin(caller) do
-      {:ok,
-       Repo.all(
-         from(z in Zone,
-           where: is_nil(z.deleted_at),
-           order_by: z.name,
-           select: %{id: z.id, name: z.name}
-         )
-       )}
+      query =
+        from(z in Zone,
+          where: is_nil(z.deleted_at),
+          order_by: z.name,
+          select: %{id: z.id, name: z.name}
+        )
+
+      {:ok, query |> in_view(view_id) |> Repo.all()}
     end
   end
+
+  defp in_view(query, "fallback"), do: from(row in query, where: is_nil(row.dns_view_id))
+  defp in_view(query, view_id), do: from(row in query, where: row.dns_view_id == ^view_id)
 
   def providers(caller) do
     with :ok <- Access.ui_admin(caller) do
@@ -129,6 +145,7 @@ defmodule YellowDog.Management.CloudDns do
                %Binding{}
                |> change(attrs)
                |> put_assoc(:provider, provider)
+               |> foreign_key_constraint(:dns_view_id)
                |> unique_constraint([:provider_id, :remote_id])
                |> unique_constraint([:provider_id, :zone_id],
                  name: :management_cloud_dns_pending_zone
@@ -227,8 +244,9 @@ defmodule YellowDog.Management.CloudDns do
     remote_id = attrs["remote_id"] || ""
 
     if valid_remote_id?(kind, remote_id) do
-      with {:ok, zone_id} <- optional_zone(attrs["zone_id"]) do
-        {:ok, %{remote_id: canonical_id(kind, remote_id), zone_id: zone_id}}
+      with {:ok, zone_id} <- optional_zone(attrs["zone_id"]),
+           {:ok, scope} <- import_scope(attrs, zone_id) do
+        {:ok, Map.merge(scope, %{remote_id: canonical_id(kind, remote_id), zone_id: zone_id})}
       end
     else
       {:error, :invalid_remote_zone_id}
@@ -236,12 +254,38 @@ defmodule YellowDog.Management.CloudDns do
   end
 
   defp binding_attrs(_provider, %{"mode" => "create"} = attrs) do
-    with {:ok, %{"id" => zone_id}} <- zone_by_id(attrs["zone_id"], false) do
+    with {:ok, %{"id" => zone_id} = zone} <- zone_by_id(attrs["zone_id"], false),
+         :ok <- zone_view_scope(attrs, zone) do
       {:ok, %{zone_id: zone_id}}
     end
   end
 
   defp binding_attrs(_provider, _), do: {:error, :invalid_binding}
+
+  defp import_scope(attrs, nil) do
+    view_id = Map.get(attrs, "view_id", "fallback")
+    workers = Map.get(attrs, "worker_ids", [])
+
+    with true <- is_list(workers),
+         {:ok, :ok} <- DnsViews.validate_zone_workers(view_id, workers) do
+      {:ok,
+       %{dns_view_id: if(view_id != "fallback", do: view_id), worker_ids: Enum.uniq(workers)}}
+    else
+      false -> {:error, :invalid_binding}
+      error -> error
+    end
+  end
+
+  defp import_scope(attrs, zone_id) do
+    with {:ok, zone} <- zone_by_id(zone_id, false),
+         :ok <- zone_view_scope(attrs, zone) do
+      {:ok, %{}}
+    end
+  end
+
+  defp zone_view_scope(attrs, zone) do
+    if attrs["view_id"] in [nil, zone["view_id"]], do: :ok, else: {:error, :local_zone_not_found}
+  end
 
   defp optional_zone(id) when id in [nil, ""], do: {:ok, nil}
 
@@ -295,8 +339,10 @@ defmodule YellowDog.Management.CloudDns do
 
   defp zone_row(query, false), do: Repo.one(from(z in query, where: is_nil(z.deleted_at)))
 
-  defp local_zone(%Binding{zone_id: nil}, name, lock?) do
-    case zone_row(from(z in Zone, where: z.name == ^name), lock?) do
+  defp local_zone(%Binding{zone_id: nil, dns_view_id: parent_id}, name, lock?) do
+    query = from(z in Zone, where: z.name == ^name) |> in_view(DnsViews.zone_view_id(parent_id))
+
+    case zone_row(query, lock?) do
       %Zone{id: id} -> Domain.get_zone(id)
       nil -> {:ok, nil}
     end
@@ -413,7 +459,11 @@ defmodule YellowDog.Management.CloudDns do
     with {:ok, merged} <- merge_pull(review.rows, local, selections),
          {:ok, records} <- Records.to_records(merged),
          {:ok, zone} <- save_zone(caller, context, records ++ context.apex) do
-      save_baseline(context.binding, context.remote_records, zone_id: zone["id"])
+      save_baseline(context.binding, context.remote_records,
+        zone_id: zone["id"],
+        dns_view_id: nil,
+        worker_ids: []
+      )
     end
   end
 
@@ -467,8 +517,14 @@ defmodule YellowDog.Management.CloudDns do
   defp put_rrset(records, key, nil), do: Map.delete(records, key)
   defp put_rrset(records, key, rrset), do: Map.put(records, key, rrset)
 
-  defp save_zone(caller, %{zone: nil, remote: remote}, records),
-    do: mutate_zone(caller, "create_zone", %{"name" => remote.name, "records" => records})
+  defp save_zone(caller, %{zone: nil, remote: remote, binding: binding}, records) do
+    mutate_zone(caller, "create_zone", %{
+      "name" => remote.name,
+      "records" => records,
+      "view_id" => DnsViews.zone_view_id(binding.dns_view_id),
+      "worker_ids" => binding.worker_ids
+    })
+  end
 
   defp save_zone(caller, %{zone: zone}, records) do
     if Enum.sort(records) == Enum.sort(zone["records"]) do

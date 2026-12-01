@@ -3,13 +3,81 @@ defmodule YellowDog.Management.DnsViews do
 
   import Ecto.Query
 
-  alias YellowDog.Management.{Access, DnsAcls, DnsView, DnsViewWorker, Repo, Service, Worker}
+  alias YellowDog.Management.{
+    Access,
+    Assignment,
+    Database,
+    DnsAcls,
+    DnsView,
+    DnsViewWorker,
+    ForwardZone,
+    Repo,
+    Service,
+    Worker,
+    Zone
+  }
 
   @editable_keys ~w(priority enabled recursion_enabled ecs_enabled client_rules fallback_forwarders fallback_timeout fallback_retries)
   @scope_keys ~w(worker_id service_id id expected_revision)
   @resource_fields ~w(name priority enabled recursion_enabled client_rules worker_ids)
   @maximum_priority 9_223_372_036_854_775_807
   @default_rules [%{"action" => "allow", "kind" => "any"}]
+  @fallback %{"id" => "fallback", "recursion_enabled" => false, "client_rules" => []}
+
+  def fallback, do: @fallback
+
+  def zone_view_id(nil), do: @fallback["id"]
+  def zone_view_id(id), do: id
+
+  def get_resource(id) do
+    with {:ok, result} <- Database.read(fn -> read(fn -> get_resource!(id) end) end), do: result
+  end
+
+  defp get_resource!("fallback") do
+    worker_ids = Repo.all(from(worker in Worker, order_by: worker.id, select: worker.id))
+
+    Map.merge(@fallback, %{
+      "name" => "fallback",
+      "enabled" => true,
+      "worker_ids" => worker_ids
+    })
+  end
+
+  defp get_resource!(id) do
+    id = uuid!(id, "view_id")
+
+    case Repo.get_by(DnsView, id: id, is_default: false) do
+      nil -> abort("not_found", "DNS View not found")
+      view -> resource_map(view, assigned_workers(id))
+    end
+  end
+
+  # Child creation shares the parent row lock with View edits and deletion.
+  # Callers acquire the selected Worker locks first.
+  def lock_zone_view!("fallback"), do: nil
+
+  def lock_zone_view!(raw_id) do
+    id = uuid!(raw_id, "view_id")
+    resource!(id).id
+  end
+
+  def validate_zone_workers(view_id, worker_ids) do
+    with {:ok, view} <- get_resource(view_id) do
+      read(fn -> validate_subset!(worker_ids, view["worker_ids"]) end)
+    end
+  end
+
+  def validate_zone_workers!(nil, _worker_ids), do: :ok
+
+  def validate_zone_workers!(view_id, worker_ids),
+    do: validate_subset!(worker_ids, assigned_workers(view_id))
+
+  defp validate_subset!(worker_ids, allowed_ids) do
+    unless Enum.all?(worker_ids, &(&1 in allowed_ids)),
+      do: abort("invalid_workers", "Zone Workers must belong to its DNS View")
+
+    :ok
+  end
 
   def resources do
     Repo.all(
@@ -54,6 +122,7 @@ defmodule YellowDog.Management.DnsViews do
           if assigned_workers(id) != previous_workers,
             do: abort("revision_conflict", "DNS View assignments changed")
 
+          ensure_zone_assignments!(id, previous_workers -- worker_ids)
           check_names!(name, worker_ids, view.id)
 
           fields =
@@ -88,14 +157,11 @@ defmodule YellowDog.Management.DnsViews do
       if assigned_workers(id) != workers,
         do: abort("revision_conflict", "DNS View assignments changed")
 
+      ensure_no_zones!(id)
       Repo.delete!(view)
       bump_workers(workers)
       resource_map(view, workers)
     end)
-  end
-
-  def has_assignments?(worker_id) do
-    Repo.exists?(from(assignment in DnsViewWorker, where: assignment.worker_id == ^worker_id))
   end
 
   def target_views(worker_id) do
@@ -111,6 +177,7 @@ defmodule YellowDog.Management.DnsViews do
         }
       )
     )
+    |> Kernel.++([@fallback])
   end
 
   def references(worker_id, limit) do
@@ -212,6 +279,7 @@ defmodule YellowDog.Management.DnsViews do
     expect_revision!(view, params)
     if view.is_default, do: abort("conflict", "Default DNS View cannot be deleted")
     require_single_scope!(view)
+    ensure_no_zones!(view.id)
     Repo.delete!(view)
     bump_workers([service.worker_id])
     view_map(view, service.worker_id, service.id)
@@ -263,11 +331,11 @@ defmodule YellowDog.Management.DnsViews do
 
   defp view_name!(name) do
     unless is_binary(name) and String.valid?(name) and
-             Regex.match?(~r/\A[A-Za-z0-9_-]{1,63}\z/, name) and name != "default",
+             Regex.match?(~r/\A[A-Za-z0-9_-]{1,63}\z/, name) and name not in ~w(default fallback),
            do:
              abort(
                "invalid_request",
-               "name must be 1–63 ASCII letters, digits, underscore or hyphen; default is reserved"
+               "name must be 1–63 ASCII letters, digits, underscore or hyphen, excluding default and fallback"
              )
 
     name
@@ -317,6 +385,37 @@ defmodule YellowDog.Management.DnsViews do
   defp replace_assignments!(id, worker_ids) do
     Repo.delete_all(from(assignment in DnsViewWorker, where: assignment.view_id == ^id))
     Repo.insert_all(DnsViewWorker, Enum.map(worker_ids, &%{view_id: id, worker_id: &1}))
+  end
+
+  defp ensure_no_zones!(id) do
+    if Repo.exists?(from(z in Zone, where: z.dns_view_id == ^id and is_nil(z.deleted_at))) or
+         Repo.exists?(from(z in ForwardZone, where: z.dns_view_id == ^id)) do
+      abort("conflict", "Delete the zones in this DNS View first")
+    end
+  end
+
+  defp ensure_zone_assignments!(_id, []), do: :ok
+
+  defp ensure_zone_assignments!(id, removed_workers) do
+    authoritative =
+      from(a in Assignment,
+        join: z in Zone,
+        on: z.id == a.zone_id,
+        join: s in Service,
+        on: s.id == a.service_id,
+        where: z.dns_view_id == ^id and s.worker_id in ^removed_workers
+      )
+
+    forwarding =
+      from(a in ForwardZone.Assignment,
+        join: z in ForwardZone,
+        on: z.id == a.forward_zone_id,
+        where: z.dns_view_id == ^id and a.worker_id in ^removed_workers
+      )
+
+    if Repo.exists?(authoritative) or Repo.exists?(forwarding) do
+      abort("conflict", "Unassign the view's zones from those Workers first")
+    end
   end
 
   defp resource!(id) do

@@ -2,7 +2,16 @@ defmodule YellowDog.ManagementUI.ZonesLive do
   use YellowDog.ManagementUI, :live_view
 
   alias YellowDog.ConfigSpec
-  alias YellowDog.Management.{CloudDns, Database, Domain, ZoneAssignmentChoices}
+
+  alias YellowDog.Management.{
+    CloudDns,
+    Database,
+    DnsViews,
+    Domain,
+    ForwardZones,
+    ZoneAssignmentChoices
+  }
+
   alias YellowDog.ManagementUI.Hooks.CurrentPath
   alias YellowDog.ManagementUI.{CloudDnsForms, DnsRecordFields, Submission}
 
@@ -18,6 +27,9 @@ defmodule YellowDog.ManagementUI.ZonesLive do
        catalog: %{},
        catalog_options: %{},
        catalog_route: nil,
+       dns_view: nil,
+       forward_zones: [],
+       create_modal: nil,
        content_dirty: false,
        content_reset: Ecto.UUID.generate(),
        assignment_reset: Ecto.UUID.generate(),
@@ -51,23 +63,31 @@ defmodule YellowDog.ManagementUI.ZonesLive do
     route = URI.parse(uri).path
     same_route? = route == socket.assigns.catalog_route
 
-    case base_path(path_params, socket.assigns.navigation_workers) do
-      {:ok, base_path} ->
-        {:noreply,
-         apply_action(
-           assign(socket,
-             catalog_options: Map.take(params, ~w(search page page_size sort)),
-             catalog_route: route
-           ),
-           path_params,
-           base_path,
-           same_route?
-         )}
-
+    with {:ok, base_path} <- base_path(path_params, socket.assigns.navigation_workers),
+         {:ok, view} <- dns_view(path_params["view_id"]) do
+      {:noreply,
+       apply_action(
+         assign(socket,
+           catalog_options: Map.take(params, ~w(search page page_size sort)),
+           catalog_route: route,
+           dns_view: view
+         ),
+         path_params,
+         base_path,
+         same_route?
+       )}
+    else
       {:error, error} ->
-        {:noreply, socket |> put_flash(:error, error.message) |> push_navigate(to: "/server")}
+        path = if path_params["view_id"], do: "/management/dns/views", else: "/server"
+        {:noreply, socket |> put_flash(:error, error.message) |> push_navigate(to: path)}
     end
   end
+
+  defp dns_view(nil), do: {:ok, nil}
+  defp dns_view(id), do: DnsViews.get_resource(id)
+
+  defp base_path(%{"view_id" => view_id}, _workers),
+    do: {:ok, "/management/dns/views/#{URI.encode(view_id, &URI.char_unreserved?/1)}/zones"}
 
   defp base_path(%{"server_id" => server_id}, workers) do
     if Enum.any?(workers, &(&1["id"] == server_id)),
@@ -89,7 +109,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
           socket
           |> Submission.new()
           |> reset_assignments()
-          |> assign(page_title: "DNS Zones", zone: nil, content_dirty: false)
+          |> assign(page_title: "DNS Zones", zone: nil, content_dirty: false, create_modal: nil)
 
         :new ->
           socket
@@ -109,7 +129,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
           if socket.assigns.zone && socket.assigns.zone["id"] == params["zone_id"] do
             socket
           else
-            case Domain.get_zone(params["zone_id"]) do
+            case get_zone(socket, params["zone_id"]) do
               {:ok, zone} ->
                 load_zone(Submission.new(socket), zone)
 
@@ -127,12 +147,40 @@ defmodule YellowDog.ManagementUI.ZonesLive do
        else: socket
   end
 
+  defp get_zone(socket, id) do
+    view_id = current_view_id(socket)
+
+    case Domain.get_zone(id) do
+      {:ok, %{"view_id" => ^view_id}} = result -> result
+      {:ok, _zone} -> {:error, %{message: "Zone not found in this View"}}
+      error -> error
+    end
+  end
+
+  defp current_view_id(socket),
+    do: (socket.assigns.dns_view && socket.assigns.dns_view["id"]) || "fallback"
+
   defp load_catalog(socket) do
-    catalog = Domain.list_zone_catalog(socket.assigns.catalog_options)
+    catalog =
+      socket.assigns.catalog_options
+      |> Map.put("view_id", current_view_id(socket))
+      |> Domain.list_zone_catalog()
+
     options = Map.take(catalog, Map.keys(socket.assigns.catalog_options))
+
+    forward_zones =
+      if socket.assigns.dns_view do
+        case ForwardZones.list(socket.assigns.caller, current_view_id(socket)) do
+          {:ok, %{zones: zones}} -> zones
+          _ -> []
+        end
+      else
+        []
+      end
 
     assign(socket,
       catalog: catalog,
+      forward_zones: forward_zones,
       catalog_options: options,
       zones: catalog["zones"],
       filter: catalog["search"]
@@ -140,6 +188,84 @@ defmodule YellowDog.ManagementUI.ZonesLive do
   end
 
   @impl true
+  def handle_event("new_zone", _, %{assigns: %{dns_view: %{} = view}} = socket) do
+    case DnsViews.get_resource(view["id"]) do
+      {:ok, parent} ->
+        workers =
+          parent["worker_ids"]
+          |> ZoneAssignmentChoices.dns_workers()
+
+        host = %{type: "string", minLength: 1, maxLength: 254}
+
+        form = %{
+          id: "view-zone-form-#{Ecto.UUID.generate()}",
+          title: "New authoritative zone",
+          textFields: ~w(name nameserver mailbox),
+          schema: %{
+            type: "object",
+            additionalProperties: false,
+            required: ~w(name nameserver mailbox worker_ids),
+            properties: %{
+              "name" => Map.put(host, :title, "Zone name"),
+              "nameserver" => Map.put(host, :title, "Primary nameserver"),
+              "mailbox" => Map.put(host, :title, "SOA responsible mailbox (DNS name)"),
+              "worker_ids" => CloudDnsForms.worker_field(workers)
+            }
+          },
+          initial: %{"worker_ids" => []}
+        }
+
+        {:noreply, socket |> Submission.edit(["create_zone"]) |> assign(:create_modal, form)}
+
+      {:error, error} ->
+        {:noreply, put_flash(socket, :error, error.message)}
+    end
+  end
+
+  def handle_event("close_modal", _, socket),
+    do: {:noreply, assign(socket, :create_modal, nil)}
+
+  def handle_event(
+        "submit_modal",
+        %{
+          "name" => name,
+          "nameserver" => nameserver,
+          "mailbox" => mailbox,
+          "worker_ids" => workers
+        },
+        %{assigns: %{create_modal: %{}, dns_view: %{} = view}} = socket
+      ) do
+    soa = Map.merge(DnsRecordFields.defaults("SOA"), %{"mname" => nameserver, "rname" => mailbox})
+
+    payload = %{
+      "name" => name,
+      "records" => [
+        %{"name" => name, "type" => "SOA", "ttl" => 300, "data" => soa},
+        %{"name" => name, "type" => "NS", "ttl" => 300, "data" => %{"host" => nameserver}}
+      ],
+      "view_id" => view["id"],
+      "worker_ids" => workers
+    }
+
+    {socket, key} =
+      Submission.prepare(socket, "create_zone", payload, socket.assigns.submission_id)
+
+    case YellowDog.ManagementUI.Commands.command(socket, "create_zone", payload, key) do
+      {:ok, zone} ->
+        {:reply, %{},
+         socket
+         |> assign(:create_modal, nil)
+         |> put_flash(:info, "DNS zone created.")
+         |> push_navigate(to: "#{socket.assigns.base_path}/#{zone["id"]}/records")}
+
+      {:error, %{message: message}} ->
+        {:reply, %{error: message}, socket}
+    end
+  end
+
+  def handle_event("submit_modal", _, socket),
+    do: {:reply, %{error: "Fill in the zone name, primary nameserver and SOA mailbox."}, socket}
+
   def handle_event("save_assignments", params, socket) do
     token = params["_submission"]
 
@@ -202,10 +328,11 @@ defmodule YellowDog.ManagementUI.ZonesLive do
   end
 
   def handle_event("export_csv", _params, socket) do
-    zones = Domain.list_zones()
+    view_id = current_view_id(socket)
 
     rows =
-      zones
+      Domain.list_zones()
+      |> Enum.filter(&(&1["view_id"] == view_id))
       |> visible_zones(socket.assigns.filter)
       |> Enum.map_join("", fn zone ->
         [zone["name"], "Authoritative", to_string(length(zone["records"])), "Unavailable"]
@@ -754,11 +881,30 @@ defmodule YellowDog.ManagementUI.ZonesLive do
       socket
       |> assign(
         :assignment_candidates,
-        ZoneAssignmentChoices.candidates(socket.assigns.assignment_candidate_options)
+        ZoneAssignmentChoices.candidates(
+          Map.put(
+            socket.assigns.assignment_candidate_options,
+            "worker_ids",
+            eligible_worker_ids(socket)
+          )
+        )
       )
       |> load_selected_assignment_workers()
     else
       socket
+    end
+  end
+
+  defp eligible_worker_ids(socket) do
+    case current_view_id(socket) do
+      "fallback" ->
+        nil
+
+      id ->
+        case DnsViews.get_resource(id) do
+          {:ok, view} -> view["worker_ids"]
+          {:error, _} -> []
+        end
     end
   end
 
@@ -875,16 +1021,40 @@ defmodule YellowDog.ManagementUI.ZonesLive do
     >
       <div id="zone-workflow" phx-hook="EditorGuard">
         <input id="submission-intent" type="hidden" value={@submission_id} />
-        <h1>{@page_title}</h1>
-        <p class="management-help">
-          Global reusable Zone library for DNS drafts and immutable versions. Actual Worker runtime state is unknown.
-        </p>
-        <p class="management-help">
-          Only authoritative Zones are supported. Runtime query counts are unavailable.
+        <h1>{if @dns_view, do: "#{@dns_view["name"]} · DNS Zones", else: @page_title}</h1>
+        <p :if={!@dns_view} class="management-help">
+          Authoritative zones in the fallback View. Actual Worker runtime state is unknown.
         </p>
         <div class="management-actions">
-          <.link patch={query_path(@base_path, @catalog_options)} class="btn btn-ghost">Zones</.link>
-          <.link patch={query_path(@base_path <> "/new", @catalog_options)} class="btn btn-primary">New Zone</.link>
+          <.link :if={@dns_view} navigate="/management/dns/views" class="btn btn-ghost">Views</.link>
+          <.link
+            :if={!@dns_view || @live_action != :index}
+            patch={query_path(@base_path, @catalog_options)}
+            class="btn btn-ghost"
+          >Zones</.link>
+          <.dm_dropdown :if={@dns_view} id="new-zone-type">
+            <:trigger class="btn btn-primary">New Zone</:trigger>
+            <:content>
+              <button
+                id="new-view-zone"
+                type="button"
+                class="popover-menu-item"
+                role="menuitem"
+                command="hide-popover"
+                commandfor="new-zone-type-popover"
+                phx-click="new_zone"
+              >Local authoritative zone</button>
+              <.link navigate={@base_path <> "/new/cloud"} class="popover-menu-item" role="menuitem">
+                Cloud-synced authoritative zone
+              </.link>
+            </:content>
+          </.dm_dropdown>
+          <.link
+            :if={!@dns_view}
+            patch={query_path(@base_path <> "/new", @catalog_options)}
+            class="btn btn-primary"
+          >New Zone</.link>
+          <.link :if={@dns_view} navigate={@base_path <> "/forwarding"} class="btn btn-ghost">Forwarding Zones</.link>
           <.link navigate={@base_path <> "/import"} class="btn btn-ghost">Import Zone</.link>
           <button id="zone-refresh" class="btn btn-ghost" phx-click="refresh">Refresh</button>
           <button id="zone-export" class="btn btn-ghost" phx-hook="CsvDownload" phx-click="export_csv">Export all matching Zones CSV</button>
@@ -928,13 +1098,16 @@ defmodule YellowDog.ManagementUI.ZonesLive do
             data-editor-preserve="true"
             patch={query_path("#{@base_path}/#{@zone["id"]}/application", @catalog_options)}
           >Application scope</.link>
-          <.link :if={@cloud_synced?} navigate={"/management/zones/#{@zone["id"]}/sync"}>
+          <.link
+            :if={@cloud_synced?}
+            navigate={"#{if @dns_view, do: @base_path, else: "/management/zones"}/#{@zone["id"]}/sync"}
+          >
             Cloud Sync
           </.link>
         </nav>
-        <.card :if={@live_action in [:index, :new]} title="DNS Zones">
+        <.card :if={@live_action in [:index, :new]} title="Authoritative zones">
           <p :if={@catalog["total"] == 0}>
-            No zones configured. Create a Zone without registering a Worker.
+            No authoritative zones configured.
           </p>
           <p :if={@catalog["total"] > 0 and @visible_zones == []}>No Zone names match this filter.</p>
           <div class="management-records">
@@ -995,6 +1168,27 @@ defmodule YellowDog.ManagementUI.ZonesLive do
             </table>
           </div>
         </.card>
+        <.card
+          :if={@dns_view && @live_action == :index && @forward_zones != []}
+          title="Forwarding zones"
+        >
+          <table class="table" id="view-forward-zones">
+            <thead>
+              <tr>
+                <th>Zone name</th><th>Workers</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={zone <- @forward_zones}>
+                <td>
+                  <.link navigate={@base_path <> "/forwarding"} class="link">{zone.name}</.link>
+                </td>
+                <td>{length(zone.worker_ids)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </.card>
+        <CloudDnsForms.modal form={@create_modal} />
         <div :if={@live_action != :index} hidden={@live_action not in [:new, :edit]}>
           <.zone_draft_panel new?={@live_action == :new}>
             <CloudDnsForms.zone_type_links

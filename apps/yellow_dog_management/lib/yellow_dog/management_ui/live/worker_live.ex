@@ -723,21 +723,13 @@ defmodule YellowDog.ManagementUI.WorkerLive do
                 "resource_version_id"
               ]}
               <.link navigate={
-                "/management/zones/#{zone["zone_id"]}/application"
+                "/management/dns/views/#{zone["view_id"]}/zones/#{zone["zone_id"]}/application"
               }>Edit application scope</.link>
             </p>
             <p :for={view <- @references["views"]}>Saved View: {view["name"]}</p>
             <p :for={acl <- @references["acls"]}>Saved ACL: {acl["name"]}</p>
             <p>Showing up to {@references["limit"]} entries per reference type.</p>
-            <.link
-              navigate="/management/zones"
-              class="btn btn-outline"
-            >Edit Zone data and assignments</.link>
-            <.link
-              navigate="/management/dns/views"
-              class="btn btn-outline"
-            >Edit DNS Views</.link>
-            <.link navigate="/management/dns/forward-zones" class="btn btn-outline">Edit Forward zones</.link>
+            <.link navigate="/management/dns/views" class="btn btn-outline">Manage DNS Views and Zones</.link>
             <.link
               navigate={ServicePaths.server_path(@worker["id"], {:dns_acl_service, @service["id"]})}
               class="btn btn-outline"

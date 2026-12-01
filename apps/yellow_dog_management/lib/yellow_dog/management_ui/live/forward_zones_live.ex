@@ -1,15 +1,18 @@
 defmodule YellowDog.ManagementUI.ForwardZonesLive do
   use YellowDog.ManagementUI, :live_view
 
-  alias YellowDog.Management.{Access, ForwardZones}
+  alias YellowDog.Management.{Access, DnsViews, ForwardZones}
   alias YellowDog.ManagementUI.CloudDnsForms
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     {:ok,
      socket
      |> assign(
        page_title: "Forwarding Zones",
+       view_id: params["view_id"] || "fallback",
+       view: nil,
+       scoped?: Map.has_key?(params, "view_id"),
        modal: nil,
        editing: nil,
        error: nil,
@@ -25,7 +28,7 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
   def handle_event("add_zone", _params, %{assigns: %{can_edit?: true}} = socket) do
     socket = refresh(socket)
 
-    if socket.assigns.workers == [] do
+    if is_nil(socket.assigns.view) do
       {:noreply, socket}
     else
       {:noreply, assign(socket, modal: form(socket.assigns.workers, nil), editing: nil)}
@@ -51,7 +54,7 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
     result =
       if zone,
         do: ForwardZones.update(caller, zone.id, zone.revision, params),
-        else: ForwardZones.create(caller, params)
+        else: ForwardZones.create(caller, Map.put(params, "view_id", socket.assigns.view_id))
 
     case result do
       {:ok, _zone} ->
@@ -69,6 +72,7 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
   def handle_event("delete_zone", %{"id" => id, "revision" => revision}, socket)
       when is_binary(revision) do
     with {revision, ""} <- Integer.parse(revision),
+         %{revision: ^revision} <- Enum.find(socket.assigns.zones, &(&1.id == id)),
          {:ok, :deleted} <- ForwardZones.delete(socket.assigns.caller, id, revision) do
       {:noreply,
        socket
@@ -83,17 +87,19 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp refresh(socket) do
-    case ForwardZones.list(socket.assigns.caller) do
-      {:ok, %{zones: zones, workers: workers}} ->
-        assign(socket,
-          zones: zones,
-          workers: workers,
-          worker_names: Map.new(workers, &{&1.id, &1.name}),
-          error: nil
-        )
-
+    with {:ok, view} <- DnsViews.get_resource(socket.assigns.view_id),
+         {:ok, %{zones: zones, workers: workers}} <-
+           ForwardZones.list(socket.assigns.caller, socket.assigns.view_id) do
+      assign(socket,
+        view: view,
+        zones: zones,
+        workers: workers,
+        worker_names: Map.new(workers, &{&1.id, &1.name}),
+        error: nil
+      )
+    else
       {:error, %{message: message}} ->
-        assign(socket, :error, message)
+        assign(socket, zones: [], workers: [], error: message)
     end
   end
 
@@ -122,15 +128,8 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
           }
         }
       },
-      worker_ids: %{
-        type: "array",
-        title: "Registered Workers",
-        minItems: 1,
-        uniqueItems: true,
-        items: %{type: "string", enum: Enum.map(workers, & &1.id)},
-        "x-widget": "checkbox-group",
-        "x-options": Enum.map(workers, &%{value: &1.id, label: "#{&1.name} · #{&1.id}"})
-      }
+      worker_ids:
+        CloudDnsForms.worker_field(Enum.map(workers, &%{"id" => &1.id, "name" => &1.name}))
     }
 
     initial =
@@ -143,6 +142,7 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
     %{
       id: "forward-zone-form-#{Ecto.UUID.generate()}",
       title: if(zone, do: "Edit forwarding zone", else: "Add forwarding zone"),
+      textFields: ["name"],
       schema: %{
         type: "object",
         additionalProperties: false,
@@ -161,12 +161,14 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
   def render(assigns) do
     ~H"""
     <Layouts.app caller={@caller} flash={@flash} current_path={@current_path}>
-      <h1>Forwarding Zones</h1>
+      <h1>
+        {if @scoped? && @view, do: "#{@view["name"]} · Forwarding Zones", else: "Forwarding Zones"}
+      </h1>
+      <.link :if={@scoped? && @view} navigate={"/management/dns/views/#{@view_id}/zones"}>Back to Zones</.link>
       <p :if={@error} role="alert" class="alert alert-error">{@error}</p>
       <.card title="Configure query forwarding">
-        <p :if={@can_edit? and @workers == []}>Register a Worker to add a forwarding zone.</p>
         <button
-          :if={@can_edit? and @workers != []}
+          :if={@can_edit? && @view}
           id="add-forward-zone"
           type="button"
           class="btn btn-primary"
@@ -192,21 +194,25 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
               <td :if={@can_edit?}>
                 <button
                   type="button"
-                  class="btn btn-outline"
+                  class="btn btn-ghost btn-square"
+                  title="Edit forwarding zone"
+                  aria-label="Edit forwarding zone"
                   phx-click="edit_zone"
                   phx-value-id={zone.id}
                 >
-                  Edit
+                  <.dm_mdi name="pencil" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  class="btn btn-outline"
+                  class="btn btn-ghost btn-square"
+                  title="Delete forwarding zone"
+                  aria-label="Delete forwarding zone"
                   phx-click="delete_zone"
                   phx-value-id={zone.id}
                   phx-value-revision={zone.revision}
                   data-confirm={"Delete the forwarding zone #{zone.name}?"}
                 >
-                  Delete
+                  <.dm_mdi name="delete" aria-hidden="true" />
                 </button>
               </td>
             </tr>

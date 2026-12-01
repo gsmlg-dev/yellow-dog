@@ -6,6 +6,7 @@ defmodule YellowDog.Management.ForwardZonesTest do
 
   alias YellowDog.Management.{
     Caller,
+    DnsViews,
     Domain,
     DomainFixtures,
     ForwardZones,
@@ -15,8 +16,6 @@ defmodule YellowDog.Management.ForwardZonesTest do
   }
 
   @endpoint YellowDog.ManagementUI.Endpoint
-  @path "/management/dns/forward-zones"
-
   setup do
     owner = Ecto.Adapters.SQL.Sandbox.start_owner!(Repo, shared: true)
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(owner) end)
@@ -52,6 +51,7 @@ defmodule YellowDog.Management.ForwardZonesTest do
     assert ForwardZones.target_zones("east") == [
              %{
                "name" => "corp.example.",
+               "view_id" => "fallback",
                "forwarders" => [%{"address" => "127.0.0.1", "port" => 15_353}]
              }
            ]
@@ -149,23 +149,71 @@ defmodule YellowDog.Management.ForwardZonesTest do
     [service] = review["plan"]["services"]
 
     assert service["config"]["forward_zones"] == [
-             hd(prior),
+             Map.put(hd(prior), "view_id", "fallback"),
              %{
                "name" => "replaced.example.",
+               "view_id" => "fallback",
                "forwarders" => [%{"address" => "127.0.0.1", "port" => 15_353}]
              }
            ]
   end
 
-  test "edits forwarding zones through React schema forms in the standalone page" do
-    {:ok, view, _html} = live(build_conn(), @path)
+  test "limits a forwarding zone to the Workers of its parent View", %{caller: caller} do
+    attrs = %{"name" => "private", "worker_ids" => ["east", "west"]}
+    assert {:ok, view} = DnsViews.save_resource(caller, attrs)
+    id = view["id"]
+    zone_params = Map.put(params("corp.example", ["east"]), "view_id", id)
+
+    assert {:ok, fallback} = ForwardZones.create(caller, params("corp.example", ["east"]))
+    assert {:ok, scoped} = ForwardZones.create(caller, zone_params)
+    assert scoped.dns_view_id == id
+
+    assert {:ok, %{zones: [^scoped], workers: [%{id: "east"}, %{id: "west"}]}} =
+             ForwardZones.list(caller, id)
+
+    assert {:ok, %{zones: [^fallback]}} = ForwardZones.list(caller, "fallback")
+
+    assert ForwardZones.target_zones("east") |> Enum.map(& &1["view_id"]) |> Enum.sort() ==
+             Enum.sort(["fallback", id])
+
+    assert {:error, %{code: "invalid_workers"}} =
+             ForwardZones.update(caller, scoped.id, scoped.revision, %{
+               zone_params
+               | "worker_ids" => ["lab"]
+             })
+
+    assert {:error, %{code: "conflict"}} =
+             DnsViews.save_resource(
+               caller,
+               Map.merge(attrs, %{
+                 "id" => id,
+                 "expected_revision" => view["revision"],
+                 "worker_ids" => ["west"]
+               })
+             )
+
+    assert {:error, %{code: "conflict"}} = DnsViews.delete_resource(caller, id, view["revision"])
+  end
+
+  test "edits forwarding zones through the parent View's React schema forms", %{caller: caller} do
+    assert {:ok, parent} =
+             DnsViews.save_resource(caller, %{
+               "name" => "internal",
+               "worker_ids" => ["east", "west"]
+             })
+
+    {:ok, view, _html} =
+      live(build_conn(), "/management/dns/views/#{parent["id"]}/zones/forwarding")
+
     assert has_element?(view, "h1", "Forwarding Zones")
     refute has_element?(view, "#forward-zone-editor[phx-hook]")
 
     view |> element("#add-forward-zone") |> render_click()
     assert has_element?(view, "[phx-hook='SchemaModal']")
-    assert render(view) =~ "checkbox-group"
-    assert render(view) =~ "East Worker"
+    modal = view |> element("[phx-hook='SchemaModal']") |> render()
+    assert modal =~ "checkbox-group"
+    assert modal =~ "East Worker"
+    refute modal =~ "Lab Worker"
 
     render_hook(view, "submit_modal", params("shared.example", ["east", "west"]))
     assert has_element?(view, "tr", "shared.example.")
@@ -173,15 +221,17 @@ defmodule YellowDog.Management.ForwardZonesTest do
     assert has_element?(view, "tr", "West Worker")
     refute has_element?(view, "[phx-hook='SchemaModal']")
 
-    view |> element("button", "Edit") |> render_click()
+    view |> element("button[title='Edit forwarding zone']") |> render_click()
     assert render(view) =~ "Edit forwarding zone"
     render_hook(view, "submit_modal", params("private.example", ["lab"]))
+    refute has_element?(view, "tr", "private.example.")
+    render_hook(view, "submit_modal", params("private.example", ["east"]))
 
     refute has_element?(view, "tr", "shared.example.")
     assert has_element?(view, "tr", "private.example.")
-    assert has_element?(view, "tr", "Lab Worker")
+    assert has_element?(view, "tr", "East Worker")
 
-    view |> element("button", "Delete") |> render_click()
+    view |> element("button[title='Delete forwarding zone']") |> render_click()
     refute has_element?(view, "tr", "private.example.")
   end
 

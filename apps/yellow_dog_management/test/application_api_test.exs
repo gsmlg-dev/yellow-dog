@@ -288,10 +288,7 @@ defmodule YellowDog.Management.ApplicationAPITest do
     assert q(%{caller | source: :mcp}, "dns_view_get", Map.put(scope, "id", created["id"])) ==
              created
 
-    disabled_preview =
-      before
-      |> update_in(["worker_revision"], &(&1 + 1))
-      |> put_in(["plan", "services", Access.at(0), "config", "views"], [])
+    disabled_preview = update_in(before, ["worker_revision"], &(&1 + 1))
 
     assert {:ok, ^disabled_preview} = Domain.preview_target("rich-api-view")
 
@@ -389,7 +386,8 @@ defmodule YellowDog.Management.ApplicationAPITest do
                "priority" => 42,
                "recursion_enabled" => false,
                "client_rules" => supported_rules
-             }
+             },
+             %{"id" => "fallback", "recursion_enabled" => false, "client_rules" => []}
            ]
 
     assert {:error, %{code: "invalid_request"}} =

@@ -378,6 +378,11 @@ defmodule YellowDog.Management.DnsViewsLiveTest do
   end
 
   test "Views are global resources and the schema modal requires target Workers", %{conn: conn} do
+    {:ok, empty, _html} = live(conn, "/management/dns/views")
+    assert has_element?(empty, "#dns-view-fallback", "All Workers")
+    assert has_element?(empty, "#dns-view-fallback", "No ACL")
+    refute has_element?(empty, "#dns-view-fallback button")
+
     first = scope("view-selected")
     second = scope("view-disconnected")
     {:ok, view, _html} = live(conn, "/management/dns/views")
@@ -398,7 +403,7 @@ defmodule YellowDog.Management.DnsViewsLiveTest do
     }
 
     render_hook(view, "submit_modal", input)
-    refute has_element?(view, "#dns-view-resources")
+    refute has_element?(view, "#dns-view-resources", "shared")
 
     render_hook(view, "submit_modal", %{
       input
@@ -410,8 +415,9 @@ defmodule YellowDog.Management.DnsViewsLiveTest do
     for worker <- [first.worker, second.worker] do
       assert {:ok, preview} = Domain.preview_target(worker["id"])
 
-      assert [%{"config" => %{"views" => [%{"recursion_enabled" => true, "priority" => 10}]}}] =
-               preview["plan"]["services"]
+      assert [%{"config" => %{"views" => [custom, fallback]}}] = preview["plan"]["services"]
+      assert %{"recursion_enabled" => true, "priority" => 10} = custom
+      assert fallback == %{"id" => "fallback", "recursion_enabled" => false, "client_rules" => []}
     end
   end
 

@@ -39,10 +39,14 @@ defmodule YellowDog.ManagementUI.RecordsLive do
     server_id = path_params["server_id"]
     zone_id = path_params["zone_id"]
 
+    view_id = path_params["view_id"]
+
     zone_path =
-      if server_id,
-        do: "/server/#{segment(server_id)}/dns/zones/#{segment(zone_id)}",
-        else: "/management/zones/#{segment(zone_id)}"
+      cond do
+        view_id -> "/management/dns/views/#{segment(view_id)}/zones/#{segment(zone_id)}"
+        server_id -> "/server/#{segment(server_id)}/dns/zones/#{segment(zone_id)}"
+        true -> "/management/zones/#{segment(zone_id)}"
+      end
 
     socket =
       socket
@@ -67,6 +71,7 @@ defmodule YellowDog.ManagementUI.RecordsLive do
 
     with :ok <- worker_scope(server_id),
          {:ok, zone} <- Domain.get_zone(zone_id),
+         :ok <- view_scope(view_id, zone),
          {:ok, index} <- route_index(socket.assigns.live_action, path_params, zone) do
       form_record =
         if is_integer(index), do: Enum.at(zone["records"], index), else: new_record("A")
@@ -78,6 +83,10 @@ defmodule YellowDog.ManagementUI.RecordsLive do
       {:error, message} -> {:noreply, assign(socket, :scope_error, message)}
     end
   end
+
+  defp view_scope(nil, zone), do: view_scope("fallback", zone)
+  defp view_scope(view_id, %{"view_id" => view_id}), do: :ok
+  defp view_scope(_view_id, _zone), do: {:error, "Zone not found in this View"}
 
   @impl true
   def handle_event(event, params, socket) when event in ~w(save save_bulk delete_record) do

@@ -5,6 +5,7 @@ defmodule YellowDog.Management.ForwardZone do
   @primary_key {:id, :binary_id, autogenerate: true}
   schema "management_dns_forward_zones" do
     field(:name, :string)
+    field(:dns_view_id, :binary_id)
     field(:forwarders, {:array, :map})
     field(:revision, :integer, default: 1)
     field(:worker_ids, {:array, :string}, virtual: true, default: [])

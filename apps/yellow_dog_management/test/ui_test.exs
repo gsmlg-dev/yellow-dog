@@ -23,7 +23,7 @@ defmodule YellowDog.Management.UITest do
 
     for {id, label, path} <- [
           {"nodes", "Node Management", "/management/servers"},
-          {"data", "Data Configuration", "/management/zones"},
+          {"data", "Data Configuration", "/management/dns/views"},
           {"monitoring", "Monitoring", "/management"},
           {"system", "System Configuration", "/system/process-map"}
         ] do
@@ -174,9 +174,14 @@ defmodule YellowDog.Management.UITest do
 
     {:ok, data, _html} =
       view
-      |> element("#service-references a[href='/management/zones']")
+      |> element("#service-references a[href='/management/dns/views']")
       |> render_click()
-      |> follow_redirect(conn, "/management/zones")
+      |> follow_redirect(conn, "/management/dns/views")
+
+    path = "/management/dns/views/fallback/zones"
+
+    {:ok, data, _html} =
+      data |> element("a[href='#{path}']") |> render_click() |> follow_redirect(conn, path)
 
     refute has_element?(data, "#server-selection-form-select option[value='ui-export'][selected]")
 
@@ -186,13 +191,13 @@ defmodule YellowDog.Management.UITest do
            )
 
     data
-    |> element("#zone-#{zone["id"]} a[href='/management/zones/#{zone["id"]}/edit']")
+    |> element("#zone-#{zone["id"]} a[href='#{path}/#{zone["id"]}/edit']")
     |> render_click()
 
-    assert_patch(data, "/management/zones/#{zone["id"]}/edit")
+    assert_patch(data, "#{path}/#{zone["id"]}/edit")
 
     data
-    |> element("a[href='/management/zones/#{zone["id"]}/application']")
+    |> element("a[href='#{path}/#{zone["id"]}/application']")
     |> render_click()
 
     data
@@ -350,15 +355,15 @@ defmodule YellowDog.Management.UITest do
 
     {:ok, data, _html} =
       view
-      |> element("#service-references a[href='/management/zones']")
+      |> element("#service-references a[href='/management/dns/views']")
       |> render_click()
-      |> follow_redirect(conn, "/management/zones")
+      |> follow_redirect(conn, "/management/dns/views")
 
     refute has_element?(data, "#server-selection-form-select option[value='settings'][selected]")
 
     assert has_element?(
              data,
-             "#app-sidebar-navigation a[data-nav-item='dns_zones'][href='/management/zones'][aria-current='page']"
+             "#app-sidebar-navigation a[data-nav-item='dns_views'][href='/management/dns/views'][aria-current='page']"
            )
   end
 
@@ -414,8 +419,8 @@ defmodule YellowDog.Management.UITest do
 
     assert has_element?(
              view,
-             "#service-references a[href='/management/zones']",
-             "Edit Zone data and assignments"
+             "#service-references a[href='/management/dns/views']",
+             "Manage DNS Views and Zones"
            )
 
     refute has_element?(view, "#service-references a[href='/server/dns/dns/zones']")

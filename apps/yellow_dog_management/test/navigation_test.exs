@@ -32,7 +32,7 @@ defmodule YellowDog.ManagementUI.NavigationTest do
        "/server/:server_id/targets/:revision"
      ]},
     {:nodes, :config_targets, ["/management/config"]},
-    {:data, :dns_zones,
+    {:data, :dns_views,
      [
        "/management/zones/new/cloud",
        "/management/zones/:zone_id/sync"
@@ -42,12 +42,20 @@ defmodule YellowDog.ManagementUI.NavigationTest do
            do: prefix <> suffix
          )
      ]},
-    {:data, :dns_forward_zones, ["/management/dns/forward-zones"]},
+    {:data, :dns_views, ["/management/dns/forward-zones"]},
     {:data, :dns_views,
      [
        "/management/dns/views",
        "/server/:server_id/dns/views",
-       "/server/:server_id/dns/views/:service_id"
+       "/server/:server_id/dns/views/:service_id",
+       "/management/dns/views/:view_id/zones/new/cloud",
+       "/management/dns/views/:view_id/zones/forwarding",
+       "/management/dns/views/:view_id/zones/:zone_id/sync"
+       | for(
+           suffix <- @zone_suffixes,
+           suffix != "/new",
+           do: "/management/dns/views/:view_id/zones" <> suffix
+         )
      ]},
     {:data, :dns_acls,
      [
@@ -75,7 +83,7 @@ defmodule YellowDog.ManagementUI.NavigationTest do
   test "four ordered sections have stable IDs and supported entry routes" do
     assert Enum.map(Navigation.sections(), &{&1.id, &1.label, &1.path}) == [
              {:nodes, "Node Management", "/management/servers"},
-             {:data, "Data Configuration", "/management/zones"},
+             {:data, "Data Configuration", "/management/dns/views"},
              {:monitoring, "Monitoring", "/management"},
              {:system, "System Configuration", "/system/process-map"}
            ]
@@ -161,7 +169,6 @@ defmodule YellowDog.ManagementUI.NavigationTest do
   test "zero Workers leaves global navigation usable and scope-dependent items explanatory" do
     assert item(:nodes, :workers).status == :available
     assert item(:nodes, :worker_services).status == :requires_scope
-    assert item(:data, :dns_zones).path == "/management/zones"
     assert item(:data, :dns_views).path == "/management/dns/views"
     assert item(:data, :dns_acls).path == "/management/dns/acl"
     assert item(:data, :ip_database).status == :available
@@ -186,8 +193,6 @@ defmodule YellowDog.ManagementUI.NavigationTest do
     assert {:server, "worker-1"} = selection = CurrentPath.selection_for_path(path)
     assert Navigation.section_for_path(path) == :data
     assert Navigation.item_for_path(path) == :dns_views
-    assert item(:data, :dns_zones, selection, path).path == "/management/zones"
-
     assert item(:data, :dns_views, selection, path).path == "/management/dns/views"
 
     assert item(:data, :dns_acls, selection, path).path ==
@@ -210,7 +215,7 @@ defmodule YellowDog.ManagementUI.NavigationTest do
 
     for selection <- [{:server, "bad/id"}, {:server, ".."}] do
       assert item(:nodes, :worker_services, selection).status == :requires_scope
-      assert item(:data, :dns_zones, selection).path == "/management/zones"
+      assert item(:data, :dns_views, selection).path == "/management/dns/views"
     end
 
     selection = {:server, "worker-1"}

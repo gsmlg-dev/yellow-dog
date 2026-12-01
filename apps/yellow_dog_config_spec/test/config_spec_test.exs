@@ -348,6 +348,93 @@ defmodule YellowDog.ConfigSpecTest do
     assert error_code(ConfigSpec.normalize_plan(duplicated_zone)) == :duplicate_zone
   end
 
+  test "scope separates same-name zones and is preserved in TOML and the plan digest" do
+    base = plan()
+    [service] = base["services"]
+    [zone] = base["resources"]
+
+    forward = %{"name" => ".", "forwarders" => [%{"address" => "192.0.2.1"}]}
+
+    views = [
+      %{
+        "id" => "internal",
+        "priority" => 10,
+        "recursion_enabled" => false,
+        "client_rules" => [%{"action" => "allow", "kind" => "any"}]
+      },
+      %{"id" => "fallback", "recursion_enabled" => false, "client_rules" => []}
+    ]
+
+    config =
+      Map.merge(service["config"], %{
+        "views" => views,
+        "forward_zones" => [
+          Map.put(forward, "view_id", "internal"),
+          Map.put(forward, "view_id", "fallback")
+        ]
+      })
+
+    internal = Map.put(zone, "view_id", "internal")
+    fallback = zone |> Map.put("view_id", "fallback") |> Map.put("id", "zone-fallback")
+    service = %{service | "config" => config, "resources" => ["zone-example", "zone-fallback"]}
+    scoped = %{base | "services" => [service], "resources" => [internal, fallback]}
+
+    assert {:ok, normalized} = ConfigSpec.normalize_plan(scoped)
+    assert {:ok, toml} = ConfigSpec.encode(scoped)
+    assert {:ok, ^normalized} = ConfigSpec.decode(toml)
+
+    assert Enum.map(normalized["resources"], & &1["view_id"]) == ["internal", "fallback"]
+
+    assert Enum.map(hd(normalized["services"])["config"]["forward_zones"], & &1["view_id"]) ==
+             ["fallback", "internal"]
+
+    assert {:ok, %{"digest" => digest}} = ConfigSpec.normalize_resource(zone)
+    assert {:ok, %{"digest" => ^digest}} = ConfigSpec.normalize_resource(internal)
+
+    assert {:ok, digest} = ConfigSpec.plan_digest(scoped)
+
+    swapped = %{
+      scoped
+      | "resources" => [
+          %{internal | "view_id" => "fallback"},
+          %{fallback | "view_id" => "internal"}
+        ]
+    }
+
+    assert {:ok, other_digest} = ConfigSpec.plan_digest(swapped)
+    refute other_digest == digest
+
+    for invalid <- [Map.delete(internal, "view_id"), %{internal | "view_id" => "fallback"}] do
+      assert error_code(ConfigSpec.normalize_plan(%{scoped | "resources" => [invalid, fallback]})) ==
+               :duplicate_zone
+    end
+
+    for invalid <- [
+          put_in(scoped, ["resources", Access.at(0), "view_id"], "missing"),
+          put_in(
+            scoped,
+            ["services", Access.at(0), "config", "forward_zones", Access.at(0), "view_id"],
+            "missing"
+          )
+        ] do
+      assert error_code(ConfigSpec.normalize_plan(invalid)) == :missing_reference
+    end
+
+    for invalid <- [forward, Map.put(forward, "view_id", "internal")] do
+      invalid_zones = [invalid, Map.put(forward, "view_id", "internal")]
+
+      assert error_code(
+               ConfigSpec.normalize_plan(
+                 put_in(
+                   scoped,
+                   ["services", Access.at(0), "config", "forward_zones"],
+                   invalid_zones
+                 )
+               )
+             ) == :duplicate_forward_zone
+    end
+  end
+
   test "the legacy listener format cannot create a second DNS service" do
     base = plan()
     [first] = base["services"]

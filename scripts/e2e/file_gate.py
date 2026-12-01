@@ -209,7 +209,9 @@ def verify_answers(plan):
     for resource in plan["resources"]:
         for record in resource["content"]["records"]:
             for tcp in (False, True):
-                flags, answers = query(record["name"], {"A": 1, "NS": 2, "SOA": 6}[record["type"]], tcp)
+                assert resource["view_id"] == "fallback"
+                flags, answers = query(record["name"], {"A": 1, "NS": 2, "SOA": 6}[record["type"]], tcp,
+                                       client="127.0.0.2")
                 assert flags & 0x0400 and flags & 0xF == 0 and answers == [record], (record, tcp, flags, answers)
     assert_worker(f'YellowDog.Worker.status().desired["revision"] == {plan["revision"]}')
 
@@ -263,7 +265,10 @@ try:
         view = mutate("create_dns_view", {
             "worker_id": worker_id, "service_id": logical["services"][0]["id"],
             "name": "offline-clients", "recursion_enabled": False,
-            "client_rules": [{"action": "allow", "kind": "networks", "networks": ["127.0.0.1/32"]}]
+            "client_rules": [
+                {"action": "allow", "kind": "networks", "networks": ["127.0.0.1/32"]},
+                {"action": "deny", "kind": "networks", "networks": ["127.0.0.3/32"]},
+            ]
         })
         logical = request("/workers/" + worker_id)
         current = mutate("confirm_target", {"worker_id": worker_id, "expected_revision": logical["revision"]})
@@ -272,7 +277,7 @@ try:
         assert current["plan"]["services"][0]["config"]["views"] == [{
             "id": view["id"], "priority": view["priority"], "recursion_enabled": False,
             "client_rules": view["client_rules"]
-        }]
+        }, {"id": "fallback", "recursion_enabled": False, "client_rules": []}]
     assert len(request("/zones")) == 2 and len(request("/workers")) == 4
     initial = export_target("initial")
     worker_mutation("put_service", service("stopped"))
@@ -298,7 +303,11 @@ try:
     start_worker()
     verify_answers(initial)
     for tcp in (False, True):
+        flags, answers = query("ns.example.test.", 1, tcp, client="127.0.0.1")
+        assert flags & 0xF == 5 and answers == [], (flags, answers)
         flags, answers = query("ns.example.test.", 1, tcp, client="127.0.0.2")
+        assert flags & 0xF == 0 and answers, (flags, answers)
+        flags, answers = query("ns.example.test.", 1, tcp, client="127.0.0.3")
         assert flags & 0xF == 5 and answers == [], (flags, answers)
     before = {str(path.relative_to(state)): (path.stat().st_ino, path.stat().st_mtime_ns, path.read_bytes())
               for path in state.rglob("*") if path.is_file() and path.name != ".lock"}
@@ -331,7 +340,7 @@ try:
     apply_export("removed")
     verify_answers(removed)
     for tcp in (False, True):
-        flags, answers = query("ns.example.test.", 1, tcp)
+        flags, answers = query("ns.example.test.", 1, tcp, client="127.0.0.2")
         assert flags & 0xF == 5 and answers == [], (flags, answers)
     print("PASS: PG/Management offline; UDP/TCP SOA/NS/A match selected export; snapshot-only recovery", flush=True)
     print("PASS: stopped restart/update/start, independent zone change/removal, equivalent reload PID/no-write", flush=True)

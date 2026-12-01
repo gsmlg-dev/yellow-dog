@@ -117,7 +117,7 @@ async function verifyOverview(events) {
     const text = await evaluate(`document.querySelector('#management-recent-events [data-event-id="${event.id}"]').textContent`);
     assert.ok(text.includes(event.operation) && text.includes(event.actor), JSON.stringify(event));
   }
-  for (const path of ['/management/events', '/management/servers', '/management/zones', '/management/config']) {
+  for (const path of ['/management/events', '/management/servers', '/management/dns/views', '/management/config']) {
     assert.equal(await evaluate(`!!document.querySelector('#management-overview a[href="${path}"]')`), true, `Missing overview link: ${path}`);
   }
   return result;

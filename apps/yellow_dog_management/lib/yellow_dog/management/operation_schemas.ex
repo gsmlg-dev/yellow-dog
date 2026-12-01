@@ -118,14 +118,17 @@ defmodule YellowDog.Management.OperationSchemas do
   defp dns_config_props(port_required?) do
     forwarder_props = %{"address" => text(45), "port" => integer(1, 65_535)}
     forwarder = object(forwarder_props, if(port_required?, do: nil, else: ["address"]))
+    forward_zone = %{"name" => text(253), "forwarders" => array(forwarder, 8)}
+
+    forward_zone =
+      if port_required?, do: Map.put(forward_zone, "view_id", identity()), else: forward_zone
 
     props = %{
       "listen_address" => ipv4(),
       "port" => integer(1, 65_535),
       "recursion" => boolean(),
       "allow_query" => array(text(49), 128),
-      "forward_zones" =>
-        array(object(%{"name" => text(253), "forwarders" => array(forwarder, 8)}), 64),
+      "forward_zones" => array(object(forward_zone, ~w(name forwarders)), 64),
       "views" =>
         array(
           object(
@@ -150,7 +153,7 @@ defmodule YellowDog.Management.OperationSchemas do
             },
             ~w(id recursion_enabled client_rules)
           ),
-          128
+          129
         )
     }
 
@@ -223,9 +226,9 @@ defmodule YellowDog.Management.OperationSchemas do
 
   def zone_content, do: object(%{"name" => text(253), "records" => array(record(), 1024)})
 
-  def zone_input(extra \\ %{}) do
+  def zone_input(extra \\ %{}, optional \\ %{}) do
     props =
-      Map.merge(extra, %{
+      Map.merge(Map.merge(extra, optional), %{
         "name" => text(253),
         "records" => array(record(), 1024),
         "content" => zone_content()
@@ -240,6 +243,8 @@ defmodule YellowDog.Management.OperationSchemas do
       }
     ])
   end
+
+  def dns_view_id, do: %{"anyOf" => [uuid(), enum(["fallback"])]}
 
   def rule do
     common = %{"action" => enum(~w(allow deny))}
@@ -308,18 +313,23 @@ defmodule YellowDog.Management.OperationSchemas do
 
   def zone,
     do:
-      object(%{
-        "id" => uuid(),
-        "name" => text(253),
-        "revision" => revision(),
-        "records" => array(record(), 1024)
-      })
+      object(
+        %{
+          "id" => uuid(),
+          "name" => text(253),
+          "view_id" => dns_view_id(),
+          "revision" => revision(),
+          "records" => array(record(), 1024)
+        },
+        ~w(id name revision records)
+      )
 
   def zone_metadata,
     do:
       object(%{
         "id" => uuid(),
         "name" => text(253),
+        "view_id" => dns_view_id(),
         "revision" => revision(),
         "record_count" => integer(),
         "latest_version" => nullable(revision()),
@@ -409,14 +419,18 @@ defmodule YellowDog.Management.OperationSchemas do
 
   def plan do
     resource =
-      object(%{
-        "id" => identity(),
-        "type" => enum(["dns_zone"]),
-        "schema_version" => %{"const" => 1},
-        "version" => revision(),
-        "content" => zone_content(),
-        "digest" => digest()
-      })
+      object(
+        %{
+          "id" => identity(),
+          "type" => enum(["dns_zone"]),
+          "schema_version" => %{"const" => 1},
+          "version" => revision(),
+          "content" => zone_content(),
+          "digest" => digest(),
+          "view_id" => identity()
+        },
+        ~w(id type schema_version version content digest)
+      )
 
     service =
       object(%{

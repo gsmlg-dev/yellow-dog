@@ -1,7 +1,7 @@
 defmodule YellowDog.Management.ZoneCatalog do
   @moduledoc "Bounded, metadata-only reads for the global Zone catalog."
   import Ecto.Query
-  alias YellowDog.Management.{Assignment, Repo, ResourceVersion, Rrset, Service, Zone}
+  alias YellowDog.Management.{Assignment, DnsViews, Repo, ResourceVersion, Rrset, Service, Zone}
 
   def list(options \\ %{}) do
     search = options["search"]
@@ -9,14 +9,15 @@ defmodule YellowDog.Management.ZoneCatalog do
     size = positive_integer(options["page_size"], 20, 100)
     sort = if options["sort"] == "revision", do: :revision, else: :name
     search = if is_binary(search), do: String.slice(search, 0, 253), else: ""
-    query = from(z in Zone, where: is_nil(z.deleted_at))
+    base = from(z in Zone, where: is_nil(z.deleted_at))
+    base = scope(base, options["view_id"])
 
     query =
       if search == "",
-        do: query,
-        else: from(z in query, where: fragment("strpos(lower(?), lower(?)) > 0", z.name, ^search))
+        do: base,
+        else: from(z in base, where: fragment("strpos(lower(?), lower(?)) > 0", z.name, ^search))
 
-    total = Repo.aggregate(from(z in Zone, where: is_nil(z.deleted_at)), :count)
+    total = Repo.aggregate(base, :count)
     matching_total = Repo.aggregate(query, :count)
 
     query =
@@ -29,7 +30,7 @@ defmodule YellowDog.Management.ZoneCatalog do
         from(z in query,
           limit: ^size,
           offset: ^((page - 1) * size),
-          select: %{id: z.id, name: z.name, revision: z.revision}
+          select: %{id: z.id, name: z.name, revision: z.revision, view_id: z.dns_view_id}
         )
       )
 
@@ -74,6 +75,7 @@ defmodule YellowDog.Management.ZoneCatalog do
         %{
           "id" => z.id,
           "name" => z.name,
+          "view_id" => DnsViews.zone_view_id(z.view_id),
           "revision" => z.revision,
           "record_count" => Map.get(records, z.id, 0),
           "latest_version" => versions[z.id],
@@ -92,6 +94,16 @@ defmodule YellowDog.Management.ZoneCatalog do
       "matching_total" => matching_total,
       "has_next" => page * size < matching_total
     }
+  end
+
+  defp scope(query, nil), do: query
+  defp scope(query, "fallback"), do: from(z in query, where: is_nil(z.dns_view_id))
+
+  defp scope(query, raw_id) do
+    case Ecto.UUID.cast(raw_id) do
+      {:ok, id} -> from(z in query, where: z.dns_view_id == ^id)
+      :error -> from(z in query, where: false)
+    end
   end
 
   defp positive_integer(value, default, maximum) when is_binary(value) do

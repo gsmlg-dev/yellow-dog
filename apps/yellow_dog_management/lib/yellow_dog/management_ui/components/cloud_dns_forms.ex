@@ -37,6 +37,27 @@ defmodule YellowDog.ManagementUI.CloudDnsForms do
     """
   end
 
+  def worker_field([]) do
+    %{
+      type: "array",
+      title: "Workers",
+      description: "No Workers in this View have a configured DNS service.",
+      items: %{type: "string"},
+      maxItems: 0
+    }
+  end
+
+  def worker_field(workers) do
+    %{
+      type: "array",
+      title: "Workers",
+      uniqueItems: true,
+      items: %{type: "string", enum: Enum.map(workers, & &1["id"])},
+      "x-widget": "checkbox-group",
+      "x-options": Enum.map(workers, &%{value: &1["id"], label: "#{&1["name"]} · #{&1["id"]}"})
+    }
+  end
+
   def provider_type_form do
     form(
       "Add Cloud Provider",
@@ -187,6 +208,25 @@ defmodule YellowDog.ManagementUI.CloudDnsForms do
       </form>
     </CoreComponents.modal>
     """
+  end
+
+  def import_provider_form(providers) do
+    choices = Enum.map(provider_options(providers), fn {label, id} -> {id, label} end)
+    form("Choose Cloud Provider", %{"provider_id" => options("Cloud Provider", choices)}, %{})
+  end
+
+  def scoped_import_form(zones, workers) do
+    choices = Enum.map(zone_options(zones), fn {label, id} -> {id, label} end)
+
+    fields = %{
+      "remote_id" => options("Cloud zone", choices),
+      "worker_ids" =>
+        workers
+        |> worker_field()
+        |> Map.put(:description, "Applied if the import creates a local zone.")
+    }
+
+    form("Import cloud zone", fields, %{"worker_ids" => []})
   end
 
   def create_binding_form(providers, zones) do

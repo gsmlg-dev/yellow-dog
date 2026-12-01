@@ -3,7 +3,15 @@ defmodule YellowDog.Management.CloudDnsTest do
   import Phoenix.ConnTest, only: [get: 2]
   import Phoenix.LiveViewTest
 
-  alias YellowDog.Management.{Caller, CloudDns, Domain, IntegrationSettings, Repo}
+  alias YellowDog.Management.{
+    Caller,
+    CloudDns,
+    DnsViews,
+    Domain,
+    DomainFixtures,
+    IntegrationSettings,
+    Repo
+  }
 
   @endpoint YellowDog.ManagementUI.Endpoint
   @remote_id "Z1234"
@@ -116,6 +124,39 @@ defmodule YellowDog.Management.CloudDnsTest do
     }
 
     %{caller: caller}
+  end
+
+  test "cloud import creates within its View and leaves the same-name fallback zone intact",
+       %{caller: caller} do
+    fallback = create_zone(@name, [record(@a, "192.0.2.99")])
+    worker = mutate("create_worker", %{"id" => "cloud-member", "name" => "Cloud Member"})
+    mutate("put_service", DomainFixtures.service(worker["id"], worker["revision"], "stopped"))
+
+    assert {:ok, view} =
+             DnsViews.save_resource(caller, %{"name" => "cloud", "worker_ids" => [worker["id"]]})
+
+    conn = Phoenix.ConnTest.build_conn()
+    path = "/management/dns/views/#{view["id"]}/zones"
+    provider = add_provider(caller)
+    {:ok, live, _} = live(conn, path <> "/new/cloud")
+    live |> element("#cloud-dns-import-binding") |> render_click()
+    render_hook(live, "submit_modal", %{"provider_id" => provider.id})
+    render_async(live)
+    assert has_element?(live, "[phx-hook='SchemaModal'][data-form*='cloud-member']")
+    assert has_element?(live, "[phx-hook='SchemaModal'][data-form*='#{@name}']")
+
+    render_hook(live, "submit_modal", %{"remote_id" => @remote_id, "worker_ids" => [worker["id"]]})
+
+    assert {:ok, [pending]} = CloudDns.pending_imports(caller, view["id"])
+    assert {:ok, []} = CloudDns.pending_imports(caller, "fallback")
+    linked = pull(caller, pending)
+    assert {:ok, imported} = Domain.get_zone(linked.zone_id)
+    assert imported["view_id"] == view["id"]
+    assert imported["id"] != fallback["id"]
+    assert [%{"zone_id" => id}] = Domain.list_assignments(worker["id"])
+    assert id == imported["id"]
+    assert {:ok, ^fallback} = Domain.get_zone(fallback["id"])
+    assert writes() == []
   end
 
   test "initial cloud import overwrites a matching local draft but never writes the provider", %{

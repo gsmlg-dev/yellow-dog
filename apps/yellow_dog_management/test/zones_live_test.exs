@@ -8,6 +8,7 @@ defmodule YellowDog.Management.ZonesLiveTest do
     Assignment,
     Audit,
     ConfigCompiler,
+    DnsViews,
     Domain,
     DomainFixtures,
     Idempotency,
@@ -26,6 +27,72 @@ defmodule YellowDog.Management.ZonesLiveTest do
     :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
     Ecto.Adapters.SQL.Sandbox.mode(Repo, {:shared, self()})
     %{conn: build_conn()}
+  end
+
+  test "view navigation scopes zone creation, Worker options, records and assignment editing",
+       %{conn: conn} do
+    member = mutate("create_worker", %{"id" => "view-member", "name" => "View Member"})
+    other = mutate("create_worker", %{"id" => "outside-worker", "name" => "Outside Worker"})
+
+    for worker <- [member, other] do
+      mutate("put_service", DomainFixtures.service(worker["id"], worker["revision"], "stopped"))
+    end
+
+    {:ok, parent} =
+      DnsViews.save_resource(trusted_caller(), %{
+        "name" => "internal",
+        "worker_ids" => [member["id"]]
+      })
+
+    fallback_zone = mutate("create_zone", DomainFixtures.zone("shared.example."))
+    path = "/management/dns/views/#{parent["id"]}/zones"
+    {:ok, view_list, _} = live(conn, "/management/dns/views")
+    assert has_element?(view_list, "a[href='#{path}']", "internal")
+    assert has_element?(view_list, "a[href='/management/dns/views/fallback/zones']", "fallback")
+
+    {:ok, zones, _} = live(conn, path)
+    refute has_element?(zones, "#zone-#{fallback_zone["id"]}")
+    zones |> element("#new-view-zone") |> render_click()
+    assert has_element?(zones, "[phx-hook='SchemaModal'][data-form*='view-member']")
+    refute has_element?(zones, "[phx-hook='SchemaModal'][data-form*='outside-worker']")
+
+    params = %{
+      "name" => "shared.example.",
+      "nameserver" => "ns.shared.example.",
+      "mailbox" => "hostmaster.shared.example.",
+      "worker_ids" => [member["id"]]
+    }
+
+    render_hook(zones, "submit_modal", %{params | "worker_ids" => [other["id"]]})
+    assert [^fallback_zone] = Domain.list_zones()
+    render_hook(zones, "submit_modal", params)
+    zone = Enum.find(Domain.list_zones(), &(&1["view_id"] == parent["id"]))
+    assert zone["name"] == fallback_zone["name"]
+    assert_redirect(zones, "#{path}/#{zone["id"]}/records")
+
+    {:ok, zones, _} = live(conn, path)
+    assert has_element?(zones, "#zone-#{zone["id"]} a[href='#{path}/#{zone["id"]}/records']")
+    {:ok, records, _} = live(conn, "#{path}/#{zone["id"]}/records")
+    assert has_element?(records, "a[href='#{path}/#{zone["id"]}/edit']")
+    {:ok, foreign, _} = live(conn, "#{path}/#{fallback_zone["id"]}/records")
+    assert render(foreign) =~ "Zone not found in this View"
+
+    {:ok, assignments, _} = live(conn, "#{path}/#{zone["id"]}/application")
+    assert has_element?(assignments, "#zone-assignment-candidates", "View Member")
+    refute has_element?(assignments, "#zone-assignment-candidates", "Outside Worker")
+  end
+
+  defp trusted_caller do
+    %YellowDog.Management.Caller{
+      issuer: "urn:yellow-dog:trusted-local",
+      subject: "zones-live-test",
+      scopes: YellowDog.Management.IntegrationSettings.scopes(),
+      source: :ui,
+      correlation_id: Ecto.UUID.generate(),
+      expires_at: System.system_time(:second) + 600,
+      policy_revision: YellowDog.Management.IntegrationSettings.get().policy_revision,
+      authentication: :trusted_local
+    }
   end
 
   test "delayed Zone create cannot become an update after the editor changes workflow", %{
@@ -350,8 +417,7 @@ defmodule YellowDog.Management.ZonesLiveTest do
     before_filter = snapshot()
 
     assert has_element?(view, "#zone-count[data-displayed='2'][data-total='2']")
-    assert render(view) =~ "Global reusable Zone library"
-    assert render(view) =~ "Only authoritative Zones are supported"
+    assert render(view) =~ "Authoritative zones in the fallback View."
     refute has_element?(view, "select[name='filter[type]']")
     filter(view, "ALPHA.EXAMPLE")
     assert has_element?(view, "#zone-filter[value='ALPHA.EXAMPLE']")
