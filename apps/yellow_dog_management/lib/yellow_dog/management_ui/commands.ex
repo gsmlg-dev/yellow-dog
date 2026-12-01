@@ -27,6 +27,11 @@ defmodule YellowDog.ManagementUI.Commands do
     caller = socket.assigns.caller
 
     cond do
+      operation == "set_service_run_state" ->
+        with :ok <- Access.authorize(caller, "nodes:write"),
+             :ok <- Access.authorize(caller, "targets:publish"),
+             do: administrative(caller, operation, params, key)
+
       operation in ["update_task", "run_task"] and params["key"] not in ["ip_city", "ip_country"] ->
         administrative(caller, operation, params, key)
 

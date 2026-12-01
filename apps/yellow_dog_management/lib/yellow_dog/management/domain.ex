@@ -33,7 +33,9 @@ defmodule YellowDog.Management.Domain do
   @backup_operations ~w(create_backup delete_backup)
   @dns_acl_operations ~w(create_dns_acl update_dns_acl delete_dns_acl)
   @dns_view_operations ~w(create_dns_view update_dns_view delete_dns_view)
-  @operations ~w(set_worker_enrollment create_worker update_worker create_zone update_zone delete_zone confirm_zone put_service create_service update_service assign unassign set_zone_assignments confirm_target) ++
+  @target_operations ~w(confirm_target set_service_run_state)
+  @operations ~w(set_worker_enrollment create_worker update_worker create_zone update_zone delete_zone confirm_zone put_service create_service update_service assign unassign set_zone_assignments) ++
+                @target_operations ++
                 @task_operations ++
                 @backup_operations ++ @dns_acl_operations ++ @dns_view_operations
   @worker_id ~r/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
@@ -57,7 +59,7 @@ defmodule YellowDog.Management.Domain do
           if operation in @task_operations, do: Tasks.broadcast(params["key"])
           if operation in @backup_operations, do: Backups.broadcast(result["id"])
 
-          if operation == "confirm_target",
+          if operation in @target_operations,
             do: WorkerConnections.broadcast_target(params["worker_id"])
 
           {:ok, result}
@@ -808,10 +810,58 @@ defmodule YellowDog.Management.Domain do
     plan = build_plan(worker.id, revision)
     validate_certificate_references(Enum.map(plan["services"], & &1["config"]))
 
+    publish_target(worker, plan)
+  end
+
+  defp dispatch("set_service_run_state", params) do
+    allowed_keys(params, ~w(worker_id service_id expected_revision desired_state))
+    worker = lock_worker(required_string(params, "worker_id", 64))
+    expect_revision(worker.revision, params)
+    service = scoped_service!(worker.id, required_string(params, "service_id", 64))
+    state = required_string(params, "desired_state", 16)
+
+    unless state in ["running", "stopped"],
+      do: abort("invalid_request", "Choose running or stopped")
+
+    # A service control must not publish unrelated draft configuration.
+    plan =
+      case latest_target(worker.id) do
+        nil ->
+          build_plan(worker.id, 1)
+
+        %Target{revision: revision, plan: %{"services" => []}} ->
+          build_plan(worker.id, revision + 1)
+
+        %Target{revision: revision, plan: plan} ->
+          %{plan | "revision" => revision + 1}
+      end
+
+    published = Enum.find(plan["services"], &(&1["id"] == service.instance_id))
+
+    if is_nil(published),
+      do: abort("not_found", "Service is missing from this Worker's configuration target")
+
+    if state == "running", do: validate_certificate_references([published["config"]])
+
+    services =
+      Enum.map(plan["services"], fn
+        %{"id" => id} = entry when id == service.instance_id ->
+          %{entry | "desired_state" => state}
+
+        entry ->
+          entry
+      end)
+
+    plan = unwrap_spec(ConfigSpec.normalize_plan(%{plan | "services" => services}))
+    service |> Ecto.Changeset.change(desired_state: state) |> Repo.update!()
+    publish_target(worker, plan)
+  end
+
+  defp publish_target(worker, plan) do
     target =
       Repo.insert!(%Target{
         worker_id: worker.id,
-        revision: revision,
+        revision: plan["revision"],
         plan: plan,
         digest: plan_digest(plan)
       })

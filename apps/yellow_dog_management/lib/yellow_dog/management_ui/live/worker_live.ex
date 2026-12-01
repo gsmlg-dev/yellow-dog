@@ -140,7 +140,7 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   def handle_event("reload", _params, socket), do: {:noreply, load(socket)}
 
   def handle_event(event, params, socket)
-      when event in ~w(save_worker save_service confirm_target) do
+      when event in ~w(save_worker save_service confirm_target set_service_run_state) do
     if allowed_event?(socket, event) and
          Submission.current?(
            socket,
@@ -205,6 +205,9 @@ defmodule YellowDog.ManagementUI.WorkerLive do
     do:
       socket.assigns.worker != nil and socket.assigns.live_action in [:targets, :target] and
         socket.assigns.preview != nil
+
+  defp allowed_event?(socket, "set_service_run_state"),
+    do: socket.assigns.live_action == :services and socket.assigns.service != nil
 
   defp submitted_editor(socket, "save_worker", params) do
     if params["worker"] == socket.assigns.worker_form.params, do: "update_worker"
@@ -271,6 +274,16 @@ defmodule YellowDog.ManagementUI.WorkerLive do
     )
   end
 
+  defp handle_submission("set_service_run_state", %{"state" => state} = params, socket)
+       when state in ["running", "stopped"] do
+    command(
+      socket,
+      "set_service_run_state",
+      %{"service_id" => socket.assigns.service["id"], "desired_state" => state},
+      params["_submission"]
+    )
+  end
+
   defp handle_submission(_event, _params, socket), do: {:noreply, socket}
 
   defp saved_dns_settings(:dns, params, previous, _service) do
@@ -310,9 +323,16 @@ defmodule YellowDog.ManagementUI.WorkerLive do
     case YellowDog.ManagementUI.Commands.command(socket, operation, params, key) do
       {:ok, _result} ->
         text =
-          if operation == "confirm_target",
-            do: "Target prepared and published. Worker application is not yet confirmed.",
-            else: "Configuration saved. Service changes require preview and explicit publication."
+          case operation do
+            "confirm_target" ->
+              "Target prepared and published. Worker application is not yet confirmed."
+
+            "set_service_run_state" ->
+              "DNS state published. Waiting for the Worker to report its runtime state."
+
+            _ ->
+              "Configuration saved. Service changes require preview and explicit publication."
+          end
 
         {:noreply, socket |> load() |> put_flash(:info, text)}
 
@@ -410,6 +430,15 @@ defmodule YellowDog.ManagementUI.WorkerLive do
 
   defp dns_form(_action, _service), do: nil
 
+  defp published_state(nil, _service), do: nil
+  defp published_state(_target, nil), do: nil
+
+  defp published_state(target, service) do
+    Enum.find_value(target["plan"]["services"], fn entry ->
+      if entry["id"] == service["instance_id"], do: entry["desired_state"]
+    end)
+  end
+
   defp target(worker_id, nil) do
     case Domain.get_target(worker_id) do
       {:ok, value} -> value
@@ -471,6 +500,9 @@ defmodule YellowDog.ManagementUI.WorkerLive do
 
   @impl true
   def render(assigns) do
+    state = published_state(assigns.target, assigns.service)
+    assigns = assign(assigns, dns_published_state: state, dns_running?: state == "running")
+
     ~H"""
     <Layouts.app
       caller={@caller}
@@ -601,14 +633,25 @@ defmodule YellowDog.ManagementUI.WorkerLive do
           aria-label="Worker service types"
           class="grid gap-4 sm:grid-cols-3"
         >
-          <.link
-            patch={ServicePaths.server_path(@worker["id"], :dns)}
-            class="block rounded-lg"
-          >
-            <.card title="DNS" class="h-full">
-              <span class="text-primary underline">Configure DNS</span>
-            </.card>
-          </.link>
+          <.card title="DNS" class="h-full">
+            <div class="management-actions">
+              <.link patch={ServicePaths.server_path(@worker["id"], :dns)} class="link">
+                Configure DNS
+              </.link>
+              <button
+                :if={@service}
+                id="dns-run-toggle"
+                type="button"
+                class={["btn", if(@dns_running?, do: "btn-outline", else: "btn-primary")]}
+                phx-click="set_service_run_state"
+                phx-value-state={if @dns_running?, do: "stopped", else: "running"}
+                phx-value-_submission={@submission_id}
+                phx-disable-with={if @dns_running?, do: "Stopping…", else: "Starting…"}
+              >
+                {if @dns_running?, do: "Stop DNS", else: "Start DNS"}
+              </button>
+            </div>
+          </.card>
           <.card :for={label <- ["DHCPv4", "DHCPv6"]} title={label}>
             <p class="management-help">Not yet available</p>
           </.card>
@@ -630,6 +673,7 @@ defmodule YellowDog.ManagementUI.WorkerLive do
         <.card :if={tab(@live_action) == :services and @service} title="DNS status">
           <div id="dns-services">
             <p>Desired state: {@service["desired_state"]}</p>
+            <p>Published state: {@dns_published_state || "Not yet published"}</p>
             <p>Default listening IPs: {DnsSettings.listener_label(@service["config"])}</p>
             <p>{report(@worker, @service)}</p>
             <p :for={{protocol, observation} <- protocol_reports(@worker, @service)}>

@@ -30,6 +30,66 @@ defmodule YellowDog.Management.NodeWorkflowLiveTest do
     end
   end
 
+  test "service buttons publish start and stop without applying other saved changes", %{
+    conn: conn,
+    worker: worker
+  } do
+    service =
+      mutate("put_service", DomainFixtures.service("node-a", worker["revision"], "stopped"))
+
+    first =
+      mutate("confirm_target", %{
+        "worker_id" => "node-a",
+        "expected_revision" => service["worker_revision"]
+      })
+
+    assert [%{"config" => published_config}] = first["plan"]["services"]
+
+    draft_config = Map.put(service["config"], "port", 5399)
+
+    mutate("update_service", %{
+      "worker_id" => "node-a",
+      "service_id" => service["id"],
+      "expected_revision" => first["worker_revision"],
+      "desired_state" => "running",
+      "config" => draft_config
+    })
+
+    {:ok, view, _html} = live(conn, "/server/node-a/services")
+    toggle = "button#dns-run-toggle"
+    assert has_element?(view, toggle <> "[phx-value-state=running]", "Start DNS")
+    view |> element(toggle, "Start DNS") |> render_click()
+    assert has_element?(view, toggle <> "[phx-value-state=stopped]", "Stop DNS")
+
+    assert {:ok, %{"revision" => 2, "plan" => %{"services" => [running]}}} =
+             Domain.get_target("node-a")
+
+    assert running["desired_state"] == "running"
+    assert running["config"] == published_config
+
+    view |> element(toggle, "Stop DNS") |> render_click()
+    assert has_element?(view, toggle <> "[phx-value-state=running]", "Start DNS")
+
+    assert {:ok, %{"revision" => 3, "plan" => %{"services" => [stopped]}}} =
+             Domain.get_target("node-a")
+
+    assert stopped == %{running | "desired_state" => "stopped"}
+
+    assert [%{"desired_state" => "stopped", "config" => ^draft_config}] =
+             Domain.list_services("node-a")
+
+    assert {:error, %{code: "not_found"}} = Domain.get_target("node-b")
+  end
+
+  test "starting configured DNS creates its first target", %{conn: conn, worker: worker} do
+    mutate("put_service", DomainFixtures.service("node-a", worker["revision"], "stopped"))
+    {:ok, view, _html} = live(conn, "/server/node-a/services")
+    view |> element("#dns-run-toggle", "Start DNS") |> render_click()
+
+    assert {:ok, %{"revision" => 1, "plan" => %{"services" => [%{"desired_state" => "running"}]}}} =
+             Domain.get_target("node-a")
+  end
+
   test "create and edit persist offline desired configuration without publishing", %{conn: conn} do
     {:ok, view, _} = live(conn, "/server/node-a/dns")
     request = %{"service" => fields("stopped", "5301"), "_submission" => intent(view)}
