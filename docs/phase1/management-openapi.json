@@ -14607,8 +14607,8 @@
                                             }
                                           },
                                           "required": [
-                                            "forwarders",
-                                            "name"
+                                            "name",
+                                            "forwarders"
                                           ],
                                           "type": "object"
                                         },
@@ -14682,8 +14682,8 @@
                                             }
                                           },
                                           "required": [
-                                            "forwarders",
-                                            "name"
+                                            "name",
+                                            "forwarders"
                                           ],
                                           "type": "object"
                                         },
@@ -15690,8 +15690,8 @@
                                 }
                               },
                               "required": [
-                                "forwarders",
-                                "name"
+                                "name",
+                                "forwarders"
                               ],
                               "type": "object"
                             },
@@ -15765,8 +15765,8 @@
                                 }
                               },
                               "required": [
-                                "forwarders",
-                                "name"
+                                "name",
+                                "forwarders"
                               ],
                               "type": "object"
                             },
@@ -16280,8 +16280,8 @@
                                       }
                                     },
                                     "required": [
-                                      "forwarders",
-                                      "name"
+                                      "name",
+                                      "forwarders"
                                     ],
                                     "type": "object"
                                   },
@@ -16355,8 +16355,8 @@
                                       }
                                     },
                                     "required": [
-                                      "forwarders",
-                                      "name"
+                                      "name",
+                                      "forwarders"
                                     ],
                                     "type": "object"
                                   },
@@ -17358,8 +17358,8 @@
                                       }
                                     },
                                     "required": [
-                                      "forwarders",
-                                      "name"
+                                      "name",
+                                      "forwarders"
                                     ],
                                     "type": "object"
                                   },
@@ -17433,8 +17433,8 @@
                                       }
                                     },
                                     "required": [
-                                      "forwarders",
-                                      "name"
+                                      "name",
+                                      "forwarders"
                                     ],
                                     "type": "object"
                                   },
@@ -18430,8 +18430,8 @@
                                 }
                               },
                               "required": [
-                                "forwarders",
-                                "name"
+                                "name",
+                                "forwarders"
                               ],
                               "type": "object"
                             },
@@ -18505,8 +18505,8 @@
                                 }
                               },
                               "required": [
-                                "forwarders",
-                                "name"
+                                "name",
+                                "forwarders"
                               ],
                               "type": "object"
                             },
@@ -19020,8 +19020,8 @@
                                       }
                                     },
                                     "required": [
-                                      "forwarders",
-                                      "name"
+                                      "name",
+                                      "forwarders"
                                     ],
                                     "type": "object"
                                   },
@@ -19095,8 +19095,8 @@
                                       }
                                     },
                                     "required": [
-                                      "forwarders",
-                                      "name"
+                                      "name",
+                                      "forwarders"
                                     ],
                                     "type": "object"
                                   },
@@ -21353,15 +21353,21 @@
                                     "maximum": 2147483647,
                                     "minimum": 1,
                                     "type": "integer"
+                                  },
+                                  "view_id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
-                                  "content",
-                                  "digest",
                                   "id",
-                                  "schema_version",
                                   "type",
-                                  "version"
+                                  "schema_version",
+                                  "version",
+                                  "content",
+                                  "digest"
                                 ],
                                 "type": "object"
                               },
@@ -21426,11 +21432,17 @@
                                                   "maxLength": 253,
                                                   "minLength": 1,
                                                   "type": "string"
+                                                },
+                                                "view_id": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
                                                 }
                                               },
                                               "required": [
-                                                "forwarders",
-                                                "name"
+                                                "name",
+                                                "forwarders"
                                               ],
                                               "type": "object"
                                             },
@@ -21540,7 +21552,7 @@
                                               ],
                                               "type": "object"
                                             },
-                                            "maxItems": 128,
+                                            "maxItems": 129,
                                             "type": "array"
                                           }
                                         },
@@ -21597,11 +21609,17 @@
                                                   "maxLength": 253,
                                                   "minLength": 1,
                                                   "type": "string"
+                                                },
+                                                "view_id": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
                                                 }
                                               },
                                               "required": [
-                                                "forwarders",
-                                                "name"
+                                                "name",
+                                                "forwarders"
                                               ],
                                               "type": "object"
                                             },
@@ -22109,7 +22127,7 @@
                                               ],
                                               "type": "object"
                                             },
-                                            "maxItems": 128,
+                                            "maxItems": 129,
                                             "type": "array"
                                           }
                                         },
@@ -22623,15 +22641,21 @@
                                         "maximum": 2147483647,
                                         "minimum": 1,
                                         "type": "integer"
+                                      },
+                                      "view_id": {
+                                        "maxLength": 64,
+                                        "minLength": 1,
+                                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                        "type": "string"
                                       }
                                     },
                                     "required": [
-                                      "content",
-                                      "digest",
                                       "id",
-                                      "schema_version",
                                       "type",
-                                      "version"
+                                      "schema_version",
+                                      "version",
+                                      "content",
+                                      "digest"
                                     ],
                                     "type": "object"
                                   },
@@ -22696,11 +22720,17 @@
                                                       "maxLength": 253,
                                                       "minLength": 1,
                                                       "type": "string"
+                                                    },
+                                                    "view_id": {
+                                                      "maxLength": 64,
+                                                      "minLength": 1,
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                      "type": "string"
                                                     }
                                                   },
                                                   "required": [
-                                                    "forwarders",
-                                                    "name"
+                                                    "name",
+                                                    "forwarders"
                                                   ],
                                                   "type": "object"
                                                 },
@@ -22810,7 +22840,7 @@
                                                   ],
                                                   "type": "object"
                                                 },
-                                                "maxItems": 128,
+                                                "maxItems": 129,
                                                 "type": "array"
                                               }
                                             },
@@ -22867,11 +22897,17 @@
                                                       "maxLength": 253,
                                                       "minLength": 1,
                                                       "type": "string"
+                                                    },
+                                                    "view_id": {
+                                                      "maxLength": 64,
+                                                      "minLength": 1,
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                      "type": "string"
                                                     }
                                                   },
                                                   "required": [
-                                                    "forwarders",
-                                                    "name"
+                                                    "name",
+                                                    "forwarders"
                                                   ],
                                                   "type": "object"
                                                 },
@@ -23379,7 +23415,7 @@
                                                   ],
                                                   "type": "object"
                                                 },
-                                                "maxItems": 128,
+                                                "maxItems": 129,
                                                 "type": "array"
                                               }
                                             },
@@ -25069,15 +25105,21 @@
                                     "maximum": 2147483647,
                                     "minimum": 1,
                                     "type": "integer"
+                                  },
+                                  "view_id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
-                                  "content",
-                                  "digest",
                                   "id",
-                                  "schema_version",
                                   "type",
-                                  "version"
+                                  "schema_version",
+                                  "version",
+                                  "content",
+                                  "digest"
                                 ],
                                 "type": "object"
                               },
@@ -25142,11 +25184,17 @@
                                                   "maxLength": 253,
                                                   "minLength": 1,
                                                   "type": "string"
+                                                },
+                                                "view_id": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
                                                 }
                                               },
                                               "required": [
-                                                "forwarders",
-                                                "name"
+                                                "name",
+                                                "forwarders"
                                               ],
                                               "type": "object"
                                             },
@@ -25256,7 +25304,7 @@
                                               ],
                                               "type": "object"
                                             },
-                                            "maxItems": 128,
+                                            "maxItems": 129,
                                             "type": "array"
                                           }
                                         },
@@ -25313,11 +25361,17 @@
                                                   "maxLength": 253,
                                                   "minLength": 1,
                                                   "type": "string"
+                                                },
+                                                "view_id": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
                                                 }
                                               },
                                               "required": [
-                                                "forwarders",
-                                                "name"
+                                                "name",
+                                                "forwarders"
                                               ],
                                               "type": "object"
                                             },
@@ -25825,7 +25879,7 @@
                                               ],
                                               "type": "object"
                                             },
-                                            "maxItems": 128,
+                                            "maxItems": 129,
                                             "type": "array"
                                           }
                                         },
@@ -26911,15 +26965,21 @@
                                     "maximum": 2147483647,
                                     "minimum": 1,
                                     "type": "integer"
+                                  },
+                                  "view_id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
-                                  "content",
-                                  "digest",
                                   "id",
-                                  "schema_version",
                                   "type",
-                                  "version"
+                                  "schema_version",
+                                  "version",
+                                  "content",
+                                  "digest"
                                 ],
                                 "type": "object"
                               },
@@ -26984,11 +27044,17 @@
                                                   "maxLength": 253,
                                                   "minLength": 1,
                                                   "type": "string"
+                                                },
+                                                "view_id": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
                                                 }
                                               },
                                               "required": [
-                                                "forwarders",
-                                                "name"
+                                                "name",
+                                                "forwarders"
                                               ],
                                               "type": "object"
                                             },
@@ -27098,7 +27164,7 @@
                                               ],
                                               "type": "object"
                                             },
-                                            "maxItems": 128,
+                                            "maxItems": 129,
                                             "type": "array"
                                           }
                                         },
@@ -27155,11 +27221,17 @@
                                                   "maxLength": 253,
                                                   "minLength": 1,
                                                   "type": "string"
+                                                },
+                                                "view_id": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
                                                 }
                                               },
                                               "required": [
-                                                "forwarders",
-                                                "name"
+                                                "name",
+                                                "forwarders"
                                               ],
                                               "type": "object"
                                             },
@@ -27667,7 +27739,7 @@
                                               ],
                                               "type": "object"
                                             },
-                                            "maxItems": 128,
+                                            "maxItems": 129,
                                             "type": "array"
                                           }
                                         },
@@ -28735,15 +28807,21 @@
                                     "maximum": 2147483647,
                                     "minimum": 1,
                                     "type": "integer"
+                                  },
+                                  "view_id": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
-                                  "content",
-                                  "digest",
                                   "id",
-                                  "schema_version",
                                   "type",
-                                  "version"
+                                  "schema_version",
+                                  "version",
+                                  "content",
+                                  "digest"
                                 ],
                                 "type": "object"
                               },
@@ -28808,11 +28886,17 @@
                                                   "maxLength": 253,
                                                   "minLength": 1,
                                                   "type": "string"
+                                                },
+                                                "view_id": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
                                                 }
                                               },
                                               "required": [
-                                                "forwarders",
-                                                "name"
+                                                "name",
+                                                "forwarders"
                                               ],
                                               "type": "object"
                                             },
@@ -28922,7 +29006,7 @@
                                               ],
                                               "type": "object"
                                             },
-                                            "maxItems": 128,
+                                            "maxItems": 129,
                                             "type": "array"
                                           }
                                         },
@@ -28979,11 +29063,17 @@
                                                   "maxLength": 253,
                                                   "minLength": 1,
                                                   "type": "string"
+                                                },
+                                                "view_id": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
                                                 }
                                               },
                                               "required": [
-                                                "forwarders",
-                                                "name"
+                                                "name",
+                                                "forwarders"
                                               ],
                                               "type": "object"
                                             },
@@ -29491,7 +29581,7 @@
                                               ],
                                               "type": "object"
                                             },
-                                            "maxItems": 128,
+                                            "maxItems": 129,
                                             "type": "array"
                                           }
                                         },
@@ -30024,15 +30114,21 @@
                                         "maximum": 2147483647,
                                         "minimum": 1,
                                         "type": "integer"
+                                      },
+                                      "view_id": {
+                                        "maxLength": 64,
+                                        "minLength": 1,
+                                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                        "type": "string"
                                       }
                                     },
                                     "required": [
-                                      "content",
-                                      "digest",
                                       "id",
-                                      "schema_version",
                                       "type",
-                                      "version"
+                                      "schema_version",
+                                      "version",
+                                      "content",
+                                      "digest"
                                     ],
                                     "type": "object"
                                   },
@@ -30097,11 +30193,17 @@
                                                       "maxLength": 253,
                                                       "minLength": 1,
                                                       "type": "string"
+                                                    },
+                                                    "view_id": {
+                                                      "maxLength": 64,
+                                                      "minLength": 1,
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                      "type": "string"
                                                     }
                                                   },
                                                   "required": [
-                                                    "forwarders",
-                                                    "name"
+                                                    "name",
+                                                    "forwarders"
                                                   ],
                                                   "type": "object"
                                                 },
@@ -30211,7 +30313,7 @@
                                                   ],
                                                   "type": "object"
                                                 },
-                                                "maxItems": 128,
+                                                "maxItems": 129,
                                                 "type": "array"
                                               }
                                             },
@@ -30268,11 +30370,17 @@
                                                       "maxLength": 253,
                                                       "minLength": 1,
                                                       "type": "string"
+                                                    },
+                                                    "view_id": {
+                                                      "maxLength": 64,
+                                                      "minLength": 1,
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                      "type": "string"
                                                     }
                                                   },
                                                   "required": [
-                                                    "forwarders",
-                                                    "name"
+                                                    "name",
+                                                    "forwarders"
                                                   ],
                                                   "type": "object"
                                                 },
@@ -30780,7 +30888,7 @@
                                                   ],
                                                   "type": "object"
                                                 },
-                                                "maxItems": 128,
+                                                "maxItems": 129,
                                                 "type": "array"
                                               }
                                             },
@@ -31393,6 +31501,27 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "view_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "minLength": 1,
+                  "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "fallback"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
           }
         ],
         "responses": {
@@ -31455,6 +31584,22 @@
                                 "minimum": 0,
                                 "type": "integer"
                               },
+                              "view_id": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 36,
+                                    "minLength": 1,
+                                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "enum": [
+                                      "fallback"
+                                    ],
+                                    "type": "string"
+                                  }
+                                ]
+                              },
                               "worker_count": {
                                 "maximum": 2147483647,
                                 "minimum": 0,
@@ -31468,6 +31613,7 @@
                               "record_count",
                               "revision",
                               "service_count",
+                              "view_id",
                               "worker_count"
                             ],
                             "type": "object"
@@ -32801,6 +32947,32 @@
                     },
                     "maxItems": 1024,
                     "type": "array"
+                  },
+                  "view_id": {
+                    "anyOf": [
+                      {
+                        "maxLength": 36,
+                        "minLength": 1,
+                        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                        "type": "string"
+                      },
+                      {
+                        "enum": [
+                          "fallback"
+                        ],
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "worker_ids": {
+                    "items": {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                      "type": "string"
+                    },
+                    "maxItems": 256,
+                    "type": "array"
                   }
                 },
                 "required": [],
@@ -33233,13 +33405,29 @@
                           "maximum": 2147483647,
                           "minimum": 1,
                           "type": "integer"
+                        },
+                        "view_id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 36,
+                              "minLength": 1,
+                              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                              "type": "string"
+                            },
+                            {
+                              "enum": [
+                                "fallback"
+                              ],
+                              "type": "string"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "records",
-                        "revision"
+                        "revision",
+                        "records"
                       ],
                       "type": "object"
                     }
@@ -34669,13 +34857,29 @@
                           "maximum": 2147483647,
                           "minimum": 1,
                           "type": "integer"
+                        },
+                        "view_id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 36,
+                              "minLength": 1,
+                              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                              "type": "string"
+                            },
+                            {
+                              "enum": [
+                                "fallback"
+                              ],
+                              "type": "string"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "records",
-                        "revision"
+                        "revision",
+                        "records"
                       ],
                       "type": "object"
                     }
@@ -36436,13 +36640,29 @@
                           "maximum": 2147483647,
                           "minimum": 1,
                           "type": "integer"
+                        },
+                        "view_id": {
+                          "anyOf": [
+                            {
+                              "maxLength": 36,
+                              "minLength": 1,
+                              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                              "type": "string"
+                            },
+                            {
+                              "enum": [
+                                "fallback"
+                              ],
+                              "type": "string"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "records",
-                        "revision"
+                        "revision",
+                        "records"
                       ],
                       "type": "object"
                     }
