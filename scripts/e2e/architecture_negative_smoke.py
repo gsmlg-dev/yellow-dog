@@ -216,7 +216,7 @@ def lock_fixture(label):
     project.mkdir()
     shutil.copy2(repo_root / "mix.exs", project / "mix.exs")
     shutil.copy2(repo_root / "mix.lock", project / "mix.lock")
-    for directory in ("apps", "deps"):
+    for directory in ("apps", "config", "deps"):
         (project / directory).symlink_to(repo_root / directory, target_is_directory=True)
     return project
 
