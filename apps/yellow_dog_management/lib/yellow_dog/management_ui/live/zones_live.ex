@@ -1009,6 +1009,76 @@ defmodule YellowDog.ManagementUI.ZonesLive do
     """
   end
 
+  defp zone_catalog_actions(assigns) do
+    ~H"""
+    <button
+      id="zone-export"
+      type="button"
+      class="btn btn-sm btn-ghost"
+      phx-hook="CsvDownload"
+      phx-click="export_csv"
+    >Export all matching Zones CSV</button>
+    """
+  end
+
+  defp zone_catalog_search(assigns) do
+    ~H"""
+    <form
+      id="zones-filter-form"
+      class="data-grid-search"
+      role="search"
+      phx-change="filter"
+      phx-submit="filter"
+    >
+      <.data_grid_search_input
+        id="zone-filter"
+        name="filter[name]"
+        value={@filter}
+        label="Filter Zone names"
+        maxlength={253}
+      />
+    </form>
+    """
+  end
+
+  defp zone_catalog_footer(assigns) do
+    offset = (assigns.catalog["page"] - 1) * assigns.catalog["page_size"]
+    assigns = assign(assigns, :offset, offset)
+
+    ~H"""
+    <p
+      id="zone-count"
+      class="data-grid-pagination-summary"
+      role="status"
+      data-displayed={@displayed}
+      data-total={@catalog["total"]}
+    >
+      <span data-grid-page-range>
+        {if @displayed > 0, do: "#{@offset + 1}–#{@offset + @displayed}", else: "0"} of {@catalog[
+          "matching_total"
+        ]}
+      </span>
+      <span :if={@catalog["matching_total"] != @catalog["total"]}> · {@catalog["total"]} total</span>
+    </p>
+    <nav aria-label="Zone catalog pages" class="pagination pagination-outlined">
+      <.link
+        :if={@catalog["page"] > 1}
+        class="pagination-prev"
+        aria-label="Previous page"
+        patch={catalog_path(@base_path, @catalog, @catalog["page"] - 1)}
+      ><.dm_mdi name="chevron-left" aria-hidden="true" /></.link>
+      <span class="pagination-item" aria-current="page">{@catalog["page"]}</span>
+      <.link
+        :if={@catalog["has_next"]}
+        class="pagination-next"
+        aria-label="Next page"
+        patch={catalog_path(@base_path, @catalog, @catalog["page"] + 1)}
+      ><.dm_mdi name="chevron-right" aria-hidden="true" /></.link>
+      <.data_grid_refresh id="zone-refresh" />
+    </nav>
+    """
+  end
+
   @impl true
   def render(assigns) do
     assigns = assign(assigns, :visible_zones, assigns.zones)
@@ -1056,35 +1126,16 @@ defmodule YellowDog.ManagementUI.ZonesLive do
           >New Zone</.link>
           <.link :if={@dns_view} navigate={@base_path <> "/forwarding"} class="btn btn-ghost">Forwarding Zones</.link>
           <.link navigate={@base_path <> "/import"} class="btn btn-ghost">Import Zone</.link>
-          <button id="zone-refresh" class="btn btn-ghost" phx-click="refresh">Refresh</button>
-          <button id="zone-export" class="btn btn-ghost" phx-hook="CsvDownload" phx-click="export_csv">Export all matching Zones CSV</button>
+          <.zone_catalog_actions :if={@live_action not in [:index, :new]} />
         </div>
-        <form id="zones-filter-form" phx-change="filter" phx-submit="filter">
-          <label class="management-field"><span>Filter Zone names</span><input
-            id="zone-filter"
-            class="input"
-            name="filter[name]"
-            value={@filter}
-            maxlength="253"
-          /></label>
-        </form>
-        <p id="zone-count" data-displayed={length(@zones)} data-total={@catalog["total"]}>
-          {length(@zones)} of {@catalog["total"]} Zones shown. Page {@catalog["page"]} (up to {@catalog[
-            "page_size"
-          ]} per page).
-        </p>
-        <nav aria-label="Zone catalog pages" class="management-actions">
-          <.link
-            :if={@catalog["page"] > 1}
-            patch={catalog_path(@base_path, @catalog, @catalog["page"] - 1)}
-          >Previous page</.link>
-          <.link
-            :if={@catalog["has_next"]}
-            patch={catalog_path(@base_path, @catalog, @catalog["page"] + 1)}
-          >Next page</.link>
-          <.link patch={catalog_path(@base_path, Map.put(@catalog, "sort", "name"), 1)}>Sort by name</.link>
-          <.link patch={catalog_path(@base_path, Map.put(@catalog, "sort", "revision"), 1)}>Sort by revision</.link>
-        </nav>
+        <div :if={@live_action not in [:index, :new]}>
+          <.zone_catalog_search filter={@filter} />
+          <.zone_catalog_footer catalog={@catalog} base_path={@base_path} displayed={length(@zones)} />
+          <nav aria-label="Zone catalog sorting" class="management-actions">
+            <.link patch={catalog_path(@base_path, Map.put(@catalog, "sort", "name"), 1)}>Sort by name</.link>
+            <.link patch={catalog_path(@base_path, Map.put(@catalog, "sort", "revision"), 1)}>Sort by revision</.link>
+          </nav>
+        </div>
         <nav :if={@zone} aria-label="Zone detail" class="management-actions">
           <.link
             data-editor-preserve="true"
@@ -1106,76 +1157,132 @@ defmodule YellowDog.ManagementUI.ZonesLive do
           </.link>
         </nav>
         <.card :if={@live_action in [:index, :new]} title="Authoritative zones">
-          <p :if={@catalog["total"] == 0}>
-            No authoritative zones configured.
-          </p>
-          <p :if={@catalog["total"] > 0 and @visible_zones == []}>No Zone names match this filter.</p>
-          <div class="management-records">
-            <table id="zones-table" class="table table-striped">
-              <thead>
-                <tr>
-                  <th>Zone name</th><th>Draft revision</th><th>Records</th><th>
-                    Latest confirmed
-                  </th><th>Usage</th><th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr :for={zone <- @visible_zones} id={"zone-#{zone["id"]}"}>
-                  <td>
-                    <.link navigate={"#{@base_path}/#{zone["id"]}/records"} class="link">
-                      {zone["name"]}
+          <.data_grid
+            id="zones-table"
+            label="Authoritative zones"
+            pin_actions
+            wide
+            table_class="table-hover"
+          >
+            <:toolbar>
+              <div class="data-grid-toolbar-query">
+                <.zone_catalog_search filter={@filter} />
+              </div>
+              <div class="data-grid-toolbar-extra">
+                <.zone_catalog_actions />
+              </div>
+            </:toolbar>
+            <thead>
+              <tr>
+                <th scope="col" aria-sort={if @catalog["sort"] == "name", do: "ascending"}>
+                  <.link
+                    class="table-sort"
+                    aria-label="Sort by name"
+                    patch={catalog_path(@base_path, Map.put(@catalog, "sort", "name"), 1)}
+                  >
+                    Zone name
+                    <span class="table-sort-icon" aria-hidden="true">{if @catalog["sort"] == "name",
+                      do: "↑",
+                      else: "↕"}</span>
+                  </.link>
+                </th>
+                <th scope="col" aria-sort={if @catalog["sort"] == "revision", do: "descending"}>
+                  <.link
+                    class="table-sort"
+                    aria-label="Sort by revision"
+                    patch={catalog_path(@base_path, Map.put(@catalog, "sort", "revision"), 1)}
+                  >
+                    Draft revision
+                    <span class="table-sort-icon" aria-hidden="true">{if @catalog["sort"] ==
+                                                                           "revision",
+                                                                         do: "↓",
+                                                                         else: "↕"}</span>
+                  </.link>
+                </th>
+                <th scope="col">
+                  Records
+                </th><th scope="col">
+                  Latest confirmed
+                </th><th scope="col">Usage</th><th
+                  scope="col"
+                  class="data-grid-actions-cell table-pin-right"
+                  data-pin-edge
+                >
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={zone <- @visible_zones} id={"zone-#{zone["id"]}"}>
+                <td>
+                  <.link navigate={"#{@base_path}/#{zone["id"]}/records"} class="link">
+                    {zone["name"]}
+                  </.link>
+                </td><td>{zone["revision"]}</td><td>
+                  {zone["record_count"]}
+                </td>
+                <td>{zone["latest_version"] || "No confirmed version"}</td>
+                <td>{zone["worker_count"]} Workers / {zone["service_count"]} services</td>
+                <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                  <div class="data-grid-row-actions">
+                    <.link
+                      patch={query_path("#{@base_path}/#{zone["id"]}/edit", @catalog_options)}
+                      class="btn btn-sm btn-ghost btn-square"
+                      title="Edit zone"
+                      aria-label="Edit zone"
+                    >
+                      <.dm_mdi name="pencil" aria-hidden="true" />
                     </.link>
-                  </td><td>{zone["revision"]}</td><td>
-                    {zone["record_count"]}
-                  </td>
-                  <td>{zone["latest_version"] || "No confirmed version"}</td>
-                  <td>{zone["worker_count"]} Workers / {zone["service_count"]} services</td>
-                  <td>
-                    <div class="management-actions">
-                      <.link
-                        patch={query_path("#{@base_path}/#{zone["id"]}/edit", @catalog_options)}
-                        class="btn btn-ghost btn-square"
-                        title="Edit zone"
-                        aria-label="Edit zone"
-                      >
-                        <.dm_mdi name="pencil" aria-hidden="true" />
-                      </.link>
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-square"
-                        title="Confirm version"
-                        aria-label="Confirm version"
-                        phx-click="confirm_zone"
-                        phx-value-_submission={@submission_id}
-                        phx-value-id={zone["id"]}
-                      >
-                        <.dm_mdi name="check-circle-outline" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-error btn-square"
-                        title="Delete zone"
-                        aria-label="Delete zone"
-                        phx-click="delete_zone"
-                        phx-value-id={zone["id"]}
-                      >
-                        <.dm_mdi name="delete" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost btn-square"
+                      title="Confirm version"
+                      aria-label="Confirm version"
+                      phx-click="confirm_zone"
+                      phx-value-_submission={@submission_id}
+                      phx-value-id={zone["id"]}
+                    >
+                      <.dm_mdi name="check-circle-outline" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost btn-error btn-square"
+                      title="Delete zone"
+                      aria-label="Delete zone"
+                      phx-click="delete_zone"
+                      phx-value-id={zone["id"]}
+                    >
+                      <.dm_mdi name="delete" aria-hidden="true" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+            <:empty :if={@visible_zones == []}>
+              <p :if={@catalog["total"] == 0}>No authoritative zones configured.</p>
+              <p :if={@catalog["total"] > 0}>No Zone names match this filter.</p>
+            </:empty>
+            <:summary>
+              <.zone_catalog_footer
+                catalog={@catalog}
+                base_path={@base_path}
+                displayed={length(@zones)}
+              />
+            </:summary>
+          </.data_grid>
         </.card>
         <.card
           :if={@dns_view && @live_action == :index && @forward_zones != []}
           title="Forwarding zones"
         >
-          <table class="table" id="view-forward-zones">
+          <.data_grid
+            id="view-forward-zones"
+            label="View forwarding zones"
+            table_class="table-hover"
+          >
             <thead>
               <tr>
-                <th>Zone name</th><th>Workers</th>
+                <th scope="col">Zone name</th><th scope="col">Workers</th>
               </tr>
             </thead>
             <tbody>
@@ -1186,7 +1293,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                 <td>{length(zone.worker_ids)}</td>
               </tr>
             </tbody>
-          </table>
+          </.data_grid>
         </.card>
         <CloudDnsForms.modal form={@create_modal} />
         <div :if={@live_action != :index} hidden={@live_action not in [:new, :edit]}>
@@ -1504,25 +1611,30 @@ defmodule YellowDog.ManagementUI.ZonesLive do
             <p :if={@versions == []}>
               No confirmed versions. Saving a draft does not change an assigned version.
             </p>
-            <div class="management-records">
-              <table id="zone-versions" class="table">
-                <thead>
-                  <tr>
-                    <th>Version</th><th>Source revision</th><th>Digest / frozen content</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr :for={version <- @versions}>
-                    <td>{version["version"]}</td><td>{version["source_revision"]}</td><td>
-                      {version["digest"]}
-                      <details>
-                        <summary>Frozen {version["content"]["name"]}</summary><pre>{Jason.encode!(version["content"], pretty: true)}</pre>
-                      </details>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <.data_grid
+              id="zone-versions"
+              label="Zone versions"
+              wide
+              table_class="table-hover"
+            >
+              <thead>
+                <tr>
+                  <th scope="col">Version</th><th scope="col">Source revision</th><th scope="col">
+                    Digest / frozen content
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr :for={version <- @versions}>
+                  <td>{version["version"]}</td><td>{version["source_revision"]}</td><td>
+                    {version["digest"]}
+                    <details>
+                      <summary>Frozen {version["content"]["name"]}</summary><pre>{Jason.encode!(version["content"], pretty: true)}</pre>
+                    </details>
+                  </td>
+                </tr>
+              </tbody>
+            </.data_grid>
           </.card>
         </div>
       </div>

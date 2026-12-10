@@ -521,105 +521,139 @@ defmodule YellowDog.ManagementUI.RecordsLive do
             <.link patch={@records_path <> "/new"} class="btn btn-primary">New Record</.link>
             <.link patch={@records_path <> "/bulk"} class="btn btn-ghost">Bulk Add</.link>
             <.link navigate={@zone_path <> "/edit"} class="btn btn-ghost">Zone Draft</.link>
-            <button id="record-refresh" type="button" class="btn btn-ghost" phx-click="refresh">Refresh</button>
+            <button
+              :if={@live_action != :index}
+              id="record-refresh"
+              type="button"
+              class="btn btn-ghost"
+              phx-click="refresh"
+            >Refresh</button>
           </div>
-          <.card :if={@live_action == :index} title="Records">
-            <.form
-              for={to_form(%{"filter" => @filter, "type" => @type_filter})}
-              id="record-filter-form"
-              phx-change="filter"
-              phx-submit="filter"
-            >
-              <label class="management-field"><span>Filter owner</span><input
-                id="record-owner-filter"
-                class="input"
-                name="filter"
-                value={@filter}
-                maxlength="512"
-              /></label>
-              <label class="management-field"><span>Record type</span><select
-                id="record-type-filter"
-                name="type"
-                class="select"
-              >
-                <option
-                  :for={type <- ["all" | ConfigSpec.record_types()]}
-                  value={type}
-                  selected={type == @type_filter}
+          <.data_grid
+            :if={@live_action == :index}
+            id="dns-records"
+            label="DNS records"
+            table_id="records-table"
+            table_class="table-hover"
+            wide
+            pin_actions
+          >
+            <:toolbar>
+              <div class="data-grid-toolbar-query">
+                <.form
+                  for={to_form(%{"filter" => @filter, "type" => @type_filter})}
+                  id="record-filter-form"
+                  class="data-grid-toolbar-extra"
+                  role="search"
+                  phx-change="filter"
+                  phx-submit="filter"
                 >
-                  {if type == "all", do: "All types", else: type}
-                </option>
-              </select></label>
-              <button type="submit" class="btn btn-ghost">Filter</button>
-            </.form>
-            <p id="record-count">
-              Showing {length(@visible_records)} of {length(@zone["records"])} records.
-            </p>
-            <div class="management-actions">
-              <button
-                id="record-export-csv"
-                type="button"
-                class="btn btn-ghost"
-                phx-hook="CsvDownload"
-                phx-click="export_csv"
-              >Export Filtered CSV</button>
-              <button
-                id="record-export-bind"
-                type="button"
-                class="btn btn-ghost"
-                phx-hook="TextDownload"
-                phx-click="export_bind"
-              >Export Full Zone BIND</button>
-            </div>
-            <p class="management-help">
-              CSV includes the displayed records. BIND includes the full Zone draft.
-            </p>
-            <div class="management-records">
-              <table id="records-table" class="table table-striped">
-                <thead>
-                  <tr>
-                    <th>Name</th><th>Type</th><th>TTL</th><th>RDATA</th><th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    :for={{record, index} <- @visible_records}
-                    id={"record-#{index}"}
-                    data-rr-index={index}
+                  <.data_grid_search_input
+                    id="record-owner-filter"
+                    name="filter"
+                    value={@filter}
+                    label="Filter owner"
+                    maxlength={512}
+                  />
+                  <select
+                    id="record-type-filter"
+                    name="type"
+                    class="select select-sm"
+                    aria-label="Record type"
                   >
-                    <td>{record["name"]}</td><td>{record["type"]}</td><td>{record["ttl"]}</td><td>
-                      <code>{DnsRecordText.format(record)}</code>
-                    </td>
-                    <td>
-                      <div class="management-actions">
-                        <.link
-                          patch={"#{@records_path}/#{index}/edit"}
-                          class="btn btn-ghost btn-square"
-                          title="Edit record"
-                          aria-label="Edit record"
-                        >
-                          <.dm_mdi name="pencil" aria-hidden="true" />
-                        </.link>
-                        <button
-                          type="button"
-                          class="btn btn-error btn-square"
-                          title="Delete record"
-                          aria-label="Delete record"
-                          phx-click="delete_record"
-                          phx-value-_submission={@submission_id}
-                          phx-value-rr_index={index}
-                          data-confirm="Delete this record from the draft? The Zone must remain valid."
-                        >
-                          <.dm_mdi name="delete" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p :if={@visible_records == []} id="record-empty">No records match these filters.</p>
-          </.card>
+                    <option
+                      :for={type <- ["all" | ConfigSpec.record_types()]}
+                      value={type}
+                      selected={type == @type_filter}
+                    >
+                      {if type == "all", do: "All types", else: type}
+                    </option>
+                  </select>
+                  <button type="submit" class="btn btn-sm btn-ghost">Filter</button>
+                </.form>
+              </div>
+              <div class="data-grid-toolbar-extra">
+                <button
+                  id="record-export-csv"
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  phx-hook="CsvDownload"
+                  phx-click="export_csv"
+                >Export Filtered CSV</button>
+                <button
+                  id="record-export-bind"
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  phx-hook="TextDownload"
+                  phx-click="export_bind"
+                >Export Full Zone BIND</button>
+              </div>
+            </:toolbar>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Type</th>
+                <th scope="col" class="table-numeric">TTL</th>
+                <th scope="col">RDATA</th>
+                <th scope="col" class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                :for={{record, index} <- @visible_records}
+                id={"record-#{index}"}
+                data-row-id={index}
+                data-rr-index={index}
+              >
+                <td>{record["name"]}</td>
+                <td>{record["type"]}</td>
+                <td class="table-numeric">{record["ttl"]}</td>
+                <td>
+                  <code>{DnsRecordText.format(record)}</code>
+                </td>
+                <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                  <div class="data-grid-row-actions">
+                    <.link
+                      patch={"#{@records_path}/#{index}/edit"}
+                      class="btn btn-sm btn-ghost btn-square"
+                      title="Edit record"
+                      aria-label="Edit record"
+                    >
+                      <.dm_mdi name="pencil" aria-hidden="true" />
+                    </.link>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost btn-error btn-square"
+                      title="Delete record"
+                      aria-label="Delete record"
+                      phx-click="delete_record"
+                      phx-value-_submission={@submission_id}
+                      phx-value-rr_index={index}
+                      data-confirm="Delete this record from the draft? The Zone must remain valid."
+                    >
+                      <.dm_mdi name="delete" aria-hidden="true" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+            <:empty :if={@visible_records == []}>
+              <p id="record-empty">No records match these filters.</p>
+            </:empty>
+            <:summary>
+              <p id="record-count" class="data-grid-pagination-summary" role="status">
+                Showing {length(@visible_records)} of {length(@zone["records"])} records.
+              </p>
+              <div class="pagination pagination-outlined">
+                <.data_grid_refresh id="record-refresh" />
+              </div>
+            </:summary>
+          </.data_grid>
+          <p :if={@live_action == :index} class="management-help">
+            CSV includes the displayed records. BIND includes the full Zone draft.
+          </p>
           <.card
             :if={@live_action in [:new, :edit]}
             title={if @live_action == :new, do: "New Record", else: "Edit Record"}
@@ -714,22 +748,27 @@ defmodule YellowDog.ManagementUI.RecordsLive do
                 <ul id="bulk-record-types">
                   <li :for={{type, count} <- @bulk_preview.counts}>{type}: {count}</li>
                 </ul>
-                <div class="management-records">
-                  <table id="bulk-record-preview-table" class="table table-striped">
-                    <thead>
-                      <tr>
-                        <th>Name</th><th>Type</th><th>TTL</th><th>RDATA</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr :for={record <- @bulk_preview.records}>
-                        <td>{record["name"]}</td><td>{record["type"]}</td><td>{record["ttl"]}</td><td>
-                          <code>{DnsRecordText.format(record)}</code>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                <.data_grid
+                  id="bulk-record-preview-table"
+                  label="Bulk record preview"
+                  wide
+                  table_class="table-hover"
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th><th scope="col">Type</th><th scope="col">TTL</th><th scope="col">
+                        RDATA
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr :for={record <- @bulk_preview.records}>
+                      <td>{record["name"]}</td><td>{record["type"]}</td><td>{record["ttl"]}</td><td>
+                        <code>{DnsRecordText.format(record)}</code>
+                      </td>
+                    </tr>
+                  </tbody>
+                </.data_grid>
                 <p class="management-help">
                   Preview is draft content only. Appending does not publish an immutable version or apply Worker configuration.
                 </p>

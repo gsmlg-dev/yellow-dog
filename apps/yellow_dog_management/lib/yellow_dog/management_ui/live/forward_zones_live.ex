@@ -177,13 +177,26 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
           Add forwarding zone
         </button>
         <p :if={@zones == []}>No forwarding zones configured.</p>
-        <table :if={@zones != []} class="table" id="forward-zones">
+        <.data_grid
+          :if={@zones != []}
+          id="forward-zones"
+          label="Forwarding zones"
+          pin_actions={@can_edit?}
+          table_class="table-hover"
+        >
           <thead>
             <tr>
               <th scope="col">DNS suffix</th>
               <th scope="col">Upstreams</th>
               <th scope="col">Assigned Workers</th>
-              <th :if={@can_edit?} scope="col">Actions</th>
+              <th
+                :if={@can_edit?}
+                scope="col"
+                class="data-grid-actions-cell table-pin-right"
+                data-pin-edge
+              >
+                Actions
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -191,7 +204,7 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
               <td>{zone.name}</td>
               <td>{Enum.map_join(zone.forwarders, ", ", &endpoint/1)}</td>
               <td>{Enum.map_join(zone.worker_ids, ", ", &Map.get(@worker_names, &1, &1))}</td>
-              <td :if={@can_edit?}>
+              <td :if={@can_edit?} class="data-grid-actions-cell table-pin-right" data-pin-edge>
                 <button
                   type="button"
                   class="btn btn-ghost btn-square"
@@ -217,7 +230,7 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
               </td>
             </tr>
           </tbody>
-        </table>
+        </.data_grid>
       </.card>
       <CloudDnsForms.modal form={@modal} />
     </Layouts.app>

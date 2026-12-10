@@ -65,10 +65,14 @@ defmodule YellowDog.ManagementUI.IntegrationsLive do
           Zone and version identities are explicit; clients cannot change an implicit selected scope.
           Read access does not grant write or publication permission.
         </p>
-        <table class="table" id="integration-tools">
+        <.data_grid
+          id="integration-tools"
+          label="Integration tools"
+          table_class="table-hover"
+        >
           <thead>
             <tr>
-              <th>Tool</th><th>Required scope</th><th>Purpose</th>
+              <th scope="col">Tool</th><th scope="col">Required scope</th><th scope="col">Purpose</th>
             </tr>
           </thead>
           <tbody>
@@ -76,7 +80,7 @@ defmodule YellowDog.ManagementUI.IntegrationsLive do
               <td><code>{tool.id}</code></td><td>{tool.scope}</td><td>{tool.description}</td>
             </tr>
           </tbody>
-        </table>
+        </.data_grid>
       </.card>
       <.card title="Current boundaries">
         <p class="management-help">

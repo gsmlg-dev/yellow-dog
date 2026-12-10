@@ -520,10 +520,16 @@ defmodule YellowDog.ManagementUI.IpDatabaseLive do
               Historical metadata is unverified. Refresh checks selected files.
             </p>
             <p :if={database.versions == []}>No synchronized datasets.</p>
-            <table class="table" id={"ip-database-versions-#{database.kind}"}>
+            <.data_grid
+              id={"ip-database-versions-#{database.kind}"}
+              label="Synchronized database versions"
+              table_class="table-hover"
+            >
               <thead>
                 <tr>
-                  <th>Digest</th><th>Size</th><th>Published</th><th>Availability</th>
+                  <th scope="col">Digest</th><th scope="col">Size</th><th scope="col">Published</th><th scope="col">
+                    Availability
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -533,7 +539,7 @@ defmodule YellowDog.ManagementUI.IpDatabaseLive do
                   </td><td>{availability(version)}</td>
                 </tr>
               </tbody>
-            </table>
+            </.data_grid>
             <div class="management-actions">
               <button
                 id={"ip-database-previous-#{database.kind}"}

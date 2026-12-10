@@ -316,48 +316,52 @@ defmodule YellowDog.ManagementUI.TasksLive do
     <p :if={@jobs == []} id="task-jobs-empty" class="text-on-surface-variant">
       No jobs have been queued.
     </p>
-    <div class="overflow-x-auto">
-      <table id="task-jobs" class="table table-striped">
-        <thead>
-          <tr>
-            <th>ID / Task</th><th>State</th><th>Attempts</th><th>Timestamps</th><th>
-              Result / Errors
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr :for={job <- @jobs} id={"task-job-#{job["id"]}"}>
-            <td>
-              <code>{job["id"]}</code><div>
-                <.link navigate={"/system/tasks/#{job["task_key"]}"}>{job["task_key"]}</.link>
-              </div>
-            </td>
-            <td><span class="badge badge-sm">{job["state"]}</span></td><td>
-              {job["attempt"]}/{job["max_attempts"]}
-            </td>
-            <td>
-              <dl>
-                <dt>Inserted</dt><dd>{timestamp(job["inserted_at"])}</dd><dt>Attempted</dt><dd>
-                  {timestamp(job["attempted_at"])}
-                </dd><dt>Completed</dt><dd>{timestamp(job["completed_at"])}</dd><dt>Discarded</dt><dd>
-                  {timestamp(job["discarded_at"])}
-                </dd>
-              </dl>
-            </td>
-            <td>
-              <details :if={job["result"] != nil}>
-                <summary>Recorded result</summary><pre>{json(job["result"])}</pre>
-              </details>
-              <p :if={job["result"] == nil}>No result receipt recorded</p>
-              <details :if={job["errors"] not in [nil, []]}>
-                <summary>Attempt errors</summary><pre>{json(job["errors"])}</pre>
-              </details>
-              <p :if={job["errors"] in [nil, []]}>No attempt errors recorded</p>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <.data_grid
+      id="task-jobs"
+      label="Task jobs"
+      table_class="table-hover"
+    >
+      <thead>
+        <tr>
+          <th scope="col">ID / Task</th><th scope="col">State</th><th scope="col">Attempts</th><th scope="col">
+            Timestamps
+          </th><th scope="col">
+            Result / Errors
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr :for={job <- @jobs} id={"task-job-#{job["id"]}"}>
+          <td>
+            <code>{job["id"]}</code><div>
+              <.link navigate={"/system/tasks/#{job["task_key"]}"}>{job["task_key"]}</.link>
+            </div>
+          </td>
+          <td><span class="badge badge-sm">{job["state"]}</span></td><td>
+            {job["attempt"]}/{job["max_attempts"]}
+          </td>
+          <td>
+            <dl>
+              <dt>Inserted</dt><dd>{timestamp(job["inserted_at"])}</dd><dt>Attempted</dt><dd>
+                {timestamp(job["attempted_at"])}
+              </dd><dt>Completed</dt><dd>{timestamp(job["completed_at"])}</dd><dt>Discarded</dt><dd>
+                {timestamp(job["discarded_at"])}
+              </dd>
+            </dl>
+          </td>
+          <td>
+            <details :if={job["result"] != nil}>
+              <summary>Recorded result</summary><pre>{json(job["result"])}</pre>
+            </details>
+            <p :if={job["result"] == nil}>No result receipt recorded</p>
+            <details :if={job["errors"] not in [nil, []]}>
+              <summary>Attempt errors</summary><pre>{json(job["errors"])}</pre>
+            </details>
+            <p :if={job["errors"] in [nil, []]}>No attempt errors recorded</p>
+          </td>
+        </tr>
+      </tbody>
+    </.data_grid>
     """
   end
 
@@ -388,48 +392,55 @@ defmodule YellowDog.ManagementUI.TasksLive do
         </p>
         <section :if={@live_action == :index} id="tasks-overview">
           <.card title="Task Overview">
-            <div class="overflow-x-auto">
-              <table id="tasks-table" class="table table-striped">
-                <thead>
-                  <tr>
-                    <th>Task</th><th>Status</th><th>Schedule</th><th>Source</th><th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr :for={task <- @tasks} id={"task-row-#{task["key"]}"}>
-                    <td>
-                      <div class="font-semibold">{task["label"]}</div><code>{task["key"]}</code>
-                    </td>
-                    <td>
-                      <span class="badge badge-sm">{task["status"]}</span><div>
-                        Schedule: {if task["enabled"], do: "Enabled", else: "Disabled"}
-                      </div>
-                      <p :if={!task["available"]} class="text-warning">
-                        {task["unavailable_reason"] || "Task unavailable"}
-                      </p>
-                      <div :if={task["last_job"]}>
-                        Last job #{task["last_job"]["id"]}: {task["last_job"]["state"]}
-                      </div>
-                    </td>
-                    <td><.schedule_form task={task} schedule={@schedules[task["key"]]} /></td><td>
-                      {task["source"]}
-                    </td>
-                    <td>
-                      <div class="flex flex-wrap gap-2">
-                        <button
-                          id={"task-run-#{task["key"]}"}
-                          class="btn btn-primary btn-sm"
-                          phx-click="run_now"
-                          phx-value-task={task["key"]}
-                          disabled={!task["available"]}
-                        >Run Now</button>
-                        <.link navigate={"/system/tasks/#{task["key"]}"} class="btn btn-ghost btn-sm">View History</.link>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <.data_grid
+              id="tasks-table"
+              label="Task overview"
+              pin_actions
+              table_class="table-hover"
+            >
+              <thead>
+                <tr>
+                  <th scope="col">Task</th><th scope="col">Status</th><th scope="col">Schedule</th><th scope="col">
+                    Source
+                  </th><th scope="col" class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr :for={task <- @tasks} id={"task-row-#{task["key"]}"}>
+                  <td>
+                    <div class="font-semibold">{task["label"]}</div><code>{task["key"]}</code>
+                  </td>
+                  <td>
+                    <span class="badge badge-sm">{task["status"]}</span><div>
+                      Schedule: {if task["enabled"], do: "Enabled", else: "Disabled"}
+                    </div>
+                    <p :if={!task["available"]} class="text-warning">
+                      {task["unavailable_reason"] || "Task unavailable"}
+                    </p>
+                    <div :if={task["last_job"]}>
+                      Last job #{task["last_job"]["id"]}: {task["last_job"]["state"]}
+                    </div>
+                  </td>
+                  <td><.schedule_form task={task} schedule={@schedules[task["key"]]} /></td><td>
+                    {task["source"]}
+                  </td>
+                  <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        id={"task-run-#{task["key"]}"}
+                        class="btn btn-primary btn-sm"
+                        phx-click="run_now"
+                        phx-value-task={task["key"]}
+                        disabled={!task["available"]}
+                      >Run Now</button>
+                      <.link navigate={"/system/tasks/#{task["key"]}"} class="btn btn-ghost btn-sm">View History</.link>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </.data_grid>
           </.card>
         </section>
         <section :if={@task} id="task-detail" data-task-key={@task["key"]} class="space-y-6">

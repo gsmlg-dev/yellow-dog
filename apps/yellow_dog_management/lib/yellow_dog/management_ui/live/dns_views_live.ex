@@ -881,122 +881,136 @@ defmodule YellowDog.ManagementUI.DnsViewsLive do
               aria-current={if @service && @service["id"] == service["id"], do: "page", else: nil}
             >{service["instance_id"]} ({service["id"]})</button>
           </div>
-          <div :if={@service} class="management-actions">
-            <button
-              id="dns-view-refresh"
-              type="button"
-              class="btn btn-ghost"
-              phx-click="refresh"
-              data-editor-discard="true"
-            >Refresh</button>
-            <button
-              id="dns-view-export"
-              type="button"
-              class="btn btn-ghost"
-              phx-click="export_csv"
-              phx-hook="CsvDownload"
-            >Export Filtered Views CSV</button>
-          </div>
         </.card>
-        <.form
-          :if={@service}
-          for={%{}}
-          id="dns-view-filter-form"
-          phx-change="filter"
-          phx-submit="filter"
-        >
-          <div class="management-actions">
-            <label class="management-field"><span>Filter by View Name</span><input
-              id="dns-view-filter"
-              class="input input-bordered"
-              name="filter"
-              value={@filter}
-              maxlength="512"
-              phx-debounce="300"
-            /></label>
-            <label class="management-field"><span>Desired Status</span><select
-              id="dns-view-status-filter"
-              class="select select-bordered"
-              name="status"
-            >
-              <option value="all" selected={@status_filter == "all"}>All Status</option>
-              <option value="active" selected={@status_filter == "active"}>
-                Active (desired enabled)
-              </option>
-              <option value="disabled" selected={@status_filter == "disabled"}>
-                Disabled (desired)
-              </option>
-            </select></label>
-          </div>
-        </.form>
         <.card :if={@service} title="Desired Views">
-          <p id="dns-view-count">Showing {length(@visible)} of {length(@views)} view(s)</p>
-          <p :if={@visible == []}>No matching DNS Views. Create a View using the form below.</p>
-          <div class="management-records">
-            <table id="dns-views-table" class="table table-striped">
-              <thead>
-                <tr>
-                  <th>Name</th><th>Desired Status</th><th>Priority</th><th>Recursion</th><th>ECS</th><th>
-                    Client Rules
-                  </th><th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  :for={view <- @visible}
-                  id={"dns-view-#{view["id"]}"}
-                  data-view-name={view["name"]}
-                  data-view-revision={view["revision"]}
-                  data-view-enabled={to_string(view["enabled"])}
-                  data-view-default={to_string(view["is_default"])}
-                  data-view-rules={Jason.encode!(view["client_rules"])}
-                  data-view-priority={priority(view)}
+          <.data_grid
+            id="dns-views-table"
+            label="Worker DNS Views"
+            pin_actions
+            wide
+            table_class="table-hover"
+          >
+            <:toolbar>
+              <div class="data-grid-toolbar-query">
+                <.form
+                  for={%{}}
+                  id="dns-view-filter-form"
+                  class="data-grid-toolbar-extra"
+                  role="search"
+                  phx-change="filter"
+                  phx-submit="filter"
                 >
-                  <td>
-                    {view["name"]}
-                    <.badge :if={view["is_default"]} color="ghost">default</.badge>
-                  </td>
-                  <td>
+                  <.data_grid_search_input
+                    id="dns-view-filter"
+                    name="filter"
+                    value={@filter}
+                    label="Filter by View Name"
+                    maxlength={512}
+                    phx-debounce="300"
+                  />
+                  <select
+                    id="dns-view-status-filter"
+                    class="select select-sm"
+                    name="status"
+                    aria-label="Desired Status"
+                  >
+                    <option value="all" selected={@status_filter == "all"}>All Status</option>
+                    <option value="active" selected={@status_filter == "active"}>
+                      Active (desired enabled)
+                    </option>
+                    <option value="disabled" selected={@status_filter == "disabled"}>
+                      Disabled (desired)
+                    </option>
+                  </select>
+                </.form>
+              </div>
+              <div class="data-grid-toolbar-extra">
+                <button
+                  id="dns-view-export"
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  phx-click="export_csv"
+                  phx-hook="CsvDownload"
+                >Export Filtered Views CSV</button>
+              </div>
+            </:toolbar>
+            <thead>
+              <tr>
+                <th scope="col">Name</th><th scope="col">Desired Status</th><th scope="col">
+                  Priority
+                </th><th scope="col">Recursion</th><th scope="col">ECS</th><th scope="col">
+                  Client Rules
+                </th><th scope="col" class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                :for={view <- @visible}
+                id={"dns-view-#{view["id"]}"}
+                data-view-name={view["name"]}
+                data-view-revision={view["revision"]}
+                data-view-enabled={to_string(view["enabled"])}
+                data-view-default={to_string(view["is_default"])}
+                data-view-rules={Jason.encode!(view["client_rules"])}
+                data-view-priority={priority(view)}
+              >
+                <td>
+                  {view["name"]}
+                  <.badge :if={view["is_default"]} color="ghost">default</.badge>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    phx-click="toggle_enabled"
+                    phx-value-_submission={@row_submission_id}
+                    phx-disable-with="Saving…"
+                    phx-value-id={view["id"]}
+                  >{status(view)}</button>
+                </td>
+                <td>{if view["is_default"], do: "∞ (last / catch-all)", else: priority(view)}</td>
+                <td>{flag(view["recursion_enabled"])}</td><td>{flag(view["ecs_enabled"])}</td>
+                <td>
+                  <pre>{DnsRulesText.format(view["client_rules"])}</pre><p :if={
+                    view["client_rules"] == []
+                  }>
+                    Zero rules; not an any rule.
+                  </p>
+                </td>
+                <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                  <div class="management-actions">
                     <button
                       type="button"
-                      class="btn btn-ghost btn-sm"
-                      phx-click="toggle_enabled"
-                      phx-value-_submission={@row_submission_id}
-                      phx-disable-with="Saving…"
+                      class="btn btn-secondary btn-sm"
+                      phx-click="edit"
+                      data-editor-discard="true"
                       phx-value-id={view["id"]}
-                    >{status(view)}</button>
-                  </td>
-                  <td>{if view["is_default"], do: "∞ (last / catch-all)", else: priority(view)}</td>
-                  <td>{flag(view["recursion_enabled"])}</td><td>{flag(view["ecs_enabled"])}</td>
-                  <td>
-                    <pre>{DnsRulesText.format(view["client_rules"])}</pre><p :if={
-                      view["client_rules"] == []
-                    }>
-                      Zero rules; not an any rule.
-                    </p>
-                  </td>
-                  <td>
-                    <div class="management-actions">
-                      <button
-                        type="button"
-                        class="btn btn-secondary btn-sm"
-                        phx-click="edit"
-                        data-editor-discard="true"
-                        phx-value-id={view["id"]}
-                      >Edit View / Client ACL</button>
-                      <button
-                        :if={!view["is_default"]}
-                        type="button"
-                        class="btn btn-error btn-sm"
-                        phx-click="delete"
-                        phx-value-id={view["id"]}
-                      >Delete</button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+                    >Edit View / Client ACL</button>
+                    <button
+                      :if={!view["is_default"]}
+                      type="button"
+                      class="btn btn-error btn-sm"
+                      phx-click="delete"
+                      phx-value-id={view["id"]}
+                    >Delete</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+            <:empty :if={@visible == []}>
+              <p>No matching DNS Views. Create a View using the form below.</p>
+            </:empty>
+            <:summary>
+              <p id="dns-view-count" class="data-grid-pagination-summary" role="status">
+                Showing {length(@visible)} of {length(@views)} view(s)
+              </p>
+              <div class="pagination pagination-outlined">
+                <.data_grid_refresh id="dns-view-refresh" data-editor-discard="true" />
+              </div>
+            </:summary>
+          </.data_grid>
         </.card>
         <.card
           :if={@service}

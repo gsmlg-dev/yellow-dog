@@ -167,10 +167,19 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
           >Add DNS View</button>
         </div>
         <p :if={@workers == []}>Register a Worker to assign a View.</p>
-        <table id="dns-view-resources" class="table">
+        <.data_grid
+          id="dns-view-resources"
+          label="DNS Views"
+          pin_actions
+          table_class="table-hover"
+        >
           <thead>
             <tr>
-              <th>Name</th><th>Priority</th><th>Recursion</th><th>Workers</th><th>Actions</th>
+              <th scope="col">Name</th><th scope="col">Priority</th><th scope="col">Recursion</th><th scope="col">
+                Workers
+              </th><th scope="col" class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                Actions
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -186,7 +195,7 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
               <td>
                 {Enum.map_join(view["worker_ids"], ", ", fn id -> worker_name(@workers, id) end)}
               </td>
-              <td>
+              <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
                 <button
                   type="button"
                   class="btn btn-outline"
@@ -211,10 +220,10 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
               <td>Last · No ACL</td>
               <td>{if @fallback["recursion_enabled"], do: "Enabled", else: "Disabled"}</td>
               <td>All Workers</td>
-              <td></td>
+              <td class="data-grid-actions-cell table-pin-right" data-pin-edge></td>
             </tr>
           </tbody>
-        </table>
+        </.data_grid>
       </.card>
       <CloudDnsForms.modal form={@form} />
     </Layouts.app>

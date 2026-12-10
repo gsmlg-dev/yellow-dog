@@ -616,23 +616,28 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
         <p :if={@review.blocked?} role="status">Review a pull before pushing these changes.</p>
         <div id="cloud-dns-review">
           <p :if={@review.rows == []}>No editable record differences.</p>
-          <div :if={@review.rows != []} class="overflow-x-auto">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>Name</th><th>Type</th><th>Local</th><th>Cloud</th><th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr :for={row <- @review.rows}>
-                  <td>{elem(row.key, 0)}</td><td>{elem(row.key, 1)}</td>
-                  <td>{rrset(row.local)}</td><td>{rrset(row.remote)}</td><td>
-                    {state(row.state)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <.data_grid
+            :if={@review.rows != []}
+            id="cloud-dns-differences"
+            label="Cloud DNS differences"
+            table_class="table-hover"
+          >
+            <thead>
+              <tr>
+                <th scope="col">Name</th><th scope="col">Type</th><th scope="col">Local</th><th scope="col">
+                  Cloud
+                </th><th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={row <- @review.rows}>
+                <td>{elem(row.key, 0)}</td><td>{elem(row.key, 1)}</td>
+                <td>{rrset(row.local)}</td><td>{rrset(row.remote)}</td><td>
+                  {state(row.state)}
+                </td>
+              </tr>
+            </tbody>
+          </.data_grid>
           <details :if={@review.protected != []}>
             <summary>Provider-owned or unsupported record sets</summary>
             <ul>

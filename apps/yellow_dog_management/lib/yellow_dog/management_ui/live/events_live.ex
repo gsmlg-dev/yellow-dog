@@ -40,35 +40,44 @@ defmodule YellowDog.ManagementUI.EventsLive do
         </div>
         <.card title="Events">
           <p :if={@events == []} class="text-on-surface-variant">No management events yet.</p>
-          <div class="overflow-x-auto">
-            <table class="table table-striped" id="management-events">
-              <thead>
-                <tr>
-                  <th>Time</th><th>Actor</th><th>Operation</th><th>Details</th>
-                </tr>
-              </thead><tbody>
-                <tr :for={event <- @events}>
-                  <td>{event["inserted_at"]}</td><td>{event["actor"]}</td><td>
-                    {event["operation"]}
-                  </td><td>
-                    <button
-                      class="btn btn-ghost btn-sm"
-                      type="button"
-                      phx-click="show"
-                      phx-value-id={event["id"]}
-                    >Details</button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <.data_grid
+            id="management-events"
+            label="Management events"
+            table_class="table-hover"
+          >
+            <thead>
+              <tr>
+                <th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Operation</th><th scope="col">
+                  Details
+                </th>
+              </tr>
+            </thead><tbody>
+              <tr :for={event <- @events}>
+                <td>{event["inserted_at"]}</td><td>{event["actor"]}</td><td>
+                  {event["operation"]}
+                </td><td>
+                  <button
+                    class="btn btn-ghost btn-sm"
+                    type="button"
+                    phx-click="show"
+                    phx-value-id={event["id"]}
+                  >Details</button>
+                </td>
+              </tr>
+            </tbody>
+          </.data_grid>
         </.card>
         <section id="management-worker-events">
           <.card title="Worker desired events">
             <p :if={@worker_events == []} class="text-on-surface-variant">
               No Worker desired events in this audit view.
             </p>
-            <.table id="management-worker-events-list" rows={@worker_events} zebra>
+            <.table
+              id="management-worker-events-list"
+              label="Worker events"
+              rows={@worker_events}
+              zebra
+            >
               <:col :let={event} label="Time">{event["inserted_at"]}</:col>
               <:col :let={event} label="Actor">{event["actor"]}</:col>
               <:col :let={event} label="Operation">{event["operation"]}</:col>
@@ -92,36 +101,40 @@ defmodule YellowDog.ManagementUI.EventsLive do
             Global Zone, task and backup events remain in the all-audit and outcome views.
           </p>
           <p :if={@events == []} class="text-on-surface-variant">No retained command outcomes.</p>
-          <div class="overflow-x-auto">
-            <table class="table table-striped" id="management-command-outcomes">
-              <thead>
-                <tr>
-                  <th>Operation</th><th>Outcome</th><th>Target</th><th>Time</th><th>Error code</th><th>
-                    Details
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  :for={event <- @events}
-                  data-event-id={event["id"]}
-                  data-operation={event["operation"]}
-                  data-outcome={outcome(event)}
-                >
-                  <td>{event["operation"]}</td><td>{outcome(event)}</td><td>
-                    {target_identity(event)}
-                  </td><td>{event["inserted_at"]}</td><td>{error_code(event)}</td><td>
-                    <button
-                      class="btn btn-ghost btn-sm"
-                      type="button"
-                      phx-click="show"
-                      phx-value-id={event["id"]}
-                    >Details</button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <.data_grid
+            id="management-command-outcomes"
+            label="Command outcomes"
+            table_class="table-hover"
+          >
+            <thead>
+              <tr>
+                <th scope="col">Operation</th><th scope="col">Outcome</th><th scope="col">Target</th><th scope="col">
+                  Time
+                </th><th scope="col">Error code</th><th scope="col">
+                  Details
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                :for={event <- @events}
+                data-event-id={event["id"]}
+                data-operation={event["operation"]}
+                data-outcome={outcome(event)}
+              >
+                <td>{event["operation"]}</td><td>{outcome(event)}</td><td>
+                  {target_identity(event)}
+                </td><td>{event["inserted_at"]}</td><td>{error_code(event)}</td><td>
+                  <button
+                    class="btn btn-ghost btn-sm"
+                    type="button"
+                    phx-click="show"
+                    phx-value-id={event["id"]}
+                  >Details</button>
+                </td>
+              </tr>
+            </tbody>
+          </.data_grid>
         </.card>
         <.card :if={@selected} title="Event details">
           <pre class="overflow-auto" id="event-details">{Jason.encode!(@selected, pretty: true)}</pre>

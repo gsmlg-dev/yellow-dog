@@ -243,10 +243,109 @@ defmodule YellowDog.ManagementUI.CoreComponents do
     """
   end
 
-  @doc """
-  Renders a data table.
-  """
+  @doc "Renders the native Duskmoon DataGrid layout around LiveView table content."
   attr :id, :string, required: true
+  attr :label, :string, required: true
+  attr :table_id, :string, default: nil
+  attr :table_class, :any, default: nil
+  attr :wide, :boolean, default: false
+  attr :pin_actions, :boolean, default: false
+
+  slot :inner_block, required: true
+  slot :toolbar
+  slot :empty
+  slot :summary
+
+  def data_grid(assigns) do
+    ~H"""
+    <section
+      id={"data-grid-#{@id}"}
+      phx-hook="DataGridLayout"
+      class="data-grid table-compact table-font-13"
+      data-grid-id={@id}
+      data-pinned-actions={@pin_actions}
+      aria-label={@label}
+    >
+      <div :if={@toolbar != []} class="data-grid-toolbar">
+        {render_slot(@toolbar)}
+      </div>
+      <div
+        class="data-grid-viewport"
+        role="region"
+        aria-label={"#{@label} table viewport"}
+        tabindex="0"
+      >
+        <table
+          id={@table_id || @id}
+          class={["table", @table_class]}
+          aria-label={@label}
+          style={@wide && "min-inline-size: 42rem"}
+        >
+          {render_slot(@inner_block)}
+        </table>
+      </div>
+      <div :if={@empty != []} class="data-grid-state" role="status">{render_slot(@empty)}</div>
+      <footer :if={@summary != []} class="data-grid-pagination">{render_slot(@summary)}</footer>
+    </section>
+    """
+  end
+
+  @doc "Renders the search field used in the DataGrid query toolbar."
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :label, :string, required: true
+  attr :value, :string, required: true
+  attr :maxlength, :integer, required: true
+  attr :rest, :global
+
+  def data_grid_search_input(assigns) do
+    ~H"""
+    <div class="data-grid-search-box">
+      <div class="data-grid-search">
+        <div class="input-affix-wrapper">
+          <span class="input-prefix" aria-hidden="true">
+            <DuskmoonPhoenix.Component.Icon.Icons.dm_mdi name="magnify" />
+          </span>
+          <input
+            id={@id}
+            class="input input-sm"
+            name={@name}
+            value={@value}
+            placeholder={@label}
+            aria-label={@label}
+            maxlength={@maxlength}
+            {@rest}
+          />
+        </div>
+      </div>
+    </div>
+    """
+  end
+
+  @doc "Renders the DataGrid footer refresh action."
+  attr :id, :string, required: true
+  attr :rest, :global
+
+  def data_grid_refresh(assigns) do
+    ~H"""
+    <button
+      id={@id}
+      type="button"
+      class="btn btn-sm btn-ghost btn-square pagination-item"
+      title="Refresh rows"
+      aria-label="Refresh rows"
+      data-grid-refresh
+      phx-click="refresh"
+      {@rest}
+    >
+      <DuskmoonPhoenix.Component.Icon.Icons.dm_mdi name="refresh" aria-hidden="true" />
+    </button>
+    """
+  end
+
+  @doc "Renders a data grid from column and action slots."
+  attr :id, :string, required: true
+  attr :label, :string, required: true
   attr :rows, :list, required: true
   attr :zebra, :boolean, default: false
   attr :hover, :boolean, default: true
@@ -262,33 +361,39 @@ defmodule YellowDog.ManagementUI.CoreComponents do
 
   def table(assigns) do
     ~H"""
-    <div class="overflow-x-auto">
-      <table class={[
-        "table",
-        @zebra && "table-striped",
-        @hover && "table-hover",
-        @class
-      ]}>
-        <thead>
-          <tr>
-            <th :for={col <- @col} class={col[:class]}>{col[:label]}</th>
-            <th :if={@action != []}>Actions</th>
-          </tr>
-        </thead>
-        <tbody id={@id}>
-          <tr :for={row <- @rows}>
-            <td :for={col <- @col} class={col[:class]}>
-              {render_slot(col, row)}
-            </td>
-            <td :if={@action != []}>
-              <div class="flex gap-2">
-                {render_slot(@action, row)}
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <.data_grid
+      id={@id}
+      label={@label}
+      table_id={"#{@id}-table"}
+      table_class={[@zebra && "table-striped", @hover && "table-hover", @class]}
+      pin_actions={@action != []}
+    >
+      <thead>
+        <tr>
+          <th :for={col <- @col} scope="col" class={col[:class]}>{col[:label]}</th>
+          <th
+            :if={@action != []}
+            scope="col"
+            class="data-grid-actions-cell table-pin-right"
+            data-pin-edge
+          >
+            Actions
+          </th>
+        </tr>
+      </thead>
+      <tbody id={@id}>
+        <tr :for={row <- @rows}>
+          <td :for={col <- @col} class={col[:class]}>
+            {render_slot(col, row)}
+          </td>
+          <td :if={@action != []} class="data-grid-actions-cell table-pin-right" data-pin-edge>
+            <div class="flex gap-2">
+              {render_slot(@action, row)}
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </.data_grid>
     """
   end
 

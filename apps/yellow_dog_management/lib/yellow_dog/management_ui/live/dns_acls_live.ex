@@ -587,18 +587,12 @@ defmodule YellowDog.ManagementUI.DnsAclsLive do
         <div :if={@error} id="dns-acl-error" class="alert alert-error" role="alert">{@error}</div>
         <div class="management-actions">
           <button
+            :if={!@service}
             id="dns-acl-refresh"
             class="btn btn-secondary"
             phx-click="refresh"
             data-editor-discard="true"
           >Refresh</button>
-          <button
-            :if={@service}
-            id="dns-acl-export"
-            class="btn btn-secondary"
-            phx-click="export_csv"
-            phx-hook="CsvDownload"
-          >Export CSV — All ACLs</button>
           <.link
             :if={@worker}
             navigate={ServicePaths.server_path(@worker["id"], :dashboard)}
@@ -618,68 +612,97 @@ defmodule YellowDog.ManagementUI.DnsAclsLive do
             >{service["instance_id"]} ({service["id"]})</.link>
           </div>
         </.card>
-        <.form
-          :if={@service}
-          for={%{}}
-          id="dns-acl-filter-form"
-          phx-change="filter"
-          phx-submit="filter"
-        >
-          <label class="management-field"><span>Search name or description</span><input
-            id="dns-acl-filter"
-            class="input input-bordered"
-            name="filter"
-            value={@filter}
-            maxlength="512"
-            phx-debounce="300"
-          /></label>
-        </.form>
         <.card :if={@service} title={"Desired ACLs — #{@service["instance_id"]}"}>
-          <p :if={@acls == []}>No desired ACLs for this DNS Service.</p>
-          <p :if={@acls != [] && @visible_acls == []}>No ACLs match the search.</p>
-          <p>
-            {length(@visible_acls)} of {length(@acls)} ACLs shown. CSV exports all ACLs in this Service.
-          </p>
-          <div :if={@visible_acls != []} class="overflow-x-auto">
-            <table id="dns-acls-table" class="table table-striped">
-              <thead>
-                <tr>
-                  <th>Name</th><th>Description</th><th>Ordered Rules</th><th>Revision</th><th>
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  :for={acl <- @visible_acls}
-                  id={"dns-acl-#{acl["id"]}"}
-                  data-acl-name={acl["name"]}
-                  data-acl-description={acl["description"]}
-                  data-acl-rules={Jason.encode!(acl["rules"])}
-                  data-acl-revision={acl["revision"]}
+          <.data_grid
+            id="dns-acls-table"
+            label="DNS ACLs"
+            pin_actions
+            table_class="table-hover"
+          >
+            <:toolbar>
+              <div class="data-grid-toolbar-query">
+                <.form
+                  for={%{}}
+                  id="dns-acl-filter-form"
+                  class="data-grid-toolbar-extra"
+                  role="search"
+                  phx-change="filter"
+                  phx-submit="filter"
                 >
-                  <td>{acl["name"]}</td>
-                  <td>{acl["description"]}</td>
-                  <td>
-                    <p :if={acl["rules"] == []}>Empty rules (not catch-all)</p>
-                    <pre>{format_rules(acl["rules"])}</pre>
-                  </td>
-                  <td>{acl["revision"]}</td>
-                  <td>
-                    <div class="management-actions">
-                      <button
-                        class="btn btn-secondary btn-sm"
-                        phx-click="edit"
-                        data-editor-discard="true"
-                        phx-value-id={acl["id"]}
-                      >Edit</button>
-                      <button class="btn btn-error btn-sm" phx-click="delete" phx-value-id={acl["id"]}>Delete</button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+                  <.data_grid_search_input
+                    id="dns-acl-filter"
+                    name="filter"
+                    value={@filter}
+                    label="Search name or description"
+                    maxlength={512}
+                    phx-debounce="300"
+                  />
+                </.form>
+              </div>
+              <div class="data-grid-toolbar-extra">
+                <button
+                  id="dns-acl-export"
+                  class="btn btn-sm btn-ghost"
+                  phx-click="export_csv"
+                  phx-hook="CsvDownload"
+                >Export CSV — All ACLs</button>
+              </div>
+            </:toolbar>
+            <thead>
+              <tr>
+                <th scope="col">Name</th><th scope="col">Description</th><th scope="col">
+                  Ordered Rules
+                </th><th scope="col">Revision</th><th
+                  scope="col"
+                  class="data-grid-actions-cell table-pin-right"
+                  data-pin-edge
+                >
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                :for={acl <- @visible_acls}
+                id={"dns-acl-#{acl["id"]}"}
+                data-acl-name={acl["name"]}
+                data-acl-description={acl["description"]}
+                data-acl-rules={Jason.encode!(acl["rules"])}
+                data-acl-revision={acl["revision"]}
+              >
+                <td>{acl["name"]}</td>
+                <td>{acl["description"]}</td>
+                <td>
+                  <p :if={acl["rules"] == []}>Empty rules (not catch-all)</p>
+                  <pre>{format_rules(acl["rules"])}</pre>
+                </td>
+                <td>{acl["revision"]}</td>
+                <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                  <div class="management-actions">
+                    <button
+                      class="btn btn-secondary btn-sm"
+                      phx-click="edit"
+                      data-editor-discard="true"
+                      phx-value-id={acl["id"]}
+                    >Edit</button>
+                    <button class="btn btn-error btn-sm" phx-click="delete" phx-value-id={acl["id"]}>Delete</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+            <:empty :if={@visible_acls == []}>
+              <p :if={@acls == []}>No desired ACLs for this DNS Service.</p>
+              <p :if={@acls != []}>No ACLs match the search.</p>
+            </:empty>
+            <:summary>
+              <p class="data-grid-pagination-summary" role="status">
+                {length(@visible_acls)} of {length(@acls)} ACLs shown.
+              </p>
+              <div class="pagination pagination-outlined">
+                <.data_grid_refresh id="dns-acl-refresh" data-editor-discard="true" />
+              </div>
+            </:summary>
+          </.data_grid>
         </.card>
         <.card :if={@service} title={if @editing, do: "Edit Desired ACL", else: "Create Desired ACL"}>
           <p :if={@editing} class="management-help">

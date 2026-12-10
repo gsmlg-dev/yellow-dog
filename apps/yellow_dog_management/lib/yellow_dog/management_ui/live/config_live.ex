@@ -39,36 +39,42 @@ defmodule YellowDog.ManagementUI.ConfigLive do
         <p :if={@versions == []} id="management-config-empty">
           No configuration versions published yet.
         </p>
-        <div class="overflow-x-auto">
-          <table id="management-config-versions" class="table table-striped">
-            <thead>
-              <tr>
-                <th>Target</th><th>Version</th><th>Operation</th><th>State</th><th>Digest</th>
-                <th>Prepared</th><th>State Changed</th><th>Failure Phase</th><th>Rollback</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                :for={version <- @versions}
-                id={"config-version-#{version["id"]}"}
-                data-worker-id={version["worker_id"]}
-                data-revision={version["revision"]}
-                data-actual-state={version["actual_state"]}
-              >
-                <td>
-                  <.link navigate={ServicePaths.server_path(version["worker_id"], :dashboard)}>
-                    {version["worker_name"]} ({version["worker_id"]})
-                  </.link>
-                </td>
-                <td>{version["revision"]}</td><td>confirm_target</td>
-                <td><span class="badge badge-info">{version["status"]}</span></td>
-                <td><code>{version["digest"]}</code></td>
-                <td><time datetime={version["prepared_at"]}>{version["prepared_at"]}</time></td>
-                <td>unknown</td><td>unknown</td><td>unknown</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <.data_grid
+          id="management-config-versions"
+          label="Configuration versions"
+          table_class="table-hover"
+        >
+          <thead>
+            <tr>
+              <th scope="col">Target</th><th scope="col">Version</th><th scope="col">Operation</th><th scope="col">
+                State
+              </th><th scope="col">Digest</th>
+              <th scope="col">Prepared</th><th scope="col">State Changed</th><th scope="col">
+                Failure Phase
+              </th><th scope="col">Rollback</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              :for={version <- @versions}
+              id={"config-version-#{version["id"]}"}
+              data-worker-id={version["worker_id"]}
+              data-revision={version["revision"]}
+              data-actual-state={version["actual_state"]}
+            >
+              <td>
+                <.link navigate={ServicePaths.server_path(version["worker_id"], :dashboard)}>
+                  {version["worker_name"]} ({version["worker_id"]})
+                </.link>
+              </td>
+              <td>{version["revision"]}</td><td>confirm_target</td>
+              <td><span class="badge badge-info">{version["status"]}</span></td>
+              <td><code>{version["digest"]}</code></td>
+              <td><time datetime={version["prepared_at"]}>{version["prepared_at"]}</time></td>
+              <td>unknown</td><td>unknown</td><td>unknown</td>
+            </tr>
+          </tbody>
+        </.data_grid>
       </.card>
     </Layouts.app>
     """

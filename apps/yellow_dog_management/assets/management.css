@@ -178,11 +178,6 @@ body {
   margin-block: 1rem;
 }
 
-.management-records table {
-  width: 100%;
-  min-width: 42rem;
-}
-
 .management-help {
   font-size: 0.875rem;
   line-height: 1.6;

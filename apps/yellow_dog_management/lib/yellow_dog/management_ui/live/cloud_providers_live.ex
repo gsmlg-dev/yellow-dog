@@ -105,40 +105,48 @@ defmodule YellowDog.ManagementUI.CloudProvidersLive do
           <button id="cloud-provider-new" type="button" phx-click="new" class="btn btn-primary">Add Cloud Provider</button>
         </div>
         <p :if={@providers == []}>No cloud providers configured.</p>
-        <div :if={@providers != []} class="overflow-x-auto">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>Name</th><th>Provider</th><th>Authentication</th><th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr :for={provider <- @providers} id={"cloud-provider-#{provider.id}"}>
-                <td>{provider.name}</td><td>{Provider.label(provider.kind)}</td><td>
-                  {if provider.profile,
-                    do: "Environment profile (#{provider.profile})",
-                    else: "Configured"}
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    phx-click="edit"
-                    phx-value-id={provider.id}
-                    class="btn btn-outline"
-                  >Edit</button>
-                  <button
-                    type="button"
-                    phx-click="delete"
-                    phx-value-id={provider.id}
-                    disabled={provider.bound?}
-                    data-confirm="Delete this cloud provider?"
-                    class="btn btn-ghost"
-                  >Delete</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <.data_grid
+          :if={@providers != []}
+          id="cloud-providers"
+          label="Cloud providers"
+          pin_actions
+          table_class="table-hover"
+        >
+          <thead>
+            <tr>
+              <th scope="col">Name</th><th scope="col">Provider</th><th scope="col">
+                Authentication
+              </th><th scope="col" class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr :for={provider <- @providers} id={"cloud-provider-#{provider.id}"}>
+              <td>{provider.name}</td><td>{Provider.label(provider.kind)}</td><td>
+                {if provider.profile,
+                  do: "Environment profile (#{provider.profile})",
+                  else: "Configured"}
+              </td>
+              <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                <button
+                  type="button"
+                  phx-click="edit"
+                  phx-value-id={provider.id}
+                  class="btn btn-outline"
+                >Edit</button>
+                <button
+                  type="button"
+                  phx-click="delete"
+                  phx-value-id={provider.id}
+                  disabled={provider.bound?}
+                  data-confirm="Delete this cloud provider?"
+                  class="btn btn-ghost"
+                >Delete</button>
+              </td>
+            </tr>
+          </tbody>
+        </.data_grid>
       </.card>
       <CloudDnsForms.modal form={@form} />
     </Layouts.app>

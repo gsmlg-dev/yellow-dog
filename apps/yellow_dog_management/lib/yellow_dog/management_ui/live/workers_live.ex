@@ -248,31 +248,41 @@ defmodule YellowDog.ManagementUI.WorkersLive do
           <p :if={@workers == []} class="management-help">
             No Workers yet. Add one using its name below.
           </p>
-          <div class="management-records">
-            <table class="table table-striped" id="server-selector-records">
-              <thead>
-                <tr>
-                  <th>Name</th><th>Connection</th><th>Reported services</th><th>Last contact</th><th>
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr :for={worker <- @workers} id={"server-selector-#{worker["id"]}"}>
-                  <td>{worker["name"]}</td>
-                  <td>{WorkerConnection.status(worker)}</td>
-                  <td>{WorkerConnection.services(worker)}</td>
-                  <td>{worker["last_seen_at"] || "Never"}</td>
-                  <td>
-                    <.link
-                      navigate={ServicePaths.server_path(worker["id"], :dashboard)}
-                      class="btn btn-primary btn-sm"
-                    >Manage</.link>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <.data_grid
+            id="server-selector-records"
+            label="Workers"
+            pin_actions
+            wide
+            table_class="table-hover"
+          >
+            <thead>
+              <tr>
+                <th scope="col">Name</th><th scope="col">Connection</th><th scope="col">
+                  Reported services
+                </th><th scope="col">Last contact</th><th
+                  scope="col"
+                  class="data-grid-actions-cell table-pin-right"
+                  data-pin-edge
+                >
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={worker <- @workers} id={"server-selector-#{worker["id"]}"}>
+                <td>{worker["name"]}</td>
+                <td>{WorkerConnection.status(worker)}</td>
+                <td>{WorkerConnection.services(worker)}</td>
+                <td>{worker["last_seen_at"] || "Never"}</td>
+                <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                  <.link
+                    navigate={ServicePaths.server_path(worker["id"], :dashboard)}
+                    class="btn btn-primary btn-sm"
+                  >Manage</.link>
+                </td>
+              </tr>
+            </tbody>
+          </.data_grid>
         </.card>
         <p :if={@registered_worker} id="registered-worker">
           Registered {@registered_worker["name"]} (<code>{@registered_worker["id"]}</code>).

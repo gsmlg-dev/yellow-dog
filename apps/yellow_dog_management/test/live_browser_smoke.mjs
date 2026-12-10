@@ -112,6 +112,10 @@ async function runSmoke() {
     if (navigation.loaderId) await until(async () => loadedPages.has(navigation.loaderId), `Page did not load: ${path}`);
     const pathname = new URL(path, base).pathname;
     await until(() => evaluate(`location.pathname === ${JSON.stringify(pathname)} && !!document.querySelector(".phx-connected")`), `LiveView did not connect: ${path}`);
+    const plainTables = await evaluate(`[...document.querySelectorAll('table.table')]
+      .filter(table => !table.closest('.data-grid[data-grid-id] > .data-grid-viewport'))
+      .map(table => table.id || table.getAttribute('aria-label') || '(unnamed table)')`);
+    assert.deepEqual(plainTables, [], `Tables must use the DataGrid layout: ${path}`);
   }
   async function submit(selector, values) {
     await evaluate(`(() => {

@@ -73,10 +73,14 @@ defmodule YellowDog.ManagementUI.OverviewLive do
           >
             No management events yet.
           </p>
-          <table class="table table-striped" id="management-recent-events">
+          <.data_grid
+            id="management-recent-events"
+            label="Recent management events"
+            table_class="table-hover"
+          >
             <thead>
               <tr>
-                <th>Operation</th><th>Actor</th><th>Time</th>
+                <th scope="col">Operation</th><th scope="col">Actor</th><th scope="col">Time</th>
               </tr>
             </thead>
             <tbody>
@@ -90,7 +94,7 @@ defmodule YellowDog.ManagementUI.OverviewLive do
                 <td>{event["inserted_at"]}</td>
               </tr>
             </tbody>
-          </table>
+          </.data_grid>
         </.card>
         <.card title="Configuration">
           <p class="mb-4 text-on-surface-variant">

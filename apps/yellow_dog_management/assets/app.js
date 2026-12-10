@@ -5,6 +5,7 @@ import { Socket } from "../../../deps/phoenix/priv/static/phoenix.mjs";
 import { LiveSocket } from "../../../deps/phoenix_live_view/priv/static/phoenix_live_view.esm.js";
 
 import * as DuskmoonHooks from "duskmoon_phoenix/hooks";
+import { attachDataGridStickyHeader } from "@duskmoon-dev/core/data-grid/sticky-header";
 
 
 
@@ -24,6 +25,14 @@ import SchemaModal from "./schema_modal.jsx";
 let CustomHooks = {};
 CustomHooks.EditorGuard = EditorGuard;
 CustomHooks.SchemaModal = SchemaModal;
+CustomHooks.DataGridLayout = {
+  mounted() {
+    this.detachStickyHeader = attachDataGridStickyHeader(this.el);
+  },
+  destroyed() {
+    this.detachStickyHeader();
+  },
+};
 CustomHooks.NewZoneDialog = {
   mounted() {
     this.cancel = (event) => {

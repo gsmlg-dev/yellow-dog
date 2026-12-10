@@ -106,35 +106,46 @@ defmodule YellowDog.ManagementUI.CertificatesLive do
       <h1>Certificate management</h1>
       <.card title="DNS certificates">
         <p :if={@certificates == []}>No certificates configured.</p>
-        <div :if={@certificates != []} class="management-records">
-          <table id="dns-certificates" class="table">
-            <thead>
-              <tr>
-                <th>Name</th><th>Revision</th><th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr :for={certificate <- @certificates} id={"certificate-#{certificate.id}"}>
-                <td>{certificate.name}</td><td>{certificate.revision}</td>
-                <td>
-                  <button
-                    type="button"
-                    class="btn btn-outline"
-                    phx-click="edit"
-                    phx-value-id={certificate.id}
-                  >Replace</button>
-                  <button
-                    type="button"
-                    class="btn btn-outline"
-                    phx-click="delete"
-                    phx-value-id={certificate.id}
-                    data-confirm={"Delete certificate #{certificate.name}?"}
-                  >Delete</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <.data_grid
+          :if={@certificates != []}
+          id="dns-certificates"
+          label="DNS certificates"
+          pin_actions
+          wide
+          table_class="table-hover"
+        >
+          <thead>
+            <tr>
+              <th scope="col">Name</th><th scope="col">Revision</th><th
+                scope="col"
+                class="data-grid-actions-cell table-pin-right"
+                data-pin-edge
+              >
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr :for={certificate <- @certificates} id={"certificate-#{certificate.id}"}>
+              <td>{certificate.name}</td><td>{certificate.revision}</td>
+              <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
+                <button
+                  type="button"
+                  class="btn btn-outline"
+                  phx-click="edit"
+                  phx-value-id={certificate.id}
+                >Replace</button>
+                <button
+                  type="button"
+                  class="btn btn-outline"
+                  phx-click="delete"
+                  phx-value-id={certificate.id}
+                  data-confirm={"Delete certificate #{certificate.name}?"}
+                >Delete</button>
+              </td>
+            </tr>
+          </tbody>
+        </.data_grid>
       </.card>
       <.card title={if @selected, do: "Replace certificate", else: "Add certificate"}>
         <p :if={@error} role="alert" class="text-error">{@error}</p>

@@ -413,21 +413,26 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
                 Source resource {@selected_resource["id"]}, version {@selected_resource["version"]}
               </p>
               <p>Digest <code>{@selected_resource["digest"]}</code></p>
-              <div class="management-records">
-                <table class="table table-striped">
-                  <thead>
-                    <tr>
-                      <th>Name</th><th>Type</th><th>TTL</th><th>RDATA</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr :for={record <- @selected_resource["content"]["records"]}>
-                      <td>{record["name"]}</td><td>{record["type"]}</td><td>{record["ttl"]}</td>
-                      <td><code>{DnsRecordText.format(record)}</code></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              <.data_grid
+                id="zone-import-records"
+                label="Zone import record preview"
+                wide
+                table_class="table-hover"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th><th scope="col">Type</th><th scope="col">TTL</th><th scope="col">
+                      RDATA
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr :for={record <- @selected_resource["content"]["records"]}>
+                    <td>{record["name"]}</td><td>{record["type"]}</td><td>{record["ttl"]}</td>
+                    <td><code>{DnsRecordText.format(record)}</code></td>
+                  </tr>
+                </tbody>
+              </.data_grid>
             </div>
             <div class="management-actions">
               <button

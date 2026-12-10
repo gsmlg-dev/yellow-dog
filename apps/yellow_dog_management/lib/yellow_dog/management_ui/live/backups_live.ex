@@ -441,6 +441,7 @@ defmodule YellowDog.ManagementUI.BackupsLive do
           <.table
             :if={@backups != []}
             id="backups-list"
+            label="Available backups"
             rows={@backups}
           >
             <:col :let={backup} label="ID / Label">

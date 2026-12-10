@@ -308,6 +308,11 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
   assert.equal(catalog.has_next,true);
   assert.equal(Object.hasOwn(catalog.zones[0],'records'),false,'Catalog should return summaries');
   await navigate('/management/zones?page_size=1');
+  assert.equal(await evaluate(`!!document.querySelector('[data-grid-id="zones-table"] .data-grid-toolbar .data-grid-search-box #zone-filter')`), true);
+  assert.equal(await evaluate(`document.querySelector('#zones-table th[aria-sort]').getAttribute('aria-sort')`), 'ascending');
+  assert.equal(await evaluate(`document.querySelector('footer.data-grid-pagination [data-grid-page-range]').textContent.replace(/\\s+/g, ' ').trim()`), '1–1 of 2');
+  assert.equal(await evaluate(`!!document.querySelector('footer.data-grid-pagination #zone-refresh[data-grid-refresh]')`), true);
+  assert.equal(await evaluate(`!!document.querySelector('#zones-table thead').style.getPropertyValue('--dm-data-grid-header-offset')`), true);
   assert.equal(await evaluate(`document.querySelector('#zone-count').dataset.displayed`),'1');
   await click('nav[aria-label="Zone catalog pages"] a[href*="page=2"]');
   await until(()=>evaluate(`location.search.includes('page=2')`),'Catalog next page failed');
