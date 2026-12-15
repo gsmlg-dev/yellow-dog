@@ -67,7 +67,7 @@ defmodule YellowDog.Worker.AdapterAcceptanceTest do
       records = resource["content"]["records"]
 
       delegation = %{
-        "name" => "child.example.com.",
+        "name" => "*.child.example.com.",
         "type" => "NS",
         "ttl" => 300,
         "data" => %{"host" => "ns1.example.com."}

@@ -487,10 +487,18 @@ Preview the complete target, confirm it, and download its selected revision.
 For development, `mix management.run` from the root starts only Management and its
 dependencies; it does not start Worker or the legacy Phoenix console.
 
-The UI's record editor supports SOA, NS, and A only. Fully qualified names are
-recommended. SOA value order is `mname rname serial refresh retry expire minimum`.
-Service configuration is IPv4 `listen_address` and port 1–65535. Recursion, DNSSEC,
-other record types, and other protocols are explicitly unsupported in C0.
+The editor supports SOA, NS, A, AAAA, CNAME, MX, TXT, PTR, SRV, CAA, HTTPS
+and SVCB. Use fully qualified names. SOA field order is
+`mname rname serial refresh retry expire minimum`. See the
+[DNS data workflow](../../docs/phase1/management-data-workflow.md#cloud-dns)
+for Route 53 and Cloudflare synchronization, selective forwarding and recursion.
+
+An authorized local release operator can use `Domain.mutate/4` with
+`create_dns_view_resource` and `create_forward_zone` to provision a shared View
+and its forwarding rule. Supply the same `worker_ids` and the returned `view_id`
+for the zone. Each operation records an audited, idempotent receipt. These
+internal operations add no HTTP or MCP routes. Review and confirm each Worker
+target separately.
 
 ## API
 

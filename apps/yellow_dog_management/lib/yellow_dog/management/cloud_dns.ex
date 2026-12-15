@@ -415,12 +415,14 @@ defmodule YellowDog.Management.CloudDns do
         before = base[key]
         here = local[key]
         there = remote[key]
+        protected? = MapSet.member?(context.protected, key)
 
         state =
           cond do
-            MapSet.member?(context.protected, key) -> :protected
             here == there -> :same
+            protected? and not is_nil(there) -> :mirror
             direction == :pull and is_nil(binding.baseline) -> :cloud_change
+            protected? and is_nil(before) -> :protected
             here == before -> :cloud_change
             there == before -> :local_change
             true -> :conflict
@@ -446,17 +448,14 @@ defmodule YellowDog.Management.CloudDns do
        protected: Enum.sort(context.protected),
        blocked?:
          direction == :push and
-           Enum.any?(rows, &(&1.state in [:cloud_change, :conflict]))
+           Enum.any?(rows, &(&1.state in [:cloud_change, :conflict, :mirror]))
      }}
   end
 
   defp execute(:pull, caller, context, review, selections) do
-    local =
-      if review.initial?,
-        do: Map.drop(context.local_records, MapSet.to_list(context.protected)),
-        else: context.local_records
-
-    with {:ok, merged} <- merge_pull(review.rows, local, selections),
+    # The initial review already marks omitted origins for removal. Keep
+    # identical read-only mirrors, which have no change row.
+    with {:ok, merged} <- merge_pull(review.rows, context.local_records, selections),
          {:ok, records} <- Records.to_records(merged),
          {:ok, zone} <- save_zone(caller, context, records ++ context.apex) do
       save_baseline(context.binding, context.remote_records,
@@ -478,7 +477,8 @@ defmodule YellowDog.Management.CloudDns do
         %{key: key, before: remote.rrsets[key], after: local[key]}
       end
 
-    expected = Map.drop(local, MapSet.to_list(context.protected))
+    protected = MapSet.to_list(context.protected)
+    expected = Map.merge(Map.drop(local, protected), Map.take(context.remote_records, protected))
 
     with :ok <- apply_changes(binding, credentials, changes),
          {:ok, remote} <- verified_cloud(binding, credentials, expected, changes) do
@@ -505,11 +505,20 @@ defmodule YellowDog.Management.CloudDns do
   defp merge_pull(rows, local, selections) do
     Enum.reduce_while(Enum.with_index(rows), {:ok, local}, fn {row, index}, {:ok, merged} ->
       case {row.state, Map.get(selections, Integer.to_string(index))} do
-        {:cloud_change, _} -> {:cont, {:ok, put_rrset(merged, row.key, row.remote)}}
-        {:conflict, "remote"} -> {:cont, {:ok, put_rrset(merged, row.key, row.remote)}}
-        {:conflict, "local"} -> {:cont, {:ok, merged}}
-        {:conflict, _} -> {:halt, {:error, :resolve_conflicts}}
-        {_, _} -> {:cont, {:ok, merged}}
+        {state, _} when state in [:cloud_change, :mirror] ->
+          {:cont, {:ok, put_rrset(merged, row.key, row.remote)}}
+
+        {:conflict, "remote"} ->
+          {:cont, {:ok, put_rrset(merged, row.key, row.remote)}}
+
+        {:conflict, "local"} ->
+          {:cont, {:ok, merged}}
+
+        {:conflict, _} ->
+          {:halt, {:error, :resolve_conflicts}}
+
+        {_, _} ->
+          {:cont, {:ok, merged}}
       end
     end)
   end

@@ -154,4 +154,25 @@ defmodule YellowDog.Worker.Dns.CacheTest do
     assert :ok = Cache.delete(cache)
     assert :undefined = :ets.info(cache.table)
   end
+
+  test "CNAME negative results expire with the shortest alias or SOA TTL" do
+    for rcode <- [0, 3], {alias_ttl, soa_ttl} <- [{10, 300}, {300, 10}] do
+      {cache, advance} = clock_cache()
+      cname = Record.new("alias.example.com.", 5, 1, alias_ttl, "missing.example.com.")
+
+      Cache.put(cache, "alias.example.com", 1, %{
+        rcode: rcode,
+        answers: [cname],
+        authority: [soa(3600, soa_ttl)]
+      })
+
+      advance.(9)
+
+      assert {:ok, %{answers: [_], authority: [%{ttl: 1}]}} =
+               Cache.get(cache, "alias.example.com", 1)
+
+      advance.(2)
+      assert :miss = Cache.get(cache, "alias.example.com", 1)
+    end
+  end
 end

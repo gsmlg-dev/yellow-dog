@@ -95,8 +95,14 @@ async function exerciseDns() {
       'DNS card did not open settings');
     assert.equal(await evaluate(`!!document.querySelector('#service-form [name="service[allow_query]"]')`), false);
 
-    await change('service[mode]', 'specific', true);
-    await until(() => evaluate(`!!document.querySelector('[name="service[addresses]"]')`), 'Specific address inputs');
+    // A legacy single-address listener already opens in specific mode. A
+    // redundant change would race the textarea edit with a LiveView patch.
+    if (await evaluate(`document.querySelector('[name="service[mode]"]').value !== 'specific'`)) {
+      await change('service[mode]', 'specific', true);
+    }
+    await until(() => evaluate(`!!document.querySelector('[name="service[addresses]"]') &&
+      !document.querySelector('#service-form.phx-change-loading, #service-form .phx-change-loading')`),
+      'Specific address inputs');
     await change('service[addresses]', '127.0.0.1\n::1');
     await change('service[transports][tcp][mode]', 'all_ipv4');
 
@@ -110,6 +116,8 @@ async function exerciseDns() {
     }
 
     await evaluate(`document.querySelector('#service-form input[type=checkbox][name="service[desired_state]"]').checked = true`);
+    assert.equal(await evaluate(`new FormData(document.querySelector('#service-form')).get('service[addresses]')`),
+      '127.0.0.1\n::1', 'Both listener addresses must be submitted');
     await submit('#service-form', 'Configuration saved');
     await navigate(settings + '/policy', '#dns-policy-form');
     assert.equal(await evaluate(`!!document.querySelector('#dns-policy-form [name="service[mode]"]')`), false);

@@ -21315,6 +21315,225 @@
                                                 "type"
                                               ],
                                               "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "port": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "weight": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "port",
+                                                    "priority",
+                                                    "target",
+                                                    "weight"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "SRV"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "flags": {
+                                                      "maximum": 255,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "tag": {
+                                                      "maxLength": 15,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "value": {
+                                                      "maxLength": 4096,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "flags",
+                                                    "tag",
+                                                    "value"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "CAA"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "params": {
+                                                      "maxLength": 8192,
+                                                      "type": "string"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "params",
+                                                    "priority",
+                                                    "target"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "HTTPS"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "params": {
+                                                      "maxLength": 8192,
+                                                      "type": "string"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "params",
+                                                    "priority",
+                                                    "target"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "SVCB"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
                                             }
                                           ]
                                         },
@@ -22592,6 +22811,225 @@
                                                     "type": {
                                                       "enum": [
                                                         "PTR"
+                                                      ],
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "data",
+                                                    "name",
+                                                    "ttl",
+                                                    "type"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "data": {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "port": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "priority": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "target": {
+                                                          "maxLength": 253,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        },
+                                                        "weight": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "port",
+                                                        "priority",
+                                                        "target",
+                                                        "weight"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    "name": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "maximum": 2147483647,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "type": {
+                                                      "enum": [
+                                                        "SRV"
+                                                      ],
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "data",
+                                                    "name",
+                                                    "ttl",
+                                                    "type"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "data": {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "flags": {
+                                                          "maximum": 255,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "tag": {
+                                                          "maxLength": 15,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        },
+                                                        "value": {
+                                                          "maxLength": 4096,
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "flags",
+                                                        "tag",
+                                                        "value"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    "name": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "maximum": 2147483647,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "type": {
+                                                      "enum": [
+                                                        "CAA"
+                                                      ],
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "data",
+                                                    "name",
+                                                    "ttl",
+                                                    "type"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "data": {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "params": {
+                                                          "maxLength": 8192,
+                                                          "type": "string"
+                                                        },
+                                                        "priority": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "target": {
+                                                          "maxLength": 253,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "params",
+                                                        "priority",
+                                                        "target"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    "name": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "maximum": 2147483647,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "type": {
+                                                      "enum": [
+                                                        "HTTPS"
+                                                      ],
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "data",
+                                                    "name",
+                                                    "ttl",
+                                                    "type"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "data": {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "params": {
+                                                          "maxLength": 8192,
+                                                          "type": "string"
+                                                        },
+                                                        "priority": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "target": {
+                                                          "maxLength": 253,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "params",
+                                                        "priority",
+                                                        "target"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    "name": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "maximum": 2147483647,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "type": {
+                                                      "enum": [
+                                                        "SVCB"
                                                       ],
                                                       "type": "string"
                                                     }
@@ -25067,6 +25505,225 @@
                                                 "type"
                                               ],
                                               "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "port": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "weight": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "port",
+                                                    "priority",
+                                                    "target",
+                                                    "weight"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "SRV"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "flags": {
+                                                      "maximum": 255,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "tag": {
+                                                      "maxLength": 15,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "value": {
+                                                      "maxLength": 4096,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "flags",
+                                                    "tag",
+                                                    "value"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "CAA"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "params": {
+                                                      "maxLength": 8192,
+                                                      "type": "string"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "params",
+                                                    "priority",
+                                                    "target"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "HTTPS"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "params": {
+                                                      "maxLength": 8192,
+                                                      "type": "string"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "params",
+                                                    "priority",
+                                                    "target"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "SVCB"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
                                             }
                                           ]
                                         },
@@ -26927,6 +27584,225 @@
                                                 "type"
                                               ],
                                               "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "port": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "weight": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "port",
+                                                    "priority",
+                                                    "target",
+                                                    "weight"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "SRV"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "flags": {
+                                                      "maximum": 255,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "tag": {
+                                                      "maxLength": 15,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "value": {
+                                                      "maxLength": 4096,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "flags",
+                                                    "tag",
+                                                    "value"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "CAA"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "params": {
+                                                      "maxLength": 8192,
+                                                      "type": "string"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "params",
+                                                    "priority",
+                                                    "target"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "HTTPS"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "params": {
+                                                      "maxLength": 8192,
+                                                      "type": "string"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "params",
+                                                    "priority",
+                                                    "target"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "SVCB"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
                                             }
                                           ]
                                         },
@@ -28769,6 +29645,225 @@
                                                 "type"
                                               ],
                                               "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "port": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "weight": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "port",
+                                                    "priority",
+                                                    "target",
+                                                    "weight"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "SRV"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "flags": {
+                                                      "maximum": 255,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "tag": {
+                                                      "maxLength": 15,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "value": {
+                                                      "maxLength": 4096,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "flags",
+                                                    "tag",
+                                                    "value"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "CAA"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "params": {
+                                                      "maxLength": 8192,
+                                                      "type": "string"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "params",
+                                                    "priority",
+                                                    "target"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "HTTPS"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "data": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "params": {
+                                                      "maxLength": 8192,
+                                                      "type": "string"
+                                                    },
+                                                    "priority": {
+                                                      "maximum": 65535,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "target": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "params",
+                                                    "priority",
+                                                    "target"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "name": {
+                                                  "maxLength": 253,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "ttl": {
+                                                  "maximum": 2147483647,
+                                                  "minimum": 0,
+                                                  "type": "integer"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "SVCB"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "data",
+                                                "name",
+                                                "ttl",
+                                                "type"
+                                              ],
+                                              "type": "object"
                                             }
                                           ]
                                         },
@@ -30065,6 +31160,225 @@
                                                     "type": {
                                                       "enum": [
                                                         "PTR"
+                                                      ],
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "data",
+                                                    "name",
+                                                    "ttl",
+                                                    "type"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "data": {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "port": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "priority": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "target": {
+                                                          "maxLength": 253,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        },
+                                                        "weight": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "port",
+                                                        "priority",
+                                                        "target",
+                                                        "weight"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    "name": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "maximum": 2147483647,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "type": {
+                                                      "enum": [
+                                                        "SRV"
+                                                      ],
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "data",
+                                                    "name",
+                                                    "ttl",
+                                                    "type"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "data": {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "flags": {
+                                                          "maximum": 255,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "tag": {
+                                                          "maxLength": 15,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        },
+                                                        "value": {
+                                                          "maxLength": 4096,
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "flags",
+                                                        "tag",
+                                                        "value"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    "name": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "maximum": 2147483647,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "type": {
+                                                      "enum": [
+                                                        "CAA"
+                                                      ],
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "data",
+                                                    "name",
+                                                    "ttl",
+                                                    "type"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "data": {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "params": {
+                                                          "maxLength": 8192,
+                                                          "type": "string"
+                                                        },
+                                                        "priority": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "target": {
+                                                          "maxLength": 253,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "params",
+                                                        "priority",
+                                                        "target"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    "name": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "maximum": 2147483647,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "type": {
+                                                      "enum": [
+                                                        "HTTPS"
+                                                      ],
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "data",
+                                                    "name",
+                                                    "ttl",
+                                                    "type"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "data": {
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "params": {
+                                                          "maxLength": 8192,
+                                                          "type": "string"
+                                                        },
+                                                        "priority": {
+                                                          "maximum": 65535,
+                                                          "minimum": 0,
+                                                          "type": "integer"
+                                                        },
+                                                        "target": {
+                                                          "maxLength": 253,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "params",
+                                                        "priority",
+                                                        "target"
+                                                      ],
+                                                      "type": "object"
+                                                    },
+                                                    "name": {
+                                                      "maxLength": 253,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "ttl": {
+                                                      "maximum": 2147483647,
+                                                      "minimum": 0,
+                                                      "type": "integer"
+                                                    },
+                                                    "type": {
+                                                      "enum": [
+                                                        "SVCB"
                                                       ],
                                                       "type": "string"
                                                     }
@@ -32538,6 +33852,225 @@
                                 "type"
                               ],
                               "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "data": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "port": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "priority": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "target": {
+                                      "maxLength": 253,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "weight": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "port",
+                                    "priority",
+                                    "target",
+                                    "weight"
+                                  ],
+                                  "type": "object"
+                                },
+                                "name": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "ttl": {
+                                  "maximum": 2147483647,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "SRV"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "data",
+                                "name",
+                                "ttl",
+                                "type"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "data": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "flags": {
+                                      "maximum": 255,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "tag": {
+                                      "maxLength": 15,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "maxLength": 4096,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "flags",
+                                    "tag",
+                                    "value"
+                                  ],
+                                  "type": "object"
+                                },
+                                "name": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "ttl": {
+                                  "maximum": 2147483647,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "CAA"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "data",
+                                "name",
+                                "ttl",
+                                "type"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "data": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "params": {
+                                      "maxLength": 8192,
+                                      "type": "string"
+                                    },
+                                    "priority": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "target": {
+                                      "maxLength": 253,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "params",
+                                    "priority",
+                                    "target"
+                                  ],
+                                  "type": "object"
+                                },
+                                "name": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "ttl": {
+                                  "maximum": 2147483647,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "HTTPS"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "data",
+                                "name",
+                                "ttl",
+                                "type"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "data": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "params": {
+                                      "maxLength": 8192,
+                                      "type": "string"
+                                    },
+                                    "priority": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "target": {
+                                      "maxLength": 253,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "params",
+                                    "priority",
+                                    "target"
+                                  ],
+                                  "type": "object"
+                                },
+                                "name": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "ttl": {
+                                  "maximum": 2147483647,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "SVCB"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "data",
+                                "name",
+                                "ttl",
+                                "type"
+                              ],
+                              "type": "object"
                             }
                           ]
                         },
@@ -32931,6 +34464,225 @@
                             "type": {
                               "enum": [
                                 "PTR"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "data",
+                            "name",
+                            "ttl",
+                            "type"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "data": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "port": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "priority": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "weight": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "port",
+                                "priority",
+                                "target",
+                                "weight"
+                              ],
+                              "type": "object"
+                            },
+                            "name": {
+                              "maxLength": 253,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "ttl": {
+                              "maximum": 2147483647,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "type": {
+                              "enum": [
+                                "SRV"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "data",
+                            "name",
+                            "ttl",
+                            "type"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "data": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "flags": {
+                                  "maximum": 255,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "tag": {
+                                  "maxLength": 15,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "maxLength": 4096,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "flags",
+                                "tag",
+                                "value"
+                              ],
+                              "type": "object"
+                            },
+                            "name": {
+                              "maxLength": 253,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "ttl": {
+                              "maximum": 2147483647,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "type": {
+                              "enum": [
+                                "CAA"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "data",
+                            "name",
+                            "ttl",
+                            "type"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "data": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "params": {
+                                  "maxLength": 8192,
+                                  "type": "string"
+                                },
+                                "priority": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "params",
+                                "priority",
+                                "target"
+                              ],
+                              "type": "object"
+                            },
+                            "name": {
+                              "maxLength": 253,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "ttl": {
+                              "maximum": 2147483647,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "type": {
+                              "enum": [
+                                "HTTPS"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "data",
+                            "name",
+                            "ttl",
+                            "type"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "data": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "params": {
+                                  "maxLength": 8192,
+                                  "type": "string"
+                                },
+                                "priority": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "params",
+                                "priority",
+                                "target"
+                              ],
+                              "type": "object"
+                            },
+                            "name": {
+                              "maxLength": 253,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "ttl": {
+                              "maximum": 2147483647,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "type": {
+                              "enum": [
+                                "SVCB"
                               ],
                               "type": "string"
                             }
@@ -33384,6 +35136,225 @@
                                   "type": {
                                     "enum": [
                                       "PTR"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "port": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "priority": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "weight": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "port",
+                                      "priority",
+                                      "target",
+                                      "weight"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "SRV"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "flags": {
+                                        "maximum": 255,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "tag": {
+                                        "maxLength": 15,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "value": {
+                                        "maxLength": 4096,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "flags",
+                                      "tag",
+                                      "value"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "CAA"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "params": {
+                                        "maxLength": 8192,
+                                        "type": "string"
+                                      },
+                                      "priority": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "params",
+                                      "priority",
+                                      "target"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "HTTPS"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "params": {
+                                        "maxLength": 8192,
+                                        "type": "string"
+                                      },
+                                      "priority": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "params",
+                                      "priority",
+                                      "target"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "SVCB"
                                     ],
                                     "type": "string"
                                   }
@@ -34847,6 +36818,225 @@
                                   "type"
                                 ],
                                 "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "port": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "priority": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "weight": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "port",
+                                      "priority",
+                                      "target",
+                                      "weight"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "SRV"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "flags": {
+                                        "maximum": 255,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "tag": {
+                                        "maxLength": 15,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "value": {
+                                        "maxLength": 4096,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "flags",
+                                      "tag",
+                                      "value"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "CAA"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "params": {
+                                        "maxLength": 8192,
+                                        "type": "string"
+                                      },
+                                      "priority": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "params",
+                                      "priority",
+                                      "target"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "HTTPS"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "params": {
+                                        "maxLength": 8192,
+                                        "type": "string"
+                                      },
+                                      "priority": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "params",
+                                      "priority",
+                                      "target"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "SVCB"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
                               }
                             ]
                           },
@@ -35792,6 +37982,225 @@
                                 "type"
                               ],
                               "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "data": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "port": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "priority": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "target": {
+                                      "maxLength": 253,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "weight": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "port",
+                                    "priority",
+                                    "target",
+                                    "weight"
+                                  ],
+                                  "type": "object"
+                                },
+                                "name": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "ttl": {
+                                  "maximum": 2147483647,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "SRV"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "data",
+                                "name",
+                                "ttl",
+                                "type"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "data": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "flags": {
+                                      "maximum": 255,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "tag": {
+                                      "maxLength": 15,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "maxLength": 4096,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "flags",
+                                    "tag",
+                                    "value"
+                                  ],
+                                  "type": "object"
+                                },
+                                "name": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "ttl": {
+                                  "maximum": 2147483647,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "CAA"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "data",
+                                "name",
+                                "ttl",
+                                "type"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "data": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "params": {
+                                      "maxLength": 8192,
+                                      "type": "string"
+                                    },
+                                    "priority": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "target": {
+                                      "maxLength": 253,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "params",
+                                    "priority",
+                                    "target"
+                                  ],
+                                  "type": "object"
+                                },
+                                "name": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "ttl": {
+                                  "maximum": 2147483647,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "HTTPS"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "data",
+                                "name",
+                                "ttl",
+                                "type"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "data": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "params": {
+                                      "maxLength": 8192,
+                                      "type": "string"
+                                    },
+                                    "priority": {
+                                      "maximum": 65535,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "target": {
+                                      "maxLength": 253,
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "params",
+                                    "priority",
+                                    "target"
+                                  ],
+                                  "type": "object"
+                                },
+                                "name": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "ttl": {
+                                  "maximum": 2147483647,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "type": {
+                                  "enum": [
+                                    "SVCB"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "data",
+                                "name",
+                                "ttl",
+                                "type"
+                              ],
+                              "type": "object"
                             }
                           ]
                         },
@@ -36190,6 +38599,225 @@
                             "type": {
                               "enum": [
                                 "PTR"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "data",
+                            "name",
+                            "ttl",
+                            "type"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "data": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "port": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "priority": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "weight": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "port",
+                                "priority",
+                                "target",
+                                "weight"
+                              ],
+                              "type": "object"
+                            },
+                            "name": {
+                              "maxLength": 253,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "ttl": {
+                              "maximum": 2147483647,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "type": {
+                              "enum": [
+                                "SRV"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "data",
+                            "name",
+                            "ttl",
+                            "type"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "data": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "flags": {
+                                  "maximum": 255,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "tag": {
+                                  "maxLength": 15,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "maxLength": 4096,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "flags",
+                                "tag",
+                                "value"
+                              ],
+                              "type": "object"
+                            },
+                            "name": {
+                              "maxLength": 253,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "ttl": {
+                              "maximum": 2147483647,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "type": {
+                              "enum": [
+                                "CAA"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "data",
+                            "name",
+                            "ttl",
+                            "type"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "data": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "params": {
+                                  "maxLength": 8192,
+                                  "type": "string"
+                                },
+                                "priority": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "params",
+                                "priority",
+                                "target"
+                              ],
+                              "type": "object"
+                            },
+                            "name": {
+                              "maxLength": 253,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "ttl": {
+                              "maximum": 2147483647,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "type": {
+                              "enum": [
+                                "HTTPS"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "data",
+                            "name",
+                            "ttl",
+                            "type"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "data": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "params": {
+                                  "maxLength": 8192,
+                                  "type": "string"
+                                },
+                                "priority": {
+                                  "maximum": 65535,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "params",
+                                "priority",
+                                "target"
+                              ],
+                              "type": "object"
+                            },
+                            "name": {
+                              "maxLength": 253,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "ttl": {
+                              "maximum": 2147483647,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "type": {
+                              "enum": [
+                                "SVCB"
                               ],
                               "type": "string"
                             }
@@ -36619,6 +39247,225 @@
                                   "type": {
                                     "enum": [
                                       "PTR"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "port": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "priority": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "weight": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "port",
+                                      "priority",
+                                      "target",
+                                      "weight"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "SRV"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "flags": {
+                                        "maximum": 255,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "tag": {
+                                        "maxLength": 15,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "value": {
+                                        "maxLength": 4096,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "flags",
+                                      "tag",
+                                      "value"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "CAA"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "params": {
+                                        "maxLength": 8192,
+                                        "type": "string"
+                                      },
+                                      "priority": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "params",
+                                      "priority",
+                                      "target"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "HTTPS"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data",
+                                  "name",
+                                  "ttl",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "data": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "params": {
+                                        "maxLength": 8192,
+                                        "type": "string"
+                                      },
+                                      "priority": {
+                                        "maximum": 65535,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "target": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "params",
+                                      "priority",
+                                      "target"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "name": {
+                                    "maxLength": 253,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "ttl": {
+                                    "maximum": 2147483647,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "enum": [
+                                      "SVCB"
                                     ],
                                     "type": "string"
                                   }
@@ -37565,6 +40412,225 @@
                                       "type": {
                                         "enum": [
                                           "PTR"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "data",
+                                      "name",
+                                      "ttl",
+                                      "type"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "data": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "port": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "priority": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "target": {
+                                            "maxLength": 253,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "weight": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [
+                                          "port",
+                                          "priority",
+                                          "target",
+                                          "weight"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "name": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "ttl": {
+                                        "maximum": 2147483647,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "type": {
+                                        "enum": [
+                                          "SRV"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "data",
+                                      "name",
+                                      "ttl",
+                                      "type"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "data": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "flags": {
+                                            "maximum": 255,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "tag": {
+                                            "maxLength": 15,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "maxLength": 4096,
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "flags",
+                                          "tag",
+                                          "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "name": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "ttl": {
+                                        "maximum": 2147483647,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "type": {
+                                        "enum": [
+                                          "CAA"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "data",
+                                      "name",
+                                      "ttl",
+                                      "type"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "data": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "params": {
+                                            "maxLength": 8192,
+                                            "type": "string"
+                                          },
+                                          "priority": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "target": {
+                                            "maxLength": 253,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "params",
+                                          "priority",
+                                          "target"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "name": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "ttl": {
+                                        "maximum": 2147483647,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "type": {
+                                        "enum": [
+                                          "HTTPS"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "data",
+                                      "name",
+                                      "ttl",
+                                      "type"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "data": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "params": {
+                                            "maxLength": 8192,
+                                            "type": "string"
+                                          },
+                                          "priority": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "target": {
+                                            "maxLength": 253,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "params",
+                                          "priority",
+                                          "target"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "name": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "ttl": {
+                                        "maximum": 2147483647,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "type": {
+                                        "enum": [
+                                          "SVCB"
                                         ],
                                         "type": "string"
                                       }
@@ -40341,6 +43407,225 @@
                                       "type": {
                                         "enum": [
                                           "PTR"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "data",
+                                      "name",
+                                      "ttl",
+                                      "type"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "data": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "port": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "priority": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "target": {
+                                            "maxLength": 253,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "weight": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [
+                                          "port",
+                                          "priority",
+                                          "target",
+                                          "weight"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "name": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "ttl": {
+                                        "maximum": 2147483647,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "type": {
+                                        "enum": [
+                                          "SRV"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "data",
+                                      "name",
+                                      "ttl",
+                                      "type"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "data": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "flags": {
+                                            "maximum": 255,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "tag": {
+                                            "maxLength": 15,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "maxLength": 4096,
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "flags",
+                                          "tag",
+                                          "value"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "name": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "ttl": {
+                                        "maximum": 2147483647,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "type": {
+                                        "enum": [
+                                          "CAA"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "data",
+                                      "name",
+                                      "ttl",
+                                      "type"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "data": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "params": {
+                                            "maxLength": 8192,
+                                            "type": "string"
+                                          },
+                                          "priority": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "target": {
+                                            "maxLength": 253,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "params",
+                                          "priority",
+                                          "target"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "name": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "ttl": {
+                                        "maximum": 2147483647,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "type": {
+                                        "enum": [
+                                          "HTTPS"
+                                        ],
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "data",
+                                      "name",
+                                      "ttl",
+                                      "type"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "data": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "params": {
+                                            "maxLength": 8192,
+                                            "type": "string"
+                                          },
+                                          "priority": {
+                                            "maximum": 65535,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "target": {
+                                            "maxLength": 253,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "params",
+                                          "priority",
+                                          "target"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "name": {
+                                        "maxLength": 253,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "ttl": {
+                                        "maximum": 2147483647,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "type": {
+                                        "enum": [
+                                          "SVCB"
                                         ],
                                         "type": "string"
                                       }

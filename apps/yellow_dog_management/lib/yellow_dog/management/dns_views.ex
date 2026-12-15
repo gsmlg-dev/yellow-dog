@@ -101,15 +101,7 @@ defmodule YellowDog.Management.DnsViews do
 
       case params["id"] do
         id when id in [nil, ""] ->
-          lock_workers!(worker_ids)
-
-          fields =
-            defaults()
-            |> Map.merge(%{"recursion_enabled" => false, "client_rules" => []})
-            |> Map.merge(Map.take(params, @editable_keys))
-            |> fields!(false)
-
-          insert_resource!(name, fields, worker_ids) |> resource_map(worker_ids)
+          create_resource!(name, worker_ids, params)
 
         raw_id ->
           id = uuid!(raw_id, "id")
@@ -235,6 +227,11 @@ defmodule YellowDog.Management.DnsViews do
     view_map(view, service.worker_id)
   end
 
+  def dispatch("create_dns_view_resource", params) do
+    allowed_keys!(params, @resource_fields)
+    create_resource!(view_name!(params["name"]), worker_ids!(params["worker_ids"]), params)
+  end
+
   def dispatch("create_dns_view", params) do
     allowed_keys!(params, ~w(worker_id service_id name) ++ @editable_keys)
     service = scope!(params["worker_id"], params["service_id"], "FOR UPDATE")
@@ -339,6 +336,18 @@ defmodule YellowDog.Management.DnsViews do
              )
 
     name
+  end
+
+  defp create_resource!(name, worker_ids, params) do
+    lock_workers!(worker_ids)
+
+    fields =
+      defaults()
+      |> Map.merge(%{"recursion_enabled" => false, "client_rules" => []})
+      |> Map.merge(Map.take(params, @editable_keys))
+      |> fields!(false)
+
+    insert_resource!(name, fields, worker_ids) |> resource_map(worker_ids)
   end
 
   defp insert_resource!(name, fields, worker_ids) do

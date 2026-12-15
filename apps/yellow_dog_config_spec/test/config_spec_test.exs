@@ -228,6 +228,56 @@ defmodule YellowDog.ConfigSpecTest do
     assert error_code(ConfigSpec.normalize_plan(extra)) == :unsupported_field
   end
 
+  test "SRV, CAA, HTTPS and SVCB normalize and round-trip in immutable resources" do
+    fixtures = [
+      {"_dns._udp.example.com.", "SRV",
+       %{"priority" => 10, "weight" => 20, "port" => 53, "target" => "NS1.EXAMPLE.COM"}},
+      {"example.com.", "CAA", %{"flags" => 0, "tag" => "Issue", "value" => "letsencrypt.org"}},
+      {"example.com.", "HTTPS",
+       %{"priority" => 1, "target" => ".", "params" => ~s(port=443 alpn="h3,h2")}},
+      {"_svc.example.com.", "SVCB",
+       %{"priority" => 0, "target" => "SVC.EXAMPLE.NET", "params" => ""}}
+    ]
+
+    records =
+      for {name, type, data} <- fixtures,
+          do: %{"name" => name, "type" => type, "ttl" => 300, "data" => data}
+
+    candidate =
+      update_in(plan(), ["resources", Access.at(0), "content", "records"], &(&1 ++ records))
+
+    assert {:ok, normalized} = ConfigSpec.normalize_plan(candidate)
+    assert {:ok, toml} = ConfigSpec.encode(normalized)
+    assert {:ok, ^normalized} = ConfigSpec.decode(toml)
+
+    by_type =
+      normalized["resources"]
+      |> hd()
+      |> get_in(["content", "records"])
+      |> Map.new(&{&1["type"], &1["data"]})
+
+    assert by_type["SRV"]["target"] == "ns1.example.com."
+    assert by_type["CAA"]["tag"] == "issue"
+    assert by_type["HTTPS"]["params"] == ~s(alpn="h3,h2" port=443)
+    assert by_type["SVCB"]["target"] == "svc.example.net."
+
+    for {type, data} <- [
+          {"SRV", %{"priority" => 1, "weight" => 65536, "port" => 53, "target" => "."}},
+          {"CAA", %{"flags" => 256, "tag" => "issue", "value" => ""}},
+          {"CAA", %{"flags" => 0, "tag" => "bad-tag", "value" => ""}},
+          {"HTTPS", %{"priority" => 0, "target" => "alias.example.com", "params" => "alpn=h2"}},
+          {"SVCB", %{"priority" => 1, "target" => ".", "params" => "mandatory=alpn"}}
+        ] do
+      invalid =
+        update_in(plan(), ["resources", Access.at(0), "content", "records"], fn required ->
+          required ++
+            [%{"name" => "svc.example.com.", "type" => type, "ttl" => 300, "data" => data}]
+        end)
+
+      assert {:error, _} = ConfigSpec.normalize_plan(invalid)
+    end
+  end
+
   test "zones without A records round-trip AAAA, CNAME, MX, TXT and PTR" do
     fixtures = [
       {"*.example.com.", "AAAA", %{"address" => "2001:0DB8:0:0:0:0:0:42"}},

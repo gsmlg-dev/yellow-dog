@@ -4,8 +4,9 @@
 
 Phase 1 has exactly two independent business releases:
 
-- `yellow_dog_management`: PostgreSQL-backed DNS data UI/API, logical Workers,
-  immutable resource versions, complete target preview/confirmation, and TOML export.
+- `yellow_dog_management`: PostgreSQL-backed DNS data UI/API, reviewed
+  [Route 53 and Cloudflare synchronization](docs/phase1/management-data-workflow.md#cloud-dns),
+  logical Workers, immutable resource versions, target publication and TOML export.
 - `yellow_dog_worker`: local TOML or authenticated Management WebSocket target push, durable
   committed snapshots, explicit reload, and DNS over UDP/TCP (authoritative zones, forward
   zones and optional recursion).
@@ -33,7 +34,8 @@ The package includes the Erlang runtime, native socket library, configuration
 examples and startup instructions. It does not require Elixir or Nix on the host.
 The supported baseline is Debian 12 x86_64 (glibc 2.36/OpenSSL 3), with the system
 libraries and `flock`/GNU `sync` listed in the packaged README.
-Only authoritative DNS is currently executable.
+See the [Worker DNS configuration guide](apps/yellow_dog_worker/README.md#supported-configuration)
+for authoritative zones, forwarding and recursive resolution.
 
 See [Worker download instructions](scripts/release/worker-linux-README.md).
 The release workflow builds this package in Debian and verifies its extracted

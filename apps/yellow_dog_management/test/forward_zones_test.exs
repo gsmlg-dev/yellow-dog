@@ -38,6 +38,84 @@ defmodule YellowDog.Management.ForwardZonesTest do
     %{caller: caller}
   end
 
+  test "operator creates a shared recursive View and forwarding suffix once with an audited receipt",
+       %{caller: caller} do
+    for id <- ~w(east west) do
+      assert {:ok, _} =
+               Domain.mutate(
+                 "put_service",
+                 DomainFixtures.service(id, 1),
+                 "operator",
+                 Ecto.UUID.generate()
+               )
+    end
+
+    rules = [
+      %{"action" => "allow", "kind" => "networks", "networks" => ["192.0.2.0/24"]},
+      %{"action" => "deny", "kind" => "any"}
+    ]
+
+    attrs = %{
+      "name" => "vpn",
+      "worker_ids" => ["east", "west"],
+      "client_rules" => rules,
+      "recursion_enabled" => true
+    }
+
+    view_key = Ecto.UUID.generate()
+    zone_key = Ecto.UUID.generate()
+
+    assert {:ok, %{"id" => view_id} = view} =
+             Domain.mutate("create_dns_view_resource", attrs, "operator", view_key)
+
+    assert {:ok, ^view} = Domain.mutate("create_dns_view_resource", attrs, "operator", view_key)
+
+    assert {:error, %{code: "forbidden"}} =
+             Domain.mutate("create_dns_view_resource", attrs, "operator", view_key,
+               caller: caller,
+               scope: "ui:admin"
+             )
+
+    forward = Map.put(params("corp.example", attrs["worker_ids"]), "view_id", view_id)
+
+    assert {:error, %{code: "forbidden"}} =
+             Domain.mutate("create_forward_zone", forward, "operator", zone_key,
+               caller: %{caller | scopes: ["config:read"]},
+               scope: "data:write"
+             )
+
+    assert {:ok, %{"view_id" => ^view_id, "name" => "corp.example."} = zone} =
+             Domain.mutate("create_forward_zone", forward, "operator", zone_key)
+
+    assert {:ok, ^zone} = Domain.mutate("create_forward_zone", forward, "operator", zone_key)
+
+    assert {:error, %{code: "invalid_workers"}} =
+             Domain.mutate(
+               "create_forward_zone",
+               %{forward | "worker_ids" => ["lab"]},
+               "operator",
+               Ecto.UUID.generate()
+             )
+
+    assert revisions() == %{"east" => 4, "west" => 4, "lab" => 1}
+
+    for id <- ~w(east west) do
+      assert {:ok, %{"plan" => %{"services" => [%{"config" => config}]}}} =
+               Domain.preview_target(id)
+
+      assert [
+               %{"id" => ^view_id, "recursion_enabled" => true, "client_rules" => ^rules},
+               %{"id" => "fallback"}
+             ] = config["views"]
+
+      assert [%{"view_id" => ^view_id, "name" => "corp.example."}] = config["forward_zones"]
+      assert {:error, %{code: "not_found"}} = Domain.get_target(id)
+    end
+
+    assert Enum.count(Domain.list_audit(), &(&1["operation"] == "create_dns_view_resource")) == 1
+    assert Enum.count(Domain.list_audit(), &(&1["operation"] == "create_forward_zone")) == 2
+  end
+
   test "writes standalone zones and serializes independent Worker target assignments", %{
     caller: caller
   } do

@@ -1,7 +1,7 @@
 defmodule YellowDog.Management.CloudDns.Route53Test do
   use ExUnit.Case, async: true
 
-  alias YellowDog.Management.CloudDns.Route53
+  alias YellowDog.Management.CloudDns.{Records, Route53}
 
   @credentials %{
     "access_key_id" => "AKIDEXAMPLE",
@@ -156,6 +156,137 @@ defmodule YellowDog.Management.CloudDns.Route53Test do
     ]
 
     assert :ok = Route53.apply("Z123", @credentials, changes, request)
+  end
+
+  test "accepts the reviewed local RRset shape for additions and replacements" do
+    request = fn
+      "GET", @path, _, "" ->
+        {:ok, 200, @zone}
+
+      "POST", @path <> "/rrset", _, body ->
+        assert body =~ "<Action>DELETE</Action>"
+        assert body =~ "<Value>192.0.2.2</Value>"
+        assert body =~ "<Value>192.0.2.3</Value>"
+        assert body =~ "<Value>192.0.2.4</Value>"
+        {:ok, 200, "<ChangeInfo><Status>PENDING</Status></ChangeInfo>"}
+    end
+
+    local =
+      Records.local("example.test.", [
+        %{
+          "name" => "www.example.test.",
+          "type" => "A",
+          "ttl" => 300,
+          "data" => %{"address" => "192.0.2.3"}
+        },
+        %{
+          "name" => "new.example.test.",
+          "type" => "A",
+          "ttl" => 300,
+          "data" => %{"address" => "192.0.2.4"}
+        }
+      ])
+
+    changes = [
+      change({"www.example.test.", "A"}, set("192.0.2.2"), local[{"www.example.test.", "A"}]),
+      change({"new.example.test.", "A"}, nil, local[{"new.example.test.", "A"}])
+    ]
+
+    assert :ok = Route53.apply("Z123", @credentials, changes, request)
+  end
+
+  test "decodes Route 53 escaped wildcard owners without changing the pagination cursor" do
+    request = fn
+      "GET", @path, _, "" ->
+        {:ok, 200, @zone}
+
+      "GET", @path <> "/rrset", _, "" ->
+        {:ok, 200,
+         ~S"""
+         <ResourceRecordSets></ResourceRecordSets>
+         <IsTruncated>true</IsTruncated><NextRecordName>\052.example.test.</NextRecordName>
+         <NextRecordType>A</NextRecordType>
+         """}
+
+      "GET", @path <> "/rrset?name=%5C052.example.test.&type=A", _, "" ->
+        {:ok, 200,
+         ~S"""
+         <ResourceRecordSets>
+           <ResourceRecordSet><Name>\052.example.test.</Name><Type>A</Type><TTL>120</TTL>
+           <ResourceRecords><ResourceRecord><Value>192.0.2.30</Value></ResourceRecord></ResourceRecords>
+           </ResourceRecordSet>
+         </ResourceRecordSets><IsTruncated>false</IsTruncated>
+         """}
+    end
+
+    assert {:ok, %{rrsets: %{{"*.example.test.", "A"} => %{protected: false}}}} =
+             Route53.fetch("Z123", @credentials, request)
+  end
+
+  test "simple service and CAA records round trip while multi-value routing stays protected" do
+    entries = [
+      {"_sip._tcp.example.test.", "SRV", "1 20 5060 sip.example.test."},
+      {"example.test.", "CAA", "0 issue &quot;ca.example; account=1&amp;2&quot;"},
+      {"example.test.", "HTTPS", "1 . alpn=&quot;h2,h3&quot; port=8443"},
+      {"svc.example.test.", "SVCB", "0 alias.example.test."}
+    ]
+
+    simple =
+      Enum.map_join(entries, fn {owner, type, value} ->
+        """
+        <ResourceRecordSet><Name>#{owner}</Name><Type>#{type}</Type><MultiValueAnswer>false</MultiValueAnswer><TTL>300</TTL>
+        <ResourceRecords><ResourceRecord><Value>#{value}</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>
+        """
+      end)
+
+    request = fn
+      "GET", @path, _, "" ->
+        {:ok, 200, @zone}
+
+      "GET", @path <> "/rrset", _, "" ->
+        {:ok, 200,
+         """
+         <ResourceRecordSets>#{simple}
+         <ResourceRecordSet><Name>multi.example.test.</Name><Type>A</Type><MultiValueAnswer>true</MultiValueAnswer><TTL>300</TTL>
+           <ResourceRecords><ResourceRecord><Value>192.0.2.11</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>
+         </ResourceRecordSets><IsTruncated>false</IsTruncated>
+         """}
+
+      "POST", @path <> "/rrset", _, body ->
+        for {_, type, value} <- entries do
+          assert body =~ "<Type>#{type}</Type>"
+          assert body =~ "<Value>#{value}</Value>"
+        end
+
+        {:ok, 200, "<ChangeInfo><Status>INSYNC</Status></ChangeInfo>"}
+    end
+
+    assert {:ok, remote} = Route53.fetch("Z123", @credentials, request)
+    assert remote.rrsets[{"multi.example.test.", "A"}].protected
+    assert {:ok, sets} = Records.remote(remote)
+    assert map_size(sets) == 4
+    assert {:ok, records} = Records.to_records(sets)
+    assert Records.local(remote.name, records) == sets
+
+    assert :ok =
+             Route53.apply(
+               "Z123",
+               @credentials,
+               Enum.map(sets, fn {key, set} -> change(key, nil, set) end),
+               request
+             )
+  end
+
+  test "rejects malformed service RDATA before presenting an import" do
+    for {type, value} <- [
+          {"SRV", "1 2 65536 ."},
+          {"CAA", "0 issue \"missing"},
+          {"SVCB", "0 alias.example. port=443"},
+          {"HTTPS", "1 . port=0 port=2"}
+        ] do
+      assert {:error, {:invalid_cloud_record, "example.test.", ^type}} =
+               Records.to_records(%{{"example.test.", type} => set(value)})
+    end
   end
 
   test "fails closed for protected mutations, malformed pages, and ambiguous writes" do

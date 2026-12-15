@@ -115,6 +115,54 @@ defmodule YellowDog.Worker.LocalStoreTest do
     GenServer.stop(pid2)
   end
 
+  test "normal shutdown waits until the external lock owner has exited", %{dir: dir} do
+    Process.flag(:trap_exit, true)
+    assert {:ok, pid} = LocalStore.start_link(data_dir: dir)
+    lock = :sys.get_state(pid).lock
+    {:os_pid, os_pid} = Port.info(lock, :os_pid)
+
+    signal = fn signal ->
+      System.cmd(
+        "sh",
+        ["-c", "kill -\"$1\" \"$2\"", "lock-test", signal, Integer.to_string(os_pid)],
+        stderr_to_stdout: true
+      )
+    end
+
+    assert {_output, 0} = signal.("STOP")
+
+    try do
+      stopping = Task.async(fn -> GenServer.stop(pid) end)
+      assert Task.yield(stopping, 50) == nil
+      assert {:error, :directory_locked} = LocalStore.start_link(data_dir: dir)
+      assert {_output, 0} = signal.("CONT")
+      assert Task.await(stopping, 2_000) == :ok
+      assert {:ok, next} = LocalStore.start_link(data_dir: dir)
+      assert :ok = GenServer.stop(next)
+    after
+      signal.("CONT")
+      if Process.alive?(pid), do: GenServer.stop(pid)
+    end
+  end
+
+  test "normal shutdown immediately permits another owner across repeated restarts", %{dir: dir} do
+    for _ <- 1..100 do
+      assert {:ok, pid} = LocalStore.start_link(data_dir: dir)
+      assert :ok = GenServer.stop(pid)
+    end
+  end
+
+  @tag :capture_log
+  test "lock loss shuts down safely after the helper has exited", %{dir: dir} do
+    Process.flag(:trap_exit, true)
+    assert {:ok, pid} = LocalStore.start_link(data_dir: dir)
+    lock = :sys.get_state(pid).lock
+    assert Port.command(lock, "RELEASE\n")
+    assert_receive {:EXIT, ^pid, {:lock_lost, 0}}, 1_000
+    assert {:ok, next} = LocalStore.start_link(data_dir: dir)
+    assert :ok = GenServer.stop(next)
+  end
+
   test "a corrupt same-digest snapshot is rewritten from the validated plan", %{dir: dir} do
     plan = plan()
     assert {:ok, pid} = LocalStore.start_link(data_dir: dir)

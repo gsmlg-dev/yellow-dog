@@ -329,6 +329,99 @@ defmodule YellowDog.Worker.DnsAdapterTest do
     end
   end
 
+  test "serves cloud SRV, CAA, HTTPS and SVCB data without changing its wire values" do
+    params = ~s(alpn="h3,h2" port=8443 ipv4hint=192.0.2.10)
+
+    wire_params =
+      <<1::16, 6::16, 2, "h3", 2, "h2", 3::16, 2::16, 8443::16, 4::16, 4::16, 192, 0, 2, 10>>
+
+    fixtures = [
+      config_record("_sip._tcp.example.com.", "SRV", %{
+        "priority" => 10,
+        "weight" => 20,
+        "port" => 5060,
+        "target" => "sip.example.com."
+      }),
+      config_record("_void._tcp.example.com.", "SRV", %{
+        "priority" => 0,
+        "weight" => 0,
+        "port" => 0,
+        "target" => "."
+      }),
+      config_record("example.com.", "CAA", %{
+        "flags" => 128,
+        "tag" => "issue",
+        "value" => "letsencrypt.org"
+      }),
+      config_record("example.com.", "HTTPS", %{
+        "priority" => 1,
+        "target" => ".",
+        "params" => params
+      }),
+      config_record("_service.example.com.", "SVCB", %{
+        "priority" => 0,
+        "target" => "service.example.com.",
+        "params" => ""
+      })
+    ]
+
+    zone = update_in(resource("192.0.2.53"), ["content", "records"], &(&1 ++ fixtures))
+    {_adapter, port} = adapter([zone])
+
+    for transport <- [:udp, :tcp] do
+      assert {:ok, %{header: %{aa: 1}, anlist: [%{data: %{data: {10, 20, 5060, target}}}]}} =
+               query(transport, port, "_sip._tcp.example.com.", 33)
+
+      assert to_string(target) == "sip.example.com."
+
+      assert {:ok, %{anlist: [%{data: %{data: {0, 0, 0, unavailable}}}]}} =
+               query(transport, port, "_void._tcp.example.com.", 33)
+
+      assert to_string(unavailable) == "."
+
+      assert {:ok,
+              %{header: %{aa: 1}, anlist: [%{data: %{data: {128, "issue", "letsencrypt.org"}}}]}} =
+               query(transport, port, "example.com.", 257)
+
+      assert {:ok, %{header: %{aa: 1}, anlist: [%{data: %{data: {1, root, ^wire_params}}}]}} =
+               query(transport, port, "example.com.", 65)
+
+      assert to_string(root) == "."
+
+      assert {:ok, %{header: %{aa: 1}, anlist: [%{data: %{data: {0, alias_target, ""}}}]}} =
+               query(transport, port, "_service.example.com.", 64)
+
+      assert to_string(alias_target) == "service.example.com."
+    end
+  end
+
+  test "EDNS negotiates version zero and rejects duplicate OPT records" do
+    {_adapter, port} = adapter()
+    message = Message.from_iodata(packet("example.com.", 6))
+    message = %{message | header: %{message.header | arcount: 1}}
+    unsupported = DNS.to_iodata(message) <> DNS.to_iodata(EDNS0.new({1232, 0, 1, 0, 0, []}))
+
+    duplicate =
+      DNS.to_iodata(%{message | header: %{message.header | arcount: 2}}) <>
+        DNS.to_iodata(EDNS0.new({1232, 0, 0, 0, 0, []})) <>
+        DNS.to_iodata(EDNS0.new({1232, 0, 0, 0, 0, []}))
+
+    for transport <- [:udp, :tcp] do
+      assert {:ok, wire} = query_wire(transport, port, unsupported)
+
+      assert %{header: %{rcode: %{value: <<0::4>>}, arcount: 1}, anlist: [], arlist: [opt]} =
+               Message.from_iodata(wire)
+
+      assert opt.ttl == 16_777_216
+      assert opt.type.value == <<41::16>>
+
+      assert {:ok, wire} = query_wire(transport, port, duplicate)
+
+      assert %{header: %{rcode: %{value: <<1::4>>}, arcount: 1}, anlist: [], arlist: [_]} =
+               Message.from_iodata(wire)
+    end
+  end
+
   test "abrupt adapter death closes both listeners and permits recovery on the same port" do
     port = free_port()
     service = service(port)
@@ -376,6 +469,269 @@ defmodule YellowDog.Worker.DnsAdapterTest do
   end
 
   describe "query policy" do
+    test "delegations return the outer zone cut and in-zone glue over UDP and TCP" do
+      zone =
+        update_in(resource("192.0.2.53"), ["content", "records"], fn records ->
+          records ++
+            [
+              config_record("child.example.com.", "NS", %{"host" => "ns.child.example.com."}),
+              config_record("child.example.com.", "NS", %{"host" => "ns.external.test."}),
+              config_record("nested.child.example.com.", "NS", %{
+                "host" => "ns.nested.child.example.com."
+              }),
+              config_record("ns.child.example.com.", "A", %{"address" => "192.0.2.54"}),
+              config_record("ns.child.example.com.", "AAAA", %{"address" => "2001:db8::54"}),
+              config_record("ns.nested.child.example.com.", "A", %{"address" => "192.0.2.55"}),
+              config_record("www.child.example.com.", "A", %{"address" => "192.0.2.99"}),
+              config_record("alias.example.com.", "CNAME", %{"target" => "www.child.example.com."}),
+              config_record("*.example.com.", "A", %{"address" => "192.0.2.80"})
+            ]
+        end)
+
+      {_adapter, port} = adapter([zone])
+
+      for transport <- [:udp, :tcp],
+          name <- [
+            "child.example.com.",
+            "www.child.example.com.",
+            "nested.child.example.com.",
+            "missing.nested.child.example.com."
+          ] do
+        assert {:ok, wire} = query_wire(transport, port, edns_packet(name, 1, 1232))
+        response = Message.from_iodata(wire)
+        assert response.header.rcode.value == <<0::4>>
+        assert response.header.aa == 0
+        assert response.anlist == []
+
+        assert Enum.map(response.nslist, &to_string(&1.name)) ==
+                 ["child.example.com.", "child.example.com."]
+
+        assert Enum.map(response.arlist, & &1.type.value) == [<<1::16>>, <<28::16>>, <<41::16>>]
+
+        assert Enum.map(Enum.take(response.arlist, 2), &to_string(&1.name)) ==
+                 ["ns.child.example.com.", "ns.child.example.com."]
+
+        assert response.header.arcount == 3
+      end
+
+      for transport <- [:udp, :tcp] do
+        assert {:ok, %{header: %{aa: 1}, anlist: [%{data: %{data: {192, 0, 2, 80}}}]}} =
+                 query(transport, port, "other.example.com.", 1)
+
+        assert {:ok, %{header: %{aa: 1}, anlist: [], nslist: [soa]}} =
+                 query(transport, port, "child.example.com.", 43)
+
+        assert soa.type.value == <<6::16>>
+
+        assert {:ok, %{header: %{aa: 1}, anlist: [cname], nslist: ns, arlist: glue}} =
+                 query(transport, port, "alias.example.com.", 1)
+
+        assert cname.type.value == <<5::16>>
+        assert length(ns) == 2
+        assert length(glue) == 2
+      end
+    end
+
+    test "a loaded child zone answers authoritatively while its DS remains parent-owned" do
+      parent =
+        update_in(resource("192.0.2.53"), ["content", "records"], fn records ->
+          records ++
+            [config_record("child.example.com.", "NS", %{"host" => "ns.child.example.com."})]
+        end)
+
+      child =
+        resource("192.0.2.54")
+        |> Jason.encode!()
+        |> String.replace("example.com.", "child.example.com.")
+        |> Jason.decode!()
+        |> Map.put("id", "zone-child")
+
+      {_adapter, port} = adapter([parent, child])
+
+      for transport <- [:udp, :tcp] do
+        assert {:ok, %{header: %{aa: 1}, anlist: [%{data: %{data: {192, 0, 2, 54}}}]}} =
+                 query(transport, port, "ns1.child.example.com.", 1)
+
+        assert {:ok, %{header: %{aa: 1}, anlist: [], nslist: [soa]}} =
+                 query(transport, port, "child.example.com.", 43)
+
+        assert to_string(soa.name) == "example.com."
+      end
+    end
+
+    test "recursive clients complete a local CNAME through the selected forwarder" do
+      test = self()
+
+      upstream =
+        fake_upstream(fn q ->
+          send(test, {:cname_forward, to_string(hd(q.qdlist).name), q.header.rd})
+          upstream_reply(q, [a_record("target.external.test.", 7)])
+        end)
+
+      zone =
+        update_in(resource("192.0.2.53"), ["content", "records"], fn records ->
+          records ++
+            [config_record("alias.example.com.", "CNAME", %{"target" => "target.external.test."})]
+        end)
+
+      {_adapter, port} =
+        adapter([zone], %{
+          "recursion" => true,
+          "forward_zones" => [forward("external.test.", [upstream])]
+        })
+
+      for transport <- [:udp, :tcp] do
+        assert {:ok, %{header: %{aa: 1, ra: 1}, anlist: [cname, address]}} =
+                 query(transport, port, "alias.example.com.", 1)
+
+        assert cname.type.value == <<5::16>>
+        assert address.data.data == {10, 0, 0, 7}
+
+        message = Message.from_iodata(packet("alias.example.com.", 1))
+        no_recursion = DNS.to_iodata(%{message | header: %{message.header | rd: 0}})
+        assert {:ok, wire} = query_wire(transport, port, no_recursion)
+
+        assert %{header: %{aa: 1}, anlist: [%{type: %{value: <<5::16>>}}]} =
+                 Message.from_iodata(wire)
+      end
+
+      assert_receive {:cname_forward, "target.external.test.", 1}
+      refute_received {:cname_forward, _, _}
+
+      {_adapter, nonrecursive_port} =
+        adapter([zone], %{
+          "recursion" => false,
+          "forward_zones" => [forward("external.test.", [upstream])]
+        })
+
+      assert {:ok, %{anlist: [%{type: %{value: <<5::16>>}}]}} =
+               query(:udp, nonrecursive_port, "alias.example.com.", 1)
+
+      refute_received {:cname_forward, _, _}
+    end
+
+    test "recursive clients complete a local CNAME through iterative resolution" do
+      test = self()
+
+      {:ok, root} =
+        FakeDnsServer.start_link({127, 0, 0, 10}, 0, fn q ->
+          send(test, {:cname_root, to_string(hd(q.qdlist).name), q.header.rd})
+
+          upstream_reply(%{q | header: %{q.header | aa: 1}}, [
+            a_record("target.external.test.", 9)
+          ])
+        end)
+
+      zone =
+        update_in(resource("192.0.2.53"), ["content", "records"], fn records ->
+          records ++
+            [config_record("alias.example.com.", "CNAME", %{"target" => "target.external.test."})]
+        end)
+
+      {_adapter, port} =
+        adapter([zone], %{"recursion" => true},
+          root_hints: [{{127, 0, 0, 10}, FakeDnsServer.port(root)}]
+        )
+
+      for transport <- [:udp, :tcp] do
+        assert {:ok, %{header: %{aa: 1, ra: 1}, anlist: [cname, address]}} =
+                 query(transport, port, "alias.example.com.", 1)
+
+        assert cname.type.value == <<5::16>>
+        assert address.data.data == {10, 0, 0, 9}
+      end
+
+      assert_receive {:cname_root, "target.external.test.", 0}
+      refute_received {:cname_root, _, _}
+    end
+
+    test "local CNAME loops return SERVFAIL within the hop limit" do
+      zone =
+        update_in(resource("192.0.2.53"), ["content", "records"], fn records ->
+          records ++
+            [
+              config_record("one.example.com.", "CNAME", %{"target" => "two.example.com."}),
+              config_record("two.example.com.", "CNAME", %{"target" => "one.example.com."})
+            ]
+        end)
+
+      {_adapter, port} = adapter([zone], %{"recursion" => true})
+
+      for transport <- [:udp, :tcp] do
+        assert {:ok, %{header: %{aa: 1, rcode: %{value: <<2::4>>}}, anlist: []}} =
+                 query(transport, port, "one.example.com.", 1)
+      end
+    end
+
+    test "local CNAME completion uses the client's View and its own forwarding cache" do
+      test = self()
+
+      upstreams =
+        for n <- [7, 8] do
+          fake_upstream(fn q ->
+            send(test, {:view_cname, n})
+            upstream_reply(q, [a_record("target.external.test.", n)])
+          end)
+        end
+
+      zone =
+        update_in(resource("192.0.2.53"), ["content", "records"], fn records ->
+          records ++
+            [config_record("alias.example.com.", "CNAME", %{"target" => "target.external.test."})]
+        end)
+
+      [first, second] = upstreams
+
+      views = [
+        view("first", 10, true, [view_network("allow", ["127.0.0.1/32"])]),
+        view("second", 20, true, [view_network("allow", ["127.0.0.2/32"])])
+      ]
+
+      forwards = [
+        forward("external.test.", [first]) |> Map.put("view_id", "first"),
+        forward("external.test.", [second]) |> Map.put("view_id", "second")
+      ]
+
+      {_adapter, port} = adapter([zone], %{"views" => views, "forward_zones" => forwards})
+
+      for transport <- [:udp, :tcp], {source, n} <- [{{127, 0, 0, 1}, 7}, {{127, 0, 0, 2}, 8}] do
+        assert {:ok, %{header: %{aa: 1, ra: 1}, anlist: [_, %{data: %{data: {10, 0, 0, ^n}}}]}} =
+                 query(transport, port, "alias.example.com.", 1, source)
+      end
+
+      assert_receive {:view_cname, 7}
+      assert_receive {:view_cname, 8}
+      refute_received {:view_cname, _}
+    end
+
+    test "large referrals truncate UDP without leaving stale additional counts" do
+      zone =
+        update_in(resource("192.0.2.53"), ["content", "records"], fn records ->
+          records ++
+            Enum.flat_map(1..15, fn n ->
+              host = "nameserver-#{n}.child.example.com."
+
+              [
+                config_record("child.example.com.", "NS", %{"host" => host}),
+                config_record(host, "A", %{"address" => "192.0.2.#{n}"})
+              ]
+            end)
+        end)
+
+      {_adapter, port} = adapter([zone])
+
+      assert {:ok, %{header: %{tc: 1, ancount: 0, nscount: 0, arcount: 0}, arlist: []}} =
+               query(:udp, port, "child.example.com.", 2)
+
+      assert {:ok, full} = query(:tcp, port, "child.example.com.", 2)
+      assert full.header.tc == 0
+      assert full.header.aa == 0
+      assert full.header.nscount == 15
+      assert full.header.arcount == 15
+      assert length(full.nslist) == 15
+      assert length(full.arlist) == 15
+    end
+
     test "an empty allow_query refuses every source with the question echoed" do
       {_adapter, port} = adapter([resource("192.0.2.53")], %{"allow_query" => []})
 
@@ -979,6 +1335,9 @@ defmodule YellowDog.Worker.DnsAdapterTest do
   end
 
   defp forward(name, forwarders), do: %{"name" => name, "forwarders" => forwarders}
+
+  defp config_record(name, type, data),
+    do: %{"name" => name, "type" => type, "ttl" => 300, "data" => data}
 
   defp view(id, priority, recursion, rules) do
     view = %{"id" => id, "recursion_enabled" => recursion, "client_rules" => rules}

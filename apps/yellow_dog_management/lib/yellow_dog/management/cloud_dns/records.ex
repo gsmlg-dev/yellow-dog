@@ -3,7 +3,7 @@ defmodule YellowDog.Management.CloudDns.Records do
 
   alias YellowDog.Management.DnsRecordText
 
-  @editable ~w(A AAAA CNAME MX TXT PTR NS)
+  @editable ~w(A AAAA CNAME MX TXT PTR NS SRV CAA HTTPS SVCB)
 
   def editable?(name, {owner, type}), do: type in @editable and {owner, type} != {name, "NS"}
 
@@ -21,7 +21,10 @@ defmodule YellowDog.Management.CloudDns.Records do
   end
 
   def remote(%{name: name, rrsets: rrsets}) do
-    for {key, %{protected: false} = rrset} <- rrsets, editable?(name, key), into: %{} do
+    for {key, rrset} <- rrsets,
+        editable?(name, key),
+        not rrset.protected or Map.get(rrset, :mirror, false),
+        into: %{} do
       {key, normalize(key, rrset)}
     end
     |> validate()
@@ -100,7 +103,8 @@ defmodule YellowDog.Management.CloudDns.Records do
     end
   end
 
-  defp normalize(_key, rrset), do: Map.take(rrset, [:ttl, :values])
+  defp normalize(_key, rrset),
+    do: %{ttl: Map.get(rrset, :effective_ttl, rrset.ttl), values: rrset.values}
 
   defp decode_values(name, type, %{ttl: ttl, values: [_ | _] = values}) do
     Enum.reduce_while(values, {:ok, []}, fn value, {:ok, records} ->
@@ -138,6 +142,41 @@ defmodule YellowDog.Management.CloudDns.Records do
     end
   end
 
+  defp parse("SRV", value) do
+    with [priority, weight, port, target] <- String.split(value),
+         {priority, ""} when priority in 0..65_535 <- Integer.parse(priority),
+         {weight, ""} when weight in 0..65_535 <- Integer.parse(weight),
+         {port, ""} when port in 0..65_535 <- Integer.parse(port) do
+      {:ok,
+       %{"priority" => priority, "weight" => weight, "port" => port, "target" => domain(target)}}
+    else
+      _ -> :error
+    end
+  end
+
+  defp parse("CAA", value) do
+    with [flags, tag, quoted] <- String.split(value, ~r/\s+/, parts: 3, trim: true),
+         {flags, ""} when flags in 0..255 <- Integer.parse(flags),
+         true <- Regex.match?(~r/\A[A-Za-z0-9]{1,15}\z/, tag),
+         {:ok, [text]} <- txt_strings(quoted, []),
+         true <- byte_size(text) <= 4096 and not String.contains?(text, <<0>>) do
+      {:ok, %{"flags" => flags, "tag" => String.downcase(tag), "value" => text}}
+    else
+      _ -> :error
+    end
+  end
+
+  defp parse(type, value) when type in ~w(HTTPS SVCB) do
+    with [priority, target | rest] <- String.split(value, ~r/\s+/, parts: 3, trim: true),
+         {priority, ""} when priority in 0..65_535 <- Integer.parse(priority),
+         {:ok, params, _wire} <- YellowDog.ConfigSpec.SvcParams.parse(List.first(rest, "")),
+         true <- priority != 0 or params == "" do
+      {:ok, %{"priority" => priority, "target" => domain(target), "params" => params}}
+    else
+      _ -> :error
+    end
+  end
+
   defp parse("SOA", value) do
     with [mname, rname, serial, refresh, retry, expire, minimum] <- String.split(value),
          numbers = Enum.map([serial, refresh, retry, expire, minimum], &Integer.parse/1),
@@ -160,6 +199,14 @@ defmodule YellowDog.Management.CloudDns.Records do
   defp parse("TXT", value) do
     with {:ok, strings} <- txt_strings(String.trim(value), []) do
       {:ok, %{"strings" => strings}}
+    end
+  end
+
+  defp parse(_, _), do: :error
+
+  def structured_value(type, value) when type in ~w(SRV CAA HTTPS SVCB) and is_binary(value) do
+    with {:ok, data} <- parse(type, value) do
+      {:ok, DnsRecordText.format(%{"type" => type, "data" => data}), data}
     end
   end
 

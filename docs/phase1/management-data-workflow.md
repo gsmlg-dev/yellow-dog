@@ -15,7 +15,7 @@ changing the Data workflow; retained redesign templates are not its contract.
 
 | Dataset | Fields and application operations | Concurrency/version | Application scope | Worker target |
 | --- | --- | --- | --- | --- |
-| Zone | Global name, SOA, NS, A, AAAA, CNAME, MX, TXT and PTR records; create/update/delete, import, record editing, canonical reread | Expected draft revision; confirm freezes saved content, reuses matching source revision | Atomic complete assignment set, max 256; assignment token and expected Worker revisions; fixed version per DNS service, same version across one Worker's services | Confirmed assigned content only |
+| Zone | View-scoped name with SOA, NS, A, AAAA, CNAME, MX, TXT, PTR, SRV, CAA, HTTPS and SVCB records. Supports creation, updates, deletion, import and record editing | Expected draft revision. Confirmation freezes saved content and reuses a matching source revision | Atomic complete assignment set of up to 256 entries with assignment token and expected Worker revisions. Each service pins a version and services on the same Worker share that version | Confirmed assigned content only |
 | Forward zone | Domain suffix and upstream DNS endpoints | Expected revision | Choose one or more Workers on the resource | Assigned suffixes and ordered forwarders |
 | DNS View | Name, priority, ordered client match rules, enabled, and recursion | Expected revision | Choose one or more Workers in the View modal | Enabled assigned Views |
 | DNS ACL | Service-scoped name/description, ordered allow/deny rules, any/networks/countries; max 128 rules/networks | Expected revision; no immutable versions | Existing owning Worker/service and supported references | Excluded |
@@ -360,12 +360,23 @@ their required credentials in the form.
   rechecks the reviewed local and cloud snapshots. Review a pull if the cloud
   has changed. Unlinking only removes the synchronization binding.
 
-The editable cloud record types are A, AAAA, CNAME, MX, TXT, PTR and non-apex NS.
-Provider-managed apex records, Route 53 aliases and routing policies, Cloudflare
-proxy records and unsupported types remain protected in the cloud. The review
-lists those sets. Worker publication remains a separate action and still rejects
-non-apex NS delegations. A verified cloud push confirms the provider API state;
-authoritative DNS propagation and domain delegation follow the cloud provider.
+Both providers support reviewed changes to A, AAAA, CNAME, MX, TXT, PTR, SRV,
+CAA, HTTPS, SVCB and non-apex NS. Route 53 preserves the exact old record set for
+each deletion or replacement. Cloudflare retains record IDs where possible.
+Cloudflare Auto TTL appears as 300 seconds in the draft. Editing values without
+changing that TTL keeps Auto on the provider.
+
+Provider-managed apex NS and SOA, Route 53 aliases and routing policies,
+Cloudflare proxy records and unsupported data stay protected. Review the
+protected list before publishing a zone. A confirmed pull can copy Cloudflare
+Email Routing MX and TXT answers, which remain read-only on the provider.
+When a previously imported record becomes proxied, review its removal from the
+local draft to avoid serving the old origin address.
+
+Confirm the resulting Zone version, assign it to the intended Workers in the
+same View and publish their full targets. Verify the applied revision, digest
+and listener status on each Worker. A verified push confirms the cloud API state.
+Check public delegation and propagation separately at the provider's nameservers.
 
 
 ## Forward zones and recursive DNS Views
@@ -377,8 +388,12 @@ deliver it.
 
 Workers check enabled assigned Views in ascending priority and use the View ID to
 break ties. Within a View, the first matching rule decides whether it applies.
-If no View applies, the query is refused. An applicable View determines whether
-unmatched queries can use iterative recursion. Assigned authoritative and
+An explicit denial prevents falling through to the built-in fallback View.
+The fallback has recursion disabled. An applicable View determines whether
+unmatched queries with RD set can use iterative recursion. Assigned authoritative and
 forward zones remain available when recursion is off. Forwarding selects the
 longest configured forwarding suffix after checking authoritative zones. The
 WorkerPlan uses ordered address/CIDR and any-match rules for View matching.
+Restrict recursion to the intended client networks and listen on the required
+interfaces only. A forwarding failure tries the next configured server and
+returns SERVFAIL when the budget is exhausted. It never switches to iteration.

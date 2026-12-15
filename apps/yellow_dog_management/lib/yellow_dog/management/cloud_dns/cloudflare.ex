@@ -1,8 +1,13 @@
 defmodule YellowDog.Management.CloudDns.Cloudflare do
   @moduledoc "Cloudflare DNS zone inventory and reviewed batch changes."
 
+  alias YellowDog.Management.CloudDns.Records
+  alias YellowDog.Management.DnsRecordText
+
   @base_url "https://api.cloudflare.com/client/v4"
-  @editable ~w(A AAAA CNAME MX NS PTR TXT)
+  @structured ~w(SRV CAA HTTPS SVCB)
+  @editable ~w(A AAAA CNAME MX NS PTR TXT) ++ @structured
+  @automatic_ttl 300
   @domain_types ~w(CNAME NS PTR)
   @page_size 100
   @zone_page_size 25
@@ -266,9 +271,12 @@ defmodule YellowDog.Management.CloudDns.Cloudflare do
     with true <- valid_id?(id),
          name when is_binary(name) <- canonical_name(name),
          true <- in_zone?(name, zone),
-         value when is_binary(value) <- read_value(type, record) do
-      protected = protected_type?({name, type}, zone) or provider_metadata?(record)
-      {:ok, {name, type}, %{id: id, ttl: ttl, value: value, protected: protected}}
+         {value, supported?} when is_binary(value) <- record_value(type, record) do
+      protected =
+        not supported? or protected_type?({name, type}, zone) or provider_metadata?(record)
+
+      {:ok, {name, type},
+       %{id: id, ttl: ttl, value: value, protected: protected, mirror: mail_routing?(record)}}
     else
       _ -> {:error, :cloudflare_invalid_response}
     end
@@ -281,16 +289,31 @@ defmodule YellowDog.Management.CloudDns.Cloudflare do
     values = sorted |> Enum.map(& &1.value) |> Enum.uniq()
     ttls = sorted |> Enum.map(& &1.ttl) |> Enum.uniq() |> Enum.sort()
 
-    protected =
-      Enum.any?(sorted, & &1.protected) or length(ttls) > 1 or length(values) < length(sorted)
+    inconsistent = length(ttls) > 1 or length(values) < length(sorted)
+    protected = inconsistent or Enum.any?(sorted, & &1.protected)
+    ttl = hd(ttls)
 
     %{
-      ttl: hd(ttls),
+      ttl: ttl,
+      effective_ttl: if(ttl == 1, do: @automatic_ttl, else: ttl),
       values: values,
       protected: protected,
+      mirror: not inconsistent and Enum.all?(sorted, & &1.mirror),
       records: Enum.map(sorted, &Map.take(&1, [:id, :ttl, :value]))
     }
   end
+
+  # Cloudflare owns these static MX and TXT answers. Other metadata,
+  # especially proxying, can make API data very different from public DNS.
+  defp mail_routing?(
+         %{"type" => type, "meta" => %{"email_routing" => true, "read_only" => true} = meta} =
+           record
+       )
+       when type in ~w(MX TXT) do
+    not provider_metadata?(%{record | "meta" => Map.drop(meta, ~w(email_routing read_only))})
+  end
+
+  defp mail_routing?(_), do: false
 
   defp provider_metadata?(record) do
     record["proxied"] == true or record["locked"] == true or
@@ -307,6 +330,43 @@ defmodule YellowDog.Management.CloudDns.Cloudflare do
 
   defp protected_type?({name, type}, zone),
     do: type not in @editable or (name == zone and type in ~w(NS CNAME))
+
+  defp record_value(type, record) when type in @structured do
+    # SRV content omits priority. Never infer structured fields from that string.
+    with data when is_map(data) <- structured_data(type, record["data"]),
+         text = DnsRecordText.format(%{"type" => type, "data" => data}),
+         {:ok, canonical, _} <- Records.structured_value(type, text) do
+      {canonical, true}
+    else
+      _ -> {Jason.encode!(Map.take(record, ~w(content data))), false}
+    end
+  end
+
+  defp record_value(type, record), do: {read_value(type, record), true}
+
+  defp structured_data(
+         "SRV",
+         %{"priority" => p, "weight" => w, "port" => port, "target" => target} = data
+       )
+       when is_integer(p) and is_integer(w) and is_integer(port) do
+    if name = canonical_target(target), do: %{data | "target" => name}
+  end
+
+  defp structured_data("CAA", %{"flags" => flags, "tag" => tag, "value" => value} = data)
+       when is_integer(flags) and is_binary(tag) and is_binary(value),
+       do: data
+
+  defp structured_data(type, %{"priority" => priority, "target" => target} = data)
+       when type in ~w(HTTPS SVCB) and is_integer(priority) do
+    with name when is_binary(name) <- canonical_target(target),
+         params when is_binary(params) <- Map.get(data, "value", "") do
+      %{"priority" => priority, "target" => name, "params" => params}
+    else
+      _ -> nil
+    end
+  end
+
+  defp structured_data(_, _), do: nil
 
   defp read_value("MX", %{"priority" => priority, "content" => target})
        when is_integer(priority) and priority in 0..65_535 do
@@ -370,7 +430,7 @@ defmodule YellowDog.Management.CloudDns.Cloudflare do
 
       true ->
         with {:ok, old} <- before_records(before),
-             {:ok, new} <- desired_records(name, type, desired) do
+             {:ok, new} <- desired_records(name, type, provider_ttl(before, desired)) do
           {:ok, diff_records(old, new)}
         end
     end
@@ -396,6 +456,12 @@ defmodule YellowDog.Management.CloudDns.Cloudflare do
     do: valid_id?(id) and is_integer(ttl) and is_binary(value)
 
   defp valid_prior_record?(_), do: false
+
+  # TTL 1 is a provider setting, not a one-second DNS TTL. Preserve Auto
+  # when only the values of an existing automatic set changed.
+  defp provider_ttl(%{ttl: 1}, %{ttl: @automatic_ttl} = desired), do: %{desired | ttl: 1}
+  defp provider_ttl(_, %{ttl: 1}), do: :invalid
+  defp provider_ttl(_, desired), do: desired
 
   defp desired_records(_name, _type, nil), do: {:ok, %{}}
 
@@ -432,8 +498,27 @@ defmodule YellowDog.Management.CloudDns.Cloudflare do
          do: {:ok, ip, %{content: ip}}
   end
 
+  defp write_value(type, value) when type in @structured and is_binary(value) do
+    with {:ok, canonical, data} <- Records.structured_value(type, value),
+         {:ok, data} <- provider_data(type, data) do
+      {:ok, canonical, %{data: data}}
+    end
+  end
+
   defp write_value("TXT", "\"" <> _ = value), do: {:ok, value, %{content: value}}
   defp write_value(_type, _value), do: {:error, :cloudflare_invalid_changes}
+
+  defp provider_data("CAA", data), do: {:ok, data}
+
+  defp provider_data(type, data) do
+    with name when is_binary(name) <- canonical_target(data["target"]) do
+      data = %{data | "target" => undot(name)}
+
+      if type == "SRV",
+        do: {:ok, data},
+        else: {:ok, data |> Map.delete("params") |> Map.put("value", data["params"])}
+    end
+  end
 
   defp diff_records(old, new) do
     {retained, removed} = Enum.split_with(old, &Map.has_key?(new, &1.value))

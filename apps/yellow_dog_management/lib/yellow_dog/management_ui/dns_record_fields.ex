@@ -1,7 +1,7 @@
 defmodule YellowDog.ManagementUI.DnsRecordFields do
   @moduledoc false
 
-  @integer_fields ~w(serial refresh retry expire minimum preference)
+  @integer_fields ~w(serial refresh retry expire minimum preference priority weight port flags)
 
   def defaults("SOA"),
     do: %{
@@ -19,10 +19,19 @@ defmodule YellowDog.ManagementUI.DnsRecordFields do
   def defaults(type) when type in ~w(CNAME PTR), do: %{"target" => ""}
   def defaults("MX"), do: %{"preference" => 10, "exchange" => ""}
   def defaults("TXT"), do: %{"strings" => "[\"\"]"}
+  def defaults("SRV"), do: %{"priority" => 0, "weight" => 0, "port" => 0, "target" => "."}
+  def defaults("CAA"), do: %{"flags" => 0, "tag" => "issue", "value" => ""}
+
+  def defaults(type) when type in ~w(HTTPS SVCB),
+    do: %{"priority" => 1, "target" => ".", "params" => ""}
+
   def defaults(_type), do: %{}
 
   def keys("SOA"), do: ~w(mname rname serial refresh retry expire minimum)
   def keys("MX"), do: ~w(preference exchange)
+  def keys("SRV"), do: ~w(priority weight port target)
+  def keys("CAA"), do: ~w(flags tag value)
+  def keys(type) when type in ~w(HTTPS SVCB), do: ~w(priority target params)
   def keys(type), do: Map.keys(defaults(type))
 
   def integer_field?(field), do: field in @integer_fields

@@ -208,7 +208,27 @@ defmodule YellowDog.Management.OperationSchemas do
       {"CNAME", object(%{"target" => text(253)})},
       {"MX", object(%{"preference" => integer(0, 65_535), "exchange" => text(253)})},
       {"TXT", object(%{"strings" => Map.put(array(string(255), 255), "minItems", 1)})},
-      {"PTR", object(%{"target" => text(253)})}
+      {"PTR", object(%{"target" => text(253)})},
+      {"SRV",
+       object(%{
+         "priority" => integer(0, 65_535),
+         "weight" => integer(0, 65_535),
+         "port" => integer(0, 65_535),
+         "target" => text(253)
+       })},
+      {"CAA", object(%{"flags" => integer(0, 255), "tag" => text(15), "value" => string(4096)})},
+      {"HTTPS",
+       object(%{
+         "priority" => integer(0, 65_535),
+         "target" => text(253),
+         "params" => string(8192)
+       })},
+      {"SVCB",
+       object(%{
+         "priority" => integer(0, 65_535),
+         "target" => text(253),
+         "params" => string(8192)
+       })}
     ]
 
     %{

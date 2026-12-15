@@ -154,12 +154,24 @@ SOA/NS/A fixture. Resources are self-contained in the plan's TOML; external reso
 file references are not defined by C0 and are rejected, rather than interpreted as
 an alternate format. Service resource references select IDs in that complete plan.
 
-Only allowlisted `dns` instances and `dns_zone` resources are executable. IPv4
-listeners, IN SOA/NS/A data, authoritative UDP/TCP queries, negative replies and
-UDP truncation are supported. Recursion, zone transfers, DNSSEC, non-apex NS
-referrals/delegations and other record data are outside this adapter's supported
-surface. Unsupported configuration fails explicitly. Queries outside loaded zones
-are refused. DNS answers use loaded memory and never read TOML per query.
+The Worker runs one DNS service per host. Listener settings cover IPv4 and
+IPv6, UDP, TCP and optional DoT, DoH and DoQ with managed certificates. Verify
+each protocol in the Worker report. A failed bind can leave other protocols
+running.
+
+Authoritative zones support SOA, NS, A, AAAA, CNAME, MX, TXT, PTR, SRV, CAA,
+HTTPS and SVCB. A non-apex NS set delegates a child. The Worker returns
+referrals with available in-zone glue, preferring a locally hosted child for
+ordinary queries. Wildcard NS delegations, transfers and DNSSEC signing or
+validation are unsupported. The Worker serves loaded snapshots from memory.
+
+For each client View the Worker checks authoritative zones first, then the
+longest matching forwarding suffix. A forward-only failure returns SERVFAIL.
+With recursion enabled and RD set, remaining names resolve iteratively from
+root hints. The Worker follows referrals and CNAMEs, retries truncated UDP
+replies over TCP and caches answers and SOA-bounded negative replies by View.
+Use a network allow rule for trusted clients and an explicit deny for others.
+See [DNS Views and cloud synchronization](../../docs/phase1/management-data-workflow.md#cloud-dns).
 
 C0 bounds a plan to 1 MiB, 64 services, 256 resources and 1,024 records per zone;
 IDs and domain/record fields have additional shared bounds. Input digests are

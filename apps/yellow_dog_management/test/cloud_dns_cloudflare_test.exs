@@ -1,7 +1,7 @@
 defmodule YellowDog.Management.CloudDnsCloudflareTest do
   use ExUnit.Case, async: true
 
-  alias YellowDog.Management.CloudDns.Cloudflare
+  alias YellowDog.Management.CloudDns.{Cloudflare, Records}
 
   @zone_id String.duplicate("a", 32)
   @token "fixture-token"
@@ -92,6 +92,96 @@ defmodule YellowDog.Management.CloudDnsCloudflareTest do
         ] do
       assert records[key].protected
     end
+  end
+
+  test "reads structured service records, mirrors managed mail, and preserves automatic TTL" do
+    mail = %{"email_routing" => true, "read_only" => true}
+
+    records = [
+      record("_dns._udp.example.net", "SRV", "10 53 ns1.example.net", %{
+        "data" => %{"priority" => 20, "weight" => 10, "port" => 53, "target" => "NS1.Example.NET"}
+      }),
+      record("example.net", "HTTPS", ~s(1 . alpn="h3,h2"), %{
+        "data" => %{"priority" => 1, "target" => ".", "value" => ~s(alpn="h3,h2")}
+      }),
+      record("_svc.example.net", "SVCB", "0 svc.example.net", %{
+        "data" => %{"priority" => 0, "target" => "svc.example.net", "value" => ""}
+      }),
+      record("example.net", "CAA", ~s(0 issue "ca.example"), %{
+        "data" => %{"flags" => 0, "tag" => "issue", "value" => "ca.example"}
+      }),
+      record("example.net", "MX", "route.example.org", %{"priority" => 10, "meta" => mail}),
+      record("mail.example.net", "TXT", "v=spf1 -all", %{"meta" => mail}),
+      record("proxied.example.net", "A", "192.0.2.42", %{"proxied" => true, "meta" => mail}),
+      record("custom.example.net", "TXT", "ignore", %{"meta" => Map.put(mail, "other", true)})
+    ]
+
+    request = fn
+      :get, @path, @token, nil -> ok(zone())
+      :get, @path <> "/dns_records?" <> _, @token, nil -> page(records, 1, 1)
+    end
+
+    assert {:ok, cloud} = Cloudflare.fetch(@zone_id, @credentials, request)
+    assert {:ok, sets} = Records.remote(cloud)
+    assert map_size(sets) == 6
+    assert Enum.all?(sets, fn {_, set} -> set.ttl == 300 end)
+    assert sets[{"_dns._udp.example.net.", "SRV"}].values == ["20 10 53 ns1.example.net."]
+    assert sets[{"example.net.", "HTTPS"}].values == [~s(1 . alpn="h3,h2")]
+    assert sets[{"_svc.example.net.", "SVCB"}].values == ["0 svc.example.net."]
+    assert sets[{"example.net.", "CAA"}].values == [~s(0 issue "ca.example")]
+    assert sets[{"example.net.", "MX"}].values == ["10 route.example.org."]
+    assert sets[{"mail.example.net.", "TXT"}].values == [~s("v=spf1 -all")]
+    assert {:ok, decoded} = Records.to_records(sets)
+    assert Records.local(cloud.name, decoded) == sets
+
+    for key <- [{"example.net.", "MX"}, {"mail.example.net.", "TXT"}] do
+      assert key in Records.protected(cloud)
+      change = %{key: key, before: cloud.rrsets[key], after: nil}
+
+      assert {:error, :cloudflare_protected_record} =
+               Cloudflare.apply(@zone_id, @credentials, [change], request)
+    end
+
+    srv = {"_dns._udp.example.net.", "SRV"}
+
+    changes = [
+      %{
+        key: srv,
+        before: cloud.rrsets[srv],
+        after: %{ttl: 300, values: ["20 15 53 ns1.example.net."]}
+      },
+      %{key: {"example.net.", "HTTPS"}, before: nil, after: sets[{"example.net.", "HTTPS"}]},
+      %{
+        key: {"_svc.example.net.", "SVCB"},
+        before: nil,
+        after: sets[{"_svc.example.net.", "SVCB"}]
+      },
+      %{key: {"example.net.", "CAA"}, before: nil, after: sets[{"example.net.", "CAA"}]}
+    ]
+
+    batch = fn
+      :get, @path, @token, nil ->
+        ok(zone())
+
+      :post, @path <> "/dns_records/batch", @token, body ->
+        assert [%{ttl: 1, type: "SRV", data: srv}] = body.patches
+
+        assert srv == %{
+                 "priority" => 20,
+                 "weight" => 15,
+                 "port" => 53,
+                 "target" => "ns1.example.net"
+               }
+
+        assert [https, svcb, caa] = body.posts
+        assert https.data == %{"priority" => 1, "target" => ".", "value" => ~s(alpn="h3,h2")}
+        assert svcb.data == %{"priority" => 0, "target" => "svc.example.net", "value" => ""}
+        assert caa.data == %{"flags" => 0, "tag" => "issue", "value" => "ca.example"}
+        assert body.deletes == []
+        ok(%{})
+    end
+
+    assert :ok = Cloudflare.apply(@zone_id, @credentials, changes, batch)
   end
 
   test "sends one batch and retains unchanged record IDs when changing a record set" do

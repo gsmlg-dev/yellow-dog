@@ -33,8 +33,10 @@ defmodule YellowDog.Management.Domain do
   @backup_operations ~w(create_backup delete_backup)
   @dns_acl_operations ~w(create_dns_acl update_dns_acl delete_dns_acl)
   @dns_view_operations ~w(create_dns_view update_dns_view delete_dns_view)
+  @operator_operations ~w(create_dns_view_resource create_forward_zone)
   @target_operations ~w(confirm_target set_service_run_state)
   @operations ~w(set_worker_enrollment create_worker update_worker create_zone update_zone delete_zone confirm_zone put_service create_service update_service assign unassign set_zone_assignments) ++
+                @operator_operations ++
                 @target_operations ++
                 @task_operations ++
                 @backup_operations ++ @dns_acl_operations ++ @dns_view_operations
@@ -46,6 +48,7 @@ defmodule YellowDog.Management.Domain do
   def mutate(operation, params, actor, idempotency_key, opts)
       when is_binary(operation) and is_map(params) do
     with :ok <- bounded(operation, @operations, "operation"),
+         :ok <- operation_source(operation, opts),
          :ok <- bounded(actor, 1..128, "actor"),
          :ok <- bounded(idempotency_key, 1..128, "idempotency_key"),
          :ok <- authorize_context(opts) do
@@ -356,6 +359,14 @@ defmodule YellowDog.Management.Domain do
     end)
   end
 
+  # The legacy development route also dispatches by operation name. These
+  # provisioning commands are reserved for a local release operator.
+  defp operation_source(operation, opts) do
+    if operation in @operator_operations and Keyword.has_key?(opts, :caller),
+      do: {:error, error("forbidden", "Local operator command")},
+      else: :ok
+  end
+
   defp authorize_context(opts) do
     case Keyword.fetch(opts, :caller) do
       {:ok, caller} -> YellowDog.Management.Access.authorize(caller, Keyword.fetch!(opts, :scope))
@@ -504,8 +515,22 @@ defmodule YellowDog.Management.Domain do
   defp dispatch(operation, params) when operation in @dns_acl_operations,
     do: DnsAcls.dispatch(operation, params)
 
-  defp dispatch(operation, params) when operation in @dns_view_operations,
-    do: DnsViews.dispatch(operation, params)
+  defp dispatch(operation, params)
+       when operation in @dns_view_operations or operation == "create_dns_view_resource",
+       do: DnsViews.dispatch(operation, params)
+
+  defp dispatch("create_forward_zone", params) do
+    zone = ForwardZones.create!(params)
+
+    %{
+      "id" => zone.id,
+      "revision" => zone.revision,
+      "name" => zone.name,
+      "forwarders" => zone.forwarders,
+      "view_id" => DnsViews.zone_view_id(zone.dns_view_id),
+      "worker_ids" => zone.worker_ids
+    }
+  end
 
   defp dispatch("set_worker_enrollment", params) do
     allowed_keys(params, ~w(allow_anonymous))

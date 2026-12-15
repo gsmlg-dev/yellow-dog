@@ -45,25 +45,27 @@ defmodule YellowDog.Management.ForwardZones do
     end
   end
 
-  def create(caller, params) do
-    write(caller, fn ->
-      {zone, worker_ids} = input!(params, Map.has_key?(params, "view_id"))
-      workers = lock_workers!(worker_ids)
-      view_id = DnsViews.lock_zone_view!(Map.get(params, "view_id", "fallback"))
-      DnsViews.validate_zone_workers!(view_id, worker_ids)
-      validate_assignments!(zone, view_id, worker_ids, nil)
+  def create(caller, params), do: write(caller, fn -> create!(params) end)
 
-      saved =
-        Repo.insert!(%ForwardZone{
-          name: zone["name"],
-          forwarders: zone["forwarders"],
-          dns_view_id: view_id
-        })
+  @doc false
+  def create!(params) do
+    true = Repo.in_transaction?()
+    {zone, worker_ids} = input!(params, Map.has_key?(params, "view_id"))
+    workers = lock_workers!(worker_ids)
+    view_id = DnsViews.lock_zone_view!(Map.get(params, "view_id", "fallback"))
+    DnsViews.validate_zone_workers!(view_id, worker_ids)
+    validate_assignments!(zone, view_id, worker_ids, nil)
 
-      assign_workers(saved.id, worker_ids)
-      bump_workers(workers)
-      %{saved | worker_ids: worker_ids}
-    end)
+    saved =
+      Repo.insert!(%ForwardZone{
+        name: zone["name"],
+        forwarders: zone["forwarders"],
+        dns_view_id: view_id
+      })
+
+    assign_workers(saved.id, worker_ids)
+    bump_workers(workers)
+    %{saved | worker_ids: worker_ids}
   end
 
   def update(caller, id, expected_revision, params) do
@@ -280,5 +282,6 @@ defmodule YellowDog.Management.ForwardZones do
     )
   end
 
-  defp abort(code, message), do: Repo.rollback(%{code: code, message: message})
+  defp abort(code, message),
+    do: throw({:management_abort, %{code: code, message: message, details: %{}}})
 end

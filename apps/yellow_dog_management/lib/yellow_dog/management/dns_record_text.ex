@@ -21,6 +21,15 @@ defmodule YellowDog.Management.DnsRecordText do
   def format(%{"type" => "TXT", "data" => %{"strings" => strings}}),
     do: Enum.map_join(strings, " ", &quoted_txt/1)
 
+  def format(%{"type" => "SRV", "data" => data}),
+    do: Enum.map_join(~w(priority weight port target), " ", &Map.fetch!(data, &1))
+
+  def format(%{"type" => "CAA", "data" => data}),
+    do: "#{data["flags"]} #{data["tag"]} #{quoted_txt(data["value"])}"
+
+  def format(%{"type" => type, "data" => data}) when type in ~w(HTTPS SVCB),
+    do: String.trim_trailing("#{data["priority"]} #{data["target"]} #{data["params"]}")
+
   defp quoted_txt(value) do
     escaped =
       for <<byte <- value>>, into: "" do

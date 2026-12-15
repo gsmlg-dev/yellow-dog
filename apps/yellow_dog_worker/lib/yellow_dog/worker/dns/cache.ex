@@ -56,7 +56,7 @@ defmodule YellowDog.Worker.Dns.Cache do
         answers: answers,
         authority: authority
       }) do
-    case entry_ttl(cache, rcode, answers, authority) do
+    case entry_ttl(cache, rcode, answers, authority, type) do
       ttl when is_integer(ttl) and ttl > 0 ->
         now = cache.clock.()
         capped = fn r -> %{r | ttl: min(r.ttl, cache.max_ttl)} end
@@ -82,20 +82,24 @@ defmodule YellowDog.Worker.Dns.Cache do
 
   defp key(cache, name, type), do: {cache.namespace, String.downcase(name), type}
 
-  defp entry_ttl(cache, 0, [_ | _] = answers, _authority),
-    do: min(answers |> Enum.map(& &1.ttl) |> Enum.min(), cache.max_ttl)
+  defp entry_ttl(cache, rcode, answers, authority, type) when rcode in [0, 3] do
+    soa = Enum.find(authority, &(&1.type.value == <<6::16>>))
+    aliases_only? = type != 5 and Enum.all?(answers, &(&1.type.value == <<5::16>>))
+    answer_ttls = Enum.map(answers, & &1.ttl)
 
-  defp entry_ttl(cache, rcode, _answers, authority) when rcode in [0, 3] do
-    case Enum.find(authority, &(to_string(&1.type) == "SOA")) do
-      %Record{ttl: ttl, data: %{data: {_, _, _, _, _, _, minimum}}} ->
-        Enum.min([ttl, minimum, cache.negative_ttl_cap, cache.max_ttl])
+    case {rcode == 3 or aliases_only?, soa} do
+      {true, %Record{ttl: ttl, data: %{data: {_, _, _, _, _, _, minimum}}}} ->
+        Enum.min([ttl, minimum, cache.negative_ttl_cap, cache.max_ttl | answer_ttls])
+
+      {false, _} when answers != [] ->
+        Enum.min([cache.max_ttl | answer_ttls])
 
       _ ->
         nil
     end
   end
 
-  defp entry_ttl(_, _, _, _), do: nil
+  defp entry_ttl(_, _, _, _, _), do: nil
 
   # Amortized: the scan only runs when the table overflows, and then trims it to
   # 90% of max_entries (expired first, then oldest), so most puts do no scanning.

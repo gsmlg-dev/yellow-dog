@@ -122,4 +122,47 @@ defmodule YellowDog.Worker.Dns.UpstreamTest do
     server = start(fn _ -> <<1, 2, 3>> end)
     assert {:error, :malformed} = Upstream.query(server, "example.com", 1, [])
   end
+
+  test "UDP and TCP fallback share one timeout budget" do
+    server =
+      start(fn q, {transport, _peer} ->
+        case transport do
+          :udp ->
+            Process.sleep(140)
+            reply(q, [], %{tc: 1})
+
+          :tcp ->
+            Process.sleep(400)
+            :drop
+        end
+      end)
+
+    {elapsed, result} =
+      :timer.tc(fn ->
+        Upstream.query(server, "example.com", 1, timeout: 200)
+      end)
+
+    assert result == {:error, :timeout}
+    assert elapsed < 300_000
+  end
+
+  test "TCP fallback uses the upstream IPv6 address family" do
+    ip = {0, 0, 0, 0, 0, 0, 0, 1}
+
+    {:ok, server} =
+      FakeDnsServer.start_link(ip, 0, fn q, {transport, _peer} ->
+        case transport do
+          :udp -> reply(q, [], %{tc: 1})
+          :tcp -> reply(q, [a_record("example.com", 8)])
+        end
+      end)
+
+    assert {:ok, %Message{anlist: [%{data: %{data: {10, 0, 0, 8}}}]}} =
+             Upstream.query({ip, FakeDnsServer.port(server)}, "example.com", 1, [])
+  end
+
+  test "a truncated TCP answer is an upstream failure" do
+    server = start(fn q -> reply(q, [], %{tc: 1}) end)
+    assert {:error, :truncated} = Upstream.query(server, "example.com", 1, [])
+  end
 end

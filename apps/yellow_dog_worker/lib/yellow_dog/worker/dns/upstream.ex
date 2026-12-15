@@ -13,12 +13,14 @@ defmodule YellowDog.Worker.Dns.Upstream do
   def query({ip, port}, name, type, opts \\ []) do
     rd = Keyword.get(opts, :rd, true)
     timeout = Keyword.get(opts, :timeout, @default_timeout)
+    deadline = System.monotonic_time(:millisecond) + timeout
     id = :crypto.strong_rand_bytes(2)
     packet = build(id, name, type, rd)
 
-    with {:ok, wire} <- udp(ip, port, packet, timeout),
+    with {:ok, timeout} <- remaining(deadline),
+         {:ok, wire} <- udp(ip, port, packet, timeout),
          {:ok, msg} <- parse(wire, id, name, type) do
-      if msg.header.tc == 1, do: tcp(ip, port, packet, timeout, id, name, type), else: {:ok, msg}
+      if msg.header.tc == 1, do: tcp(ip, port, packet, deadline, id, name, type), else: {:ok, msg}
     end
   end
 
@@ -37,14 +39,20 @@ defmodule YellowDog.Worker.Dns.Upstream do
 
   defp udp(ip, port, packet, timeout), do: Abyss.Client.send_recv(ip, port, packet, timeout)
 
-  defp tcp(ip, port, packet, timeout, id, name, type) do
-    opts = [:binary, active: false, packet: 2]
+  defp tcp(ip, port, packet, deadline, id, name, type) do
+    family = if tuple_size(ip) == 8, do: :inet6, else: :inet
+    opts = [:binary, family, active: false, packet: 2, send_timeout_close: true]
 
-    with {:ok, sock} <- :gen_tcp.connect(ip, port, opts, timeout) do
+    with {:ok, timeout} <- remaining(deadline),
+         {:ok, sock} <- :gen_tcp.connect(ip, port, opts, timeout) do
       try do
-        with :ok <- :gen_tcp.send(sock, packet),
-             {:ok, wire} <- :gen_tcp.recv(sock, 0, timeout) do
-          parse(wire, id, name, type)
+        with {:ok, timeout} <- remaining(deadline),
+             :ok <- :inet.setopts(sock, send_timeout: timeout),
+             :ok <- :gen_tcp.send(sock, packet),
+             {:ok, timeout} <- remaining(deadline),
+             {:ok, wire} <- :gen_tcp.recv(sock, 0, timeout),
+             {:ok, message} <- parse(wire, id, name, type) do
+          if message.header.tc == 0, do: {:ok, message}, else: {:error, :truncated}
         end
       after
         :gen_tcp.close(sock)
@@ -56,7 +64,7 @@ defmodule YellowDog.Worker.Dns.Upstream do
     msg = Message.from_iodata(wire)
 
     case msg do
-      %Message{header: %{id: ^id, qr: 1}, qdlist: [q]} ->
+      %Message{header: %{id: ^id, qr: 1, opcode: %{value: <<0::4>>}}, qdlist: [q]} ->
         if same_question?(q, name, type), do: {:ok, msg}, else: {:error, :mismatch}
 
       %Message{} ->
@@ -72,5 +80,12 @@ defmodule YellowDog.Worker.Dns.Upstream do
     norm = fn n -> n |> to_string() |> String.trim_trailing(".") |> String.downcase() end
 
     norm.(q.name) == norm.(name) and q.type.value == <<type::16>> and q.class.value == <<1::16>>
+  end
+
+  defp remaining(deadline) do
+    case deadline - System.monotonic_time(:millisecond) do
+      timeout when timeout > 0 -> {:ok, timeout}
+      _ -> {:error, :timeout}
+    end
   end
 end

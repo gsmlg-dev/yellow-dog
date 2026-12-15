@@ -15,7 +15,11 @@ defmodule YellowDog.Worker.Dns.Resolver do
     "PTR" => 12,
     "MX" => 15,
     "TXT" => 16,
-    "AAAA" => 28
+    "AAAA" => 28,
+    "SRV" => 33,
+    "SVCB" => 64,
+    "HTTPS" => 65,
+    "CAA" => 257
   }
   @max_cname_hops 16
   @max_udp 1232
@@ -118,14 +122,21 @@ defmodule YellowDog.Worker.Dns.Resolver do
 
   defp respond(query, question, context, transport, client_ip) do
     policy = select_policy(context.query_policy, client_ip)
+    opts = Enum.filter(query.arlist, &(&1.type.value == <<41::16>>))
 
     result =
       cond do
         query.header.opcode.value != <<0::4>> ->
-          {4, 0, 0, [], []}
+          {4, 0, 0, [], [], []}
 
         policy == nil or question.class.value != <<1::16>> ->
-          {5, 0, 0, [], []}
+          {5, 0, 0, [], [], []}
+
+        length(opts) > 1 ->
+          {1, 0, 0, [], [], []}
+
+        Enum.any?(opts, &(rem(div(&1.ttl, 65_536), 256) != 0)) ->
+          {16, 0, 0, [], [], []}
 
         true ->
           query
@@ -138,16 +149,22 @@ defmodule YellowDog.Worker.Dns.Resolver do
 
   defp resolve(query, question, context, policy) do
     name = question.name |> to_string() |> String.downcase()
+    zones = Map.get(context.zones, view_id(policy.scope), context.zones[nil])
+    state = %{query: query, context: context, policy: policy, zones: zones}
+    resolve_name(name, question.type.value, state, @max_cname_hops)
+  end
+
+  defp resolve_name(_name, _type, _state, 0), do: {2, 1, 0, [], [], []}
+
+  defp resolve_name(name, <<type::16>> = wire_type, state, hops) do
+    %{context: context, policy: policy, query: query, zones: zones} = state
     key = String.trim_trailing(name, ".")
-    <<type::16>> = question.type.value
-    view_id = view_id(policy.scope)
-    zones = Map.get(context.zones, view_id, context.zones[nil])
 
     cond do
-      zone = matching_zone(name, zones) ->
-        authoritative(zone, name, question.type.value, zones, @max_cname_hops)
+      zone = authoritative_zone(name, wire_type, zones) ->
+        authoritative(zone, name, wire_type, state, hops)
 
-      servers = forward_servers(key, context.forward_zones, view_id) ->
+      servers = forward_servers(key, context.forward_zones, view_id(policy.scope)) ->
         cache = Cache.scoped(context.cache, {:forward, policy.scope})
 
         upstream(cache, key, type, fn ->
@@ -165,7 +182,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
         end)
 
       true ->
-        {5, 0, 0, [], []}
+        {5, 0, 0, [], [], []}
     end
   end
 
@@ -174,8 +191,10 @@ defmodule YellowDog.Worker.Dns.Resolver do
 
   defp recursion_available(result, %{scope: :legacy}), do: result
 
-  defp recursion_available({rcode, aa, _ra, answers, authority}, %{recursion: recursion}) do
-    {rcode, aa, if(recursion, do: 1, else: 0), answers, authority}
+  defp recursion_available({rcode, aa, _ra, answers, authority, additional}, %{
+         recursion: recursion
+       }) do
+    {rcode, aa, if(recursion, do: 1, else: 0), answers, authority, additional}
   end
 
   defp query_policy(%{"views" => views}) do
@@ -194,36 +213,73 @@ defmodule YellowDog.Worker.Dns.Resolver do
     if Acl.allowed?(acl, ip), do: %{scope: :legacy, recursion: recursion}
   end
 
-  defp authoritative(_zone, _name, _type, _zones, 0), do: {2, 1, 0, [], []}
+  defp authoritative(zone, name, type, state, hops) do
+    case delegation(zone, name) do
+      {^name, _ns} when type == <<43::16>> ->
+        # DS belongs to the parent side of a zone cut. This unsigned zone
+        # therefore returns its absence with the parent's SOA.
+        {0, 1, 0, [], negative_soa(zone.soa), []}
 
-  defp authoritative(zone, name, type, zones, hops) do
+      {cut, ns} ->
+        {0, 0, 0, [], ns, glue(zone, cut, ns)}
+
+      nil ->
+        authoritative_records(zone, name, type, state, hops)
+    end
+  end
+
+  defp authoritative_records(zone, name, type, state, hops) do
     {records, name_exists?} = records_at(zone, name)
 
     case records do
       [] ->
-        {if(name_exists?, do: 0, else: 3), 1, 0, [], negative_soa(zone.soa)}
+        {if(name_exists?, do: 0, else: 3), 1, 0, [], negative_soa(zone.soa), []}
 
       [%{type: %{value: <<5::16>>}, data: %{data: target}} = cname]
       when type not in [<<5::16>>, <<255::16>>] ->
-        target = to_string(target)
+        target = target |> to_string() |> String.downcase()
 
-        case matching_zone(target, zones) do
-          nil ->
-            {0, 1, 0, [cname], []}
+        result =
+          if not is_nil(matching_zone(target, state.zones)) or
+               (state.policy.recursion and state.query.header.rd == 1) do
+            resolve_name(target, type, state, hops - 1)
+          else
+            {0, 0, 0, [], [], []}
+          end
 
-          target_zone ->
-            {rcode, aa, ra, answers, authority} =
-              authoritative(target_zone, target, type, zones, hops - 1)
-
-            {rcode, aa, ra, if(rcode == 2, do: [], else: [cname | answers]), authority}
-        end
+        {rcode, _aa, ra, answers, authority, additional} = result
+        answers = if rcode == 2, do: [], else: [cname | answers]
+        # AA describes the original question owner, whose CNAME is local.
+        {rcode, 1, ra, answers, authority, additional}
 
       records ->
         matching = Enum.filter(records, &(&1.type.value == type or type == <<255::16>>))
         authority = if matching == [], do: negative_soa(zone.soa), else: []
-        {0, 1, 0, matching, authority}
+        {0, 1, 0, matching, authority, []}
     end
   end
+
+  defp delegation(zone, name) do
+    Enum.find(zone.delegations, fn {cut, _ns} -> within?(name, cut) end)
+  end
+
+  defp glue(zone, cut, ns) do
+    ns
+    |> Enum.map(&to_string(&1.data.data))
+    |> Enum.uniq()
+    |> Enum.flat_map(fn host ->
+      if within?(host, zone.name) and
+           (delegation(zone, host) == nil or elem(delegation(zone, host), 0) == cut) do
+        zone.by_name
+        |> Map.get(host, [])
+        |> Enum.filter(&(&1.type.value in [<<1::16>>, <<28::16>>]))
+      else
+        []
+      end
+    end)
+  end
+
+  defp within?(name, zone), do: name == zone or String.ends_with?(name, "." <> zone)
 
   defp records_at(zone, name) do
     if MapSet.member?(zone.nodes, name) do
@@ -259,10 +315,10 @@ defmodule YellowDog.Worker.Dns.Resolver do
 
     case result do
       {:ok, %{rcode: rcode, answers: answers, authority: authority}} ->
-        {rcode, 0, 1, answers, authority}
+        {rcode, 0, 1, answers, authority, []}
 
       _ ->
-        {2, 0, 1, [], []}
+        {2, 0, 1, [], [], []}
     end
   end
 
@@ -284,7 +340,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
     ArgumentError -> :ok
   end
 
-  defp encode(query, question, {rcode, aa, ra, answers, authority}, transport) do
+  defp encode(query, question, {rcode, aa, ra, answers, authority, additional}, transport) do
     opt = Enum.find(query.arlist, &(&1.type.value == <<41::16>>))
 
     header = %{
@@ -294,21 +350,30 @@ defmodule YellowDog.Worker.Dns.Resolver do
         tc: 0,
         ra: ra,
         ad: 0,
-        rcode: DNS.Message.RCode.new(rcode),
+        rcode: DNS.Message.RCode.new(rem(rcode, 16)),
         qdcount: 1,
         ancount: length(answers),
         nscount: length(authority),
-        arcount: if(opt, do: 1, else: 0)
+        arcount: length(additional) + if(opt, do: 1, else: 0)
     }
 
-    edns = if opt, do: DNS.to_iodata(EDNS0.new({@max_udp, 0, 0, 0, 0, []})), else: <<>>
-    message = %Message{header: header, qdlist: [question], anlist: answers, nslist: authority}
+    edns =
+      if opt, do: DNS.to_iodata(EDNS0.new({@max_udp, div(rcode, 16), 0, 0, 0, []})), else: <<>>
+
+    message = %Message{
+      header: header,
+      qdlist: [question],
+      anlist: answers,
+      nslist: authority,
+      arlist: additional
+    }
+
     wire = DNS.to_iodata(message) <> edns
 
     limit = if transport == :udp, do: udp_limit(opt), else: 65_535
 
     if byte_size(wire) > limit do
-      header = %{header | tc: 1, ancount: 0, nscount: 0}
+      header = %{header | tc: 1, ancount: 0, nscount: 0, arcount: if(opt, do: 1, else: 0)}
       DNS.to_iodata(%Message{header: header, qdlist: [question]}) <> edns
     else
       wire
@@ -390,6 +455,24 @@ defmodule YellowDog.Worker.Dns.Resolver do
     end)
   end
 
+  # Even when the child is hosted locally, its DS is answered by the parent.
+  defp authoritative_zone(name, <<43::16>>, zones) do
+    zones
+    |> Enum.filter(fn {_apex, zone} ->
+      case delegation(zone, name) do
+        {^name, _ns} -> true
+        _ -> false
+      end
+    end)
+    |> Enum.max_by(fn {apex, _zone} -> byte_size(apex) end, fn -> nil end)
+    |> case do
+      nil -> matching_zone(name, zones)
+      {_apex, zone} -> zone
+    end
+  end
+
+  defp authoritative_zone(name, _type, zones), do: matching_zone(name, zones)
+
   defp matching_zone(name, zones) do
     zones
     |> Enum.filter(fn {zone_name, _} ->
@@ -408,17 +491,26 @@ defmodule YellowDog.Worker.Dns.Resolver do
       by_name = Enum.group_by(rr, &(&1.name |> to_string() |> String.downcase()))
       soa = Enum.filter(Map.get(by_name, name, []), &(&1.type.value == <<6::16>>))
 
-      delegation? = Enum.any?(rr, &(&1.type.value == <<2::16>> and to_string(&1.name) != name))
+      delegations =
+        by_name
+        |> Enum.flat_map(fn {owner, records} ->
+          ns = Enum.filter(records, &(&1.type.value == <<2::16>>))
+          if owner != name and ns != [], do: [{owner, ns}], else: []
+        end)
+        |> Enum.sort_by(fn {owner, _ns} -> byte_size(owner) end)
 
-      if delegation? do
-        {:error, {:unsupported_delegation, name}}
-      else
-        if length(soa) == 1 do
-          nodes = Map.keys(by_name) |> Enum.flat_map(&[&1 | ancestors(&1)]) |> MapSet.new()
-          {:ok, name, %{by_name: by_name, nodes: nodes, soa: soa}}
-        else
+      cond do
+        Enum.any?(delegations, fn {owner, _ns} -> String.starts_with?(owner, "*.") end) ->
+          {:error, {:unsupported_delegation, name}}
+
+        length(soa) != 1 ->
           {:error, {:invalid_soa, name}}
-        end
+
+        true ->
+          nodes = Map.keys(by_name) |> Enum.flat_map(&[&1 | ancestors(&1)]) |> MapSet.new()
+
+          {:ok, name,
+           %{name: name, by_name: by_name, nodes: nodes, soa: soa, delegations: delegations}}
       end
     end
   end
@@ -473,6 +565,25 @@ defmodule YellowDog.Worker.Dns.Resolver do
     do: {:ok, Data.MX.new({preference, exchange})}
 
   defp build_data("TXT", %{"strings" => strings}), do: {:ok, Data.TXT.new(strings)}
+
+  defp build_data("SRV", %{
+         "priority" => priority,
+         "weight" => weight,
+         "port" => port,
+         "target" => target
+       }),
+       do: {:ok, Data.SRV.new({priority, weight, port, target})}
+
+  defp build_data("CAA", %{"flags" => flags, "tag" => tag, "value" => value}),
+    do: {:ok, Data.CAA.new({flags, tag, value})}
+
+  defp build_data(type, %{"priority" => priority, "target" => target, "params" => params})
+       when type in ~w(SVCB HTTPS) do
+    with {:ok, _canonical, wire} <- YellowDog.ConfigSpec.SvcParams.parse(params) do
+      module = if type == "HTTPS", do: Data.HTTPS, else: Data.SVCB
+      {:ok, module.new({priority, Domain.new(target), wire})}
+    end
+  end
 
   defp build_data("AAAA", %{"address" => address}) do
     case :inet.parse_strict_address(String.to_charlist(address)) do

@@ -911,7 +911,7 @@ defmodule YellowDog.Worker.ServiceManagerTest do
         records ++
           [
             %{
-              "name" => "child.example.com.",
+              "name" => "*.child.example.com.",
               "type" => "NS",
               "ttl" => 300,
               "data" => %{"host" => "ns1.example.com."}

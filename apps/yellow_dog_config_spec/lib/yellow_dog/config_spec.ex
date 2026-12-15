@@ -11,7 +11,7 @@ defmodule YellowDog.ConfigSpec do
   @max_services 64
   @max_resources 256
   @max_records 1_024
-  @record_types ~w(SOA NS A AAAA CNAME MX TXT PTR)
+  @record_types ~w(SOA NS A AAAA CNAME MX TXT PTR SRV CAA HTTPS SVCB)
   @max_txt_strings 255
   @max_allow_query 128
   @max_views 128
@@ -527,7 +527,47 @@ defmodule YellowDog.ConfigSpec do
     end
   end
 
+  defp record_data("SRV", data, path) when is_map(data) do
+    with :ok <- shape(data, ~w(priority weight port target), [], path),
+         {:ok, priority} <- integer(data["priority"], 0, 65_535, path ++ ["priority"]),
+         {:ok, weight} <- integer(data["weight"], 0, 65_535, path ++ ["weight"]),
+         {:ok, port} <- integer(data["port"], 0, 65_535, path ++ ["port"]),
+         {:ok, target} <- service_target(data["target"], path ++ ["target"]) do
+      {:ok, %{"priority" => priority, "weight" => weight, "port" => port, "target" => target}}
+    end
+  end
+
+  defp record_data("CAA", data, path) when is_map(data) do
+    with :ok <- shape(data, ~w(flags tag value), [], path),
+         {:ok, flags} <- integer(data["flags"], 0, 255, path ++ ["flags"]),
+         true <- is_binary(data["tag"]) and Regex.match?(~r/\A[a-zA-Z0-9]{1,15}\z/, data["tag"]),
+         true <-
+           is_binary(data["value"]) and byte_size(data["value"]) <= 4096 and
+             String.valid?(data["value"]) and not String.contains?(data["value"], <<0>>) do
+      {:ok, %{"flags" => flags, "tag" => String.downcase(data["tag"]), "value" => data["value"]}}
+    else
+      {:error, _} = error -> error
+      _ -> err(path, :invalid_record, "CAA requires an alphanumeric tag and bounded UTF-8 value")
+    end
+  end
+
+  defp record_data(type, data, path) when type in ~w(HTTPS SVCB) and is_map(data) do
+    with :ok <- shape(data, ~w(priority target params), [], path),
+         {:ok, priority} <- integer(data["priority"], 0, 65_535, path ++ ["priority"]),
+         {:ok, target} <- service_target(data["target"], path ++ ["target"]),
+         {:ok, params, _wire} <- YellowDog.ConfigSpec.SvcParams.parse(data["params"]),
+         true <- priority != 0 or params == "" do
+      {:ok, %{"priority" => priority, "target" => target, "params" => params}}
+    else
+      {:error, _} = error -> error
+      _ -> err(path, :invalid_record, "invalid SVCB parameters or nonempty AliasMode parameters")
+    end
+  end
+
   defp record_data(_, _, path), do: err(path, :invalid_type, "invalid record data")
+
+  defp service_target(".", _path), do: {:ok, "."}
+  defp service_target(target, path), do: domain(target, path)
 
   defp mx_exchange(".", 0, _path), do: {:ok, "."}
   defp mx_exchange(exchange, _preference, path), do: domain(exchange, path)

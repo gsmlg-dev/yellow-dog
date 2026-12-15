@@ -128,6 +128,20 @@ defmodule YellowDog.Management.CloudDnsTest do
 
   test "cloud import creates within its View and leaves the same-name fallback zone intact",
        %{caller: caller} do
+    service_sets = %{
+      {"_sip._tcp." <> @name, "SRV"} => rr("10 20 5060 sip.example."),
+      {@name, "CAA"} => rr(~s(0 issue "ca.example")),
+      {@name, "HTTPS"} => rr(~s(1 . alpn="h3,h2")),
+      {"_svc." <> @name, "SVCB"} => rr("0 alias.example.")
+    }
+
+    Agent.update(
+      Provider,
+      &update_in(&1.zones[@remote_id].rrsets, fn sets ->
+        Map.merge(sets, service_sets)
+      end)
+    )
+
     fallback = create_zone(@name, [record(@a, "192.0.2.99")])
     worker = mutate("create_worker", %{"id" => "cloud-member", "name" => "Cloud Member"})
     mutate("put_service", DomainFixtures.service(worker["id"], worker["revision"], "stopped"))
@@ -155,6 +169,15 @@ defmodule YellowDog.Management.CloudDnsTest do
     assert imported["id"] != fallback["id"]
     assert [%{"zone_id" => id}] = Domain.list_assignments(worker["id"])
     assert id == imported["id"]
+    assert {:ok, %{"plan" => plan}} = Domain.preview_target(worker["id"])
+    assert [%{"id" => ^id, "view_id" => scope, "content" => content}] = plan["resources"]
+    assert scope == view["id"]
+    assert Enum.sort(content["records"]) == Enum.sort(imported["records"])
+    local = CloudDns.Records.local(@name, content["records"])
+    for {key, set} <- service_sets, do: assert(local[key] == Map.delete(set, :protected))
+    assert {:ok, toml} = YellowDog.ConfigSpec.encode(plan)
+    assert {:ok, ^plan} = YellowDog.ConfigSpec.decode(toml)
+    assert {:error, %{code: "not_found"}} = Domain.get_target(worker["id"])
     assert {:ok, ^fallback} = Domain.get_zone(fallback["id"])
     assert writes() == []
   end
@@ -220,6 +243,83 @@ defmodule YellowDog.Management.CloudDnsTest do
 
     assert %{after: nil} = Enum.find(changes, &(&1.key == @old))
     assert {:ok, %{rrsets: %{@protected => %{protected: true}}}} = Provider.fetch(@remote_id, %{})
+  end
+
+  test "first import keeps identical mail mirrors and drops existing proxied origins", %{
+    caller: caller
+  } do
+    mx = {@name, "MX"}
+    mail = %{ttl: 300, values: ["10 mail.example."], protected: true, mirror: true}
+    Agent.update(Provider, &put_in(&1.zones[@remote_id].rrsets[mx], mail))
+    {:ok, [record]} = CloudDns.Records.to_records(%{mx => mail})
+    original = create_zone(@name, [record, record(@protected, "192.0.2.3")])
+
+    binding = pull(caller, import_binding(caller))
+    assert binding.zone_id == original["id"]
+    assert {:ok, zone} = Domain.get_zone(binding.zone_id)
+    assert record in zone["records"]
+    refute record(@protected, "192.0.2.3") in zone["records"]
+    assert {:ok, %{rows: []}} = CloudDns.preview(caller, binding.id, :pull)
+    assert writes() == []
+  end
+
+  test "a protected mail mirror participates in pull, verification and no-op review only", %{
+    caller: caller
+  } do
+    mx = {@name, "MX"}
+    mail = %{ttl: 300, values: ["10 mail.example."], protected: true, mirror: true}
+    Agent.update(Provider, &put_in(&1.zones[@remote_id].rrsets[mx], mail))
+    binding = pull(caller, import_binding(caller))
+    assert {:ok, zone} = Domain.get_zone(binding.zone_id)
+
+    assert Enum.any?(
+             zone["records"],
+             &(&1["type"] == "MX" and &1["data"]["exchange"] == "mail.example.")
+           )
+
+    assert {:ok, %{rows: [], protected: protected}} = CloudDns.preview(caller, binding.id, :pull)
+    assert mx in protected
+    pull(caller, binding)
+    assert {:ok, ^zone} = Domain.get_zone(binding.zone_id)
+
+    updated = update_zone(zone, [record(@a, "192.0.2.44"), record(@old, "192.0.2.2")])
+    confirm_zone(updated)
+    assert {:ok, %{blocked?: false} = review} = CloudDns.preview(caller, binding.id, :push)
+    assert {:ok, _} = CloudDns.confirm(caller, binding.id, :push, review.stamp)
+    assert [[%{key: @a}]] = writes()
+    assert {:ok, %{rows: []}} = CloudDns.preview(caller, binding.id, :pull)
+
+    Agent.update(Provider, &put_in(&1.zones[@remote_id].rrsets[mx].values, ["20 next.example."]))
+    assert {:ok, %{blocked?: true} = blocked} = CloudDns.preview(caller, binding.id, :push)
+    assert {:error, :pull_first} = CloudDns.confirm(caller, binding.id, :push, blocked.stamp)
+    pull(caller, binding)
+    assert {:ok, changed} = Domain.get_zone(binding.zone_id)
+
+    assert Enum.any?(
+             changed["records"],
+             &(&1["type"] == "MX" and &1["data"]["exchange"] == "next.example.")
+           )
+
+    assert [[%{key: @a}]] = writes()
+  end
+
+  test "reviewed pull removes stale origin data when a formerly ordinary set becomes proxied", %{
+    caller: caller
+  } do
+    binding = pull(caller, import_binding(caller))
+    {:ok, zone} = Domain.get_zone(binding.zone_id)
+    confirm_zone(zone)
+    Agent.update(Provider, &put_in(&1.zones[@remote_id].rrsets[@a].protected, true))
+    assert {:ok, %{blocked?: true}} = CloudDns.preview(caller, binding.id, :push)
+
+    assert {:ok, %{rows: [%{key: @a, remote: nil, state: :cloud_change}]} = review} =
+             CloudDns.preview(caller, binding.id, :pull)
+
+    assert {:ok, _} = CloudDns.confirm(caller, binding.id, :pull, review.stamp)
+    assert {:ok, changed} = Domain.get_zone(binding.zone_id)
+    assert a_records(changed) == [record(@old, "192.0.2.2")]
+    assert {:ok, %{rows: []}} = CloudDns.preview(caller, binding.id, :pull)
+    assert writes() == []
   end
 
   test "creation refuses an existing cloud zone, and a new zone is seeded only after review", %{

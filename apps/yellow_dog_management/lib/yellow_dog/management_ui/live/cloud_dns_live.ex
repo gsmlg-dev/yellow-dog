@@ -498,6 +498,7 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
   defp state(:cloud_change), do: "Cloud change"
   defp state(:conflict), do: "Conflict"
   defp state(:protected), do: "Protected"
+  defp state(:mirror), do: "Provider-managed · pull only"
 
   defp rrset(nil), do: "—"
   defp rrset(rrset), do: "TTL #{rrset.ttl} · #{Enum.join(rrset.values, ", ")}"

@@ -269,7 +269,141 @@ defmodule YellowDog.Worker.Dns.RecursorTest do
     assert Enum.all?(servers, fn {_, {_, _, _, _}, {_, _, _, _, _, _, _, _}} -> true end)
   end
 
+  test "non-authoritative answers and negatives fail over to another nameserver" do
+    for {rcode, answers, authority} <- [
+          {0, [www()], []},
+          {0, [rr("www.example.test", 5, "other.example.test.")], []},
+          {3, [], [soa("example.test")]},
+          {0, [], [soa("example.test")]}
+        ] do
+      bad =
+        single_server(fn q ->
+          message = Message.from_iodata(reply(q, rcode, answers, authority))
+          DNS.to_iodata(%{message | header: %{message.header | aa: 0}})
+        end)
+
+      good = single_server(fn q -> reply(q, 0, [www()]) end)
+
+      assert {:ok, %{rcode: 0, answers: [answer]}} =
+               Recursor.resolve("www.example.test", 1, root_hints: [bad, good])
+
+      assert answer.data.data == {192, 0, 2, 80}
+    end
+  end
+
+  test "a contradictory NXDOMAIN with positive data and a wrong-class answer are lame" do
+    for answers <- [[www()], [%{www() | class: DNS.Class.new(3)}]] do
+      rcode = if hd(answers).class.value == <<1::16>>, do: 3, else: 0
+      bad = single_server(fn q -> reply(q, rcode, answers) end)
+      good = single_server(fn q -> reply(q, 0, [www()]) end)
+      owner = self()
+
+      checked =
+        single_server(fn q ->
+          send(owner, :valid_server)
+          reply(q, 0, [www()])
+        end)
+
+      assert {:ok, %{rcode: 0, answers: [_]}} =
+               Recursor.resolve("www.example.test", 1, root_hints: [bad, checked, good])
+
+      assert_receive :valid_server
+    end
+  end
+
+  test "a CNAME and authoritative terminal negative are returned without a redundant lookup" do
+    owner = self()
+    cname = rr("alias.example.test", 5, "missing.example.test.")
+    soa = soa("example.test")
+    {m, r, s, refresh, retry, expire, _} = soa.data.data
+    soa = Record.new("example.test", 6, 1, 300, {m, r, s, refresh, retry, expire, 5})
+
+    for rcode <- [0, 3] do
+      server =
+        single_server(fn q ->
+          send(owner, :negative_query)
+          reply(q, rcode, [cname], [soa])
+        end)
+
+      assert {:ok, %{rcode: ^rcode, answers: [^cname], authority: [negative]}} =
+               Recursor.resolve("alias.example.test", 1, root_hints: [server])
+
+      assert negative.ttl == 5
+      assert negative.data == soa.data
+      assert_receive :negative_query
+      refute_received :negative_query
+    end
+  end
+
+  test "a cyclic glueless nameserver cannot starve a working sibling", %{opts: opts} do
+    assert {:ok, %{answers: [answer]}} =
+             Recursor.resolve("www.cyclic.test", 1, Keyword.put(opts, :max_steps, 20))
+
+    assert answer.data.data == {192, 0, 2, 82}
+    assert length(assert_rd_zero()) < 20
+  end
+
+  test "a failed cached delegation is refreshed from the roots", %{opts: opts} do
+    cache = Cache.new()
+
+    Cache.put(cache, "example.test", 0x10000 + 2, %{
+      rcode: 0,
+      answers: [rr("example.test", 2, "old.example.test.")],
+      authority: []
+    })
+
+    Cache.put(cache, "old.example.test", 0x10000 + 1, %{
+      rcode: 0,
+      answers: [rr("old.example.test", 1, @tld)],
+      authority: []
+    })
+
+    assert {:ok, %{answers: [answer]}} =
+             Recursor.resolve("www.example.test", 1, Keyword.put(opts, :cache, cache))
+
+    assert answer.data.data == {192, 0, 2, 80}
+    assert Enum.map(queries(), fn {ip, _, _, _} -> ip end) == [@tld, @root, @tld, @leaf]
+  end
+
+  test "a warm delegation preserves both cached address families", %{opts: opts} do
+    ip = {0, 0, 0, 0, 0, 0, 0, 1}
+
+    {:ok, server} =
+      FakeDnsServer.start_link(ip, Keyword.fetch!(opts, :port), fn q ->
+        reply(q, 0, [rr("www.v6.test", 1, {192, 0, 2, 90})])
+      end)
+
+    cache = Cache.new()
+
+    Cache.put(cache, "v6.test", 0x10000 + 2, %{
+      rcode: 0,
+      answers: [rr("v6.test", 2, "ns.v6.test.")],
+      authority: []
+    })
+
+    for {type, address} <- [{1, @tld}, {28, ip}] do
+      Cache.put(cache, "ns.v6.test", 0x10000 + type, %{
+        rcode: 0,
+        answers: [rr("ns.v6.test", type, address)],
+        authority: []
+      })
+    end
+
+    assert {:ok, %{answers: [%{data: %{data: {192, 0, 2, 90}}}]}} =
+             Recursor.resolve("www.v6.test", 1,
+               cache: cache,
+               ipv6: true,
+               root_hints: [],
+               port: FakeDnsServer.port(server)
+             )
+  end
+
   ## fake servers
+
+  defp single_server(handler) do
+    {:ok, pid} = FakeDnsServer.start_link({127, 0, 0, 1}, 0, handler)
+    {{127, 0, 0, 1}, FakeDnsServer.port(pid)}
+  end
 
   defp recorder(test, ip, handler) do
     fn q ->
@@ -313,6 +447,9 @@ defmodule YellowDog.Worker.Dns.RecursorTest do
 
       under?(name, "mixed.test") ->
         referral(q, "mixed.test", [{"ns.dead.test", {127, 0, 0, 13}}, {"ns.other.test", nil}])
+
+      under?(name, "cyclic.test") ->
+        referral(q, "cyclic.test", [{"ns.cyclic.test", nil}, {"ns.other.test", nil}])
 
       under?(name, "ping.test") ->
         referral(q, "ping.test", [{"ns.pong.test", nil}])
@@ -358,7 +495,8 @@ defmodule YellowDog.Worker.Dns.RecursorTest do
       {"www.noglue.test", 1} ->
         reply(q, 0, [rr("www.noglue.test", 1, {192, 0, 2, 81})])
 
-      {name, 1} when name in ["www.sib.test", "www.multi.test", "www.mixed.test"] ->
+      {name, 1}
+      when name in ["www.sib.test", "www.multi.test", "www.mixed.test", "www.cyclic.test"] ->
         reply(q, 0, [rr(name, 1, {192, 0, 2, 82})])
 
       _ ->

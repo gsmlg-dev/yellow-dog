@@ -13,6 +13,7 @@ defmodule YellowDog.Worker.LocalStore do
   alias YellowDog.Worker.{FileOps, TransitionJournal}
 
   @hash ~r/\A[0-9a-f]{64}\z/
+  @lock_release_timeout 500
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
   def recover(pid), do: GenServer.call(pid, :recover)
@@ -307,7 +308,7 @@ defmodule YellowDog.Worker.LocalStore do
   def handle_info(_, state), do: {:noreply, state}
 
   @impl true
-  def terminate(_, state), do: Port.close(state.lock)
+  def terminate(_, state), do: release_lock(state.lock)
 
   defp recover_legacy(state) do
     case read_pointer(state.dir) do
@@ -400,7 +401,7 @@ defmodule YellowDog.Worker.LocalStore do
             Path.join(dir, ".lock"),
             "sh",
             "-c",
-            "printf 'READY\\n'; cat >/dev/null"
+            "printf 'READY\\n'; IFS= read -r command && [ \"$command\" = RELEASE ]"
           ]
         ])
 
@@ -416,6 +417,29 @@ defmodule YellowDog.Worker.LocalStore do
     else
       {:error, :flock_unavailable}
     end
+  end
+
+  defp release_lock(lock) do
+    if Port.info(lock) do
+      # Closing the port only closes its pipes. The external flock process can
+      # still hold the lock until its child exits, so acknowledge actual exit
+      # before allowing a normal Worker restart to complete.
+      true = Port.command(lock, "RELEASE\n")
+
+      receive do
+        {^lock, {:exit_status, 0}} -> :ok
+        {^lock, {:exit_status, code}} -> exit({:lock_release_failed, code})
+      after
+        @lock_release_timeout ->
+          Port.close(lock)
+          exit(:lock_release_timeout)
+      end
+    else
+      :ok
+    end
+  rescue
+    # A lock-lost message can terminate the store after the port has closed.
+    ArgumentError -> :ok
   end
 
   defp install_snapshot(state, hash, toml) do

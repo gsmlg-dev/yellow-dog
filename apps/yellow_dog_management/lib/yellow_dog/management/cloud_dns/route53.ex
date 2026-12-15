@@ -8,8 +8,8 @@ defmodule YellowDog.Management.CloudDns.Route53 do
   @hostedzonesbyname_path "/#{@version}/hostedzonesbyname"
   @max_pages 200
   @max_body 4_000_000
-  @editable_types ~w(A AAAA CNAME MX TXT PTR NS)
-  @route_fields ~w(SetIdentifier Weight Region GeoLocation Failover MultiValueAnswer AliasTarget HealthCheckId TrafficPolicyInstanceId CidrRoutingConfig GeoProximityLocation)
+  @editable_types ~w(A AAAA CNAME MX TXT PTR NS SRV CAA HTTPS SVCB)
+  @route_fields ~w(SetIdentifier Weight Region GeoLocation Failover AliasTarget HealthCheckId TrafficPolicyInstanceId CidrRoutingConfig GeoProximityLocation)
 
   def list_zones(credentials, request \\ &http_request/4) do
     list_zones(request, credentials, [], [], 0)
@@ -325,8 +325,14 @@ defmodule YellowDog.Management.CloudDns.Route53 do
          {:ok, ttl} <- ttl(xml),
          {:ok, values} <- values(xml),
          true <- name != "" and type != "" do
-      name = canonical_name(name)
-      routed? = Enum.any?(@route_fields, &String.contains?(xml, "<#{&1}>"))
+      # Route 53 returns wildcard labels as the octal escape \052. Keep
+      # NextRecordName verbatim for pagination and normalize only RR owners.
+      name = name |> String.replace_prefix("\\052.", "*.") |> canonical_name()
+
+      routed? =
+        element(xml, "MultiValueAnswer") not in [{:error, :missing_element}, {:ok, "false"}] or
+          Enum.any?(@route_fields, &String.contains?(xml, "<#{&1}>"))
+
       protected? = routed? or not mutable_key?({name, type}, zone)
 
       set = %{ttl: ttl, values: values, protected: protected?}
@@ -419,7 +425,7 @@ defmodule YellowDog.Management.CloudDns.Route53 do
   defp valid_change?(%{key: {name, type} = key, before: before, after: next}, zone)
        when is_binary(name) and is_binary(type) do
     name == canonical_name(name) and mutable_key?(key, zone) and
-      (before != nil or next != nil) and valid_set?(before) and valid_set?(next)
+      (before != nil or next != nil) and valid_set?(before) and valid_desired_set?(next)
   end
 
   defp valid_change?(_, _zone), do: false
@@ -431,6 +437,15 @@ defmodule YellowDog.Management.CloudDns.Route53 do
        do: Enum.all?(values, &is_binary/1)
 
   defp valid_set?(_), do: false
+
+  # A reviewed local set contains only TTL and values. Only a fetched
+  # before-image can vouch that an existing provider set is editable.
+  defp valid_desired_set?(nil), do: true
+
+  defp valid_desired_set?(set) when is_map(set),
+    do: valid_set?(Map.put_new(set, :protected, false))
+
+  defp valid_desired_set?(_), do: false
 
   defp change_size(%{before: before, after: next}) do
     [before, next]

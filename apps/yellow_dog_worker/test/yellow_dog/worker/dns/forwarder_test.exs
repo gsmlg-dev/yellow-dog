@@ -50,4 +50,50 @@ defmodule YellowDog.Worker.Dns.ForwarderTest do
   test "an empty forwarder list is a servfail" do
     assert {:error, :servfail} = Forwarder.resolve([], "corp.test", 1, [])
   end
+
+  test "SERVFAIL and REFUSED fail over to a healthy upstream" do
+    for rcode <- [2, 5] do
+      bad =
+        start(fn q ->
+          header = %{q.header | qr: 1, arcount: 0, rcode: DNS.Message.RCode.new(rcode)}
+          DNS.to_iodata(%Message{header: header, qdlist: q.qdlist})
+        end)
+
+      assert {:ok, %Message{anlist: [_]}} =
+               Forwarder.resolve([bad, start(&answer/1)], "corp.test", 1, [])
+    end
+  end
+
+  test "NXDOMAIN is terminal and does not query another forwarder" do
+    owner = self()
+
+    nx =
+      start(fn q ->
+        header = %{q.header | qr: 1, arcount: 0, rcode: DNS.Message.RCode.new(3)}
+        DNS.to_iodata(%Message{header: header, qdlist: q.qdlist})
+      end)
+
+    other =
+      start(fn q ->
+        send(owner, :unwanted_fallback)
+        answer(q)
+      end)
+
+    assert {:ok, %{header: %{rcode: %{value: <<3::4>>}}}} =
+             Forwarder.resolve([nx, other], "corp.test", 1, [])
+
+    refute_received :unwanted_fallback
+  end
+
+  test "the total deadline bounds a list of unresponsive forwarders" do
+    servers = for _ <- 1..4, do: start(fn _ -> :drop end)
+
+    {elapsed, result} =
+      :timer.tc(fn ->
+        Forwarder.resolve(servers, "corp.test", 1, timeout: 150, deadline_ms: 240)
+      end)
+
+    assert result == {:error, :servfail}
+    assert elapsed < 450_000
+  end
 end

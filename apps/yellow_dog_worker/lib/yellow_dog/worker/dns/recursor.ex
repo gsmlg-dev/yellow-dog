@@ -49,6 +49,7 @@ defmodule YellowDog.Worker.Dns.Recursor do
       cache: Keyword.get(opts, :cache),
       max_steps: Keyword.get(opts, :max_steps, 64),
       max_cname: Keyword.get(opts, :max_cname, 8),
+      active: MapSet.new(),
       steps: :counters.new(1, []),
       deadline: now() + Keyword.get(opts, :deadline_ms, 5_000)
     }
@@ -68,6 +69,16 @@ defmodule YellowDog.Worker.Dns.Recursor do
   end
 
   defp lookup(name, type, cnames, st) do
+    key = {name, type}
+
+    if MapSet.member?(st.active, key) do
+      {:error, :servfail}
+    else
+      lookup_uncached(name, type, cnames, %{st | active: MapSet.put(st.active, key)})
+    end
+  end
+
+  defp lookup_uncached(name, type, cnames, st) do
     case cache_get(st.cache, name, type) do
       {:ok, cached} ->
         {:ok, cached}
@@ -75,7 +86,15 @@ defmodule YellowDog.Worker.Dns.Recursor do
       :miss ->
         {zone, servers, glueless} = closest(name, st)
 
-        with {:ok, result} <- iterate(name, type, zone, servers, glueless, cnames, st) do
+        result = iterate(name, type, zone, servers, glueless, cnames, st)
+
+        # A cached delegation may have moved while its TTL is still valid.
+        result =
+          if zone != "" and match?({:error, _}, result),
+            do: iterate(name, type, "", st.roots, [], cnames, st),
+            else: result
+
+        with {:ok, result} <- result do
           cache_put(st.cache, name, type, result)
           {:ok, result}
         end
@@ -102,39 +121,48 @@ defmodule YellowDog.Worker.Dns.Recursor do
     end)
   end
 
-  defp ns_of?(record, zone), do: record.type.value == <<@ns::16>> and norm(record.name) == zone
+  defp ns_of?(record, zone),
+    do: internet?(record) and record.type.value == <<@ns::16>> and norm(record.name) == zone
 
   # Glue first, then an authoritative answer for the host.
   defp cached_addresses(host, st) do
-    for type <- address_types(st), key <- [@infra + type, type] do
-      case cache_get(st.cache, host, key) do
-        {:ok, %{answers: answers}} -> addresses(answers, host, type, st.port)
-        :miss -> []
-      end
-    end
-    |> Enum.find([], &(&1 != []))
+    Enum.flat_map(address_types(st), fn type ->
+      Enum.find_value([@infra + type, type], [], fn key ->
+        case cache_get(st.cache, host, key) do
+          {:ok, %{answers: answers}} ->
+            case addresses(answers, host, type, st.port) do
+              [] -> nil
+              servers -> servers
+            end
+
+          :miss ->
+            nil
+        end
+      end)
+    end)
   end
 
   # Tries `servers` in order; once all are exhausted, resolves the next
   # glueless `{host, type}` and tries its addresses.
   defp iterate(name, type, zone, servers, glueless, cnames, st) do
-    outcome =
-      Enum.reduce_while(servers, :lame, fn server, :lame ->
+    result =
+      Enum.reduce_while(servers, {:error, :servfail}, fn server, failure ->
         with {:ok, msg} <- query(server, name, type, st),
-             outcome when outcome != :lame <- classify(msg, name, type, zone, cnames) do
-          {:halt, outcome}
+             outcome when outcome != :lame <- classify(msg, name, type, zone, cnames),
+             {:ok, _} = result <- follow(outcome, name, type, cnames, st) do
+          {:halt, result}
         else
-          _ -> {:cont, :lame}
+          _ -> {:cont, failure}
         end
       end)
 
-    case {outcome, glueless} do
-      {:lame, [{host, host_type} | rest]} ->
+    case {result, glueless} do
+      {{:error, _}, [{host, host_type} | rest]} ->
         servers = resolve_host(host, host_type, st)
         iterate(name, type, zone, servers, rest, cnames, st)
 
       _ ->
-        follow(outcome, name, type, cnames, st)
+        result
     end
   end
 
@@ -143,8 +171,8 @@ defmodule YellowDog.Worker.Dns.Recursor do
       {:answer, records} ->
         {:ok, %{rcode: 0, answers: records, authority: []}}
 
-      {:negative, rcode, soa} ->
-        {:ok, %{rcode: rcode, answers: [], authority: soa}}
+      {:negative, rcode, chain, soa} ->
+        {:ok, %{rcode: rcode, answers: chain, authority: soa}}
 
       {:cname, chain, target, left} ->
         with {:ok, result} <- lookup(target, type, left, st) do
@@ -173,12 +201,31 @@ defmodule YellowDog.Worker.Dns.Recursor do
   defp classify(%Message{} = msg, name, type, zone, cnames) do
     <<rcode::4>> = msg.header.rcode.value
 
-    case walk(msg.anlist, name, type, zone, cnames, []) do
-      :cname_limit -> :cname_limit
-      _ when rcode not in [0, 3] -> :lame
-      {:done, records} -> {:answer, records}
-      {:open, [_ | _] = chain, target, left} -> {:cname, chain, target, left}
-      {:open, [], _, _} -> classify_empty(msg, rcode, name, zone)
+    cond do
+      rcode not in [0, 3] ->
+        :lame
+
+      msg.header.aa != 1 ->
+        if msg.anlist == [] and rcode == 0, do: referral(msg, name, zone) || :lame, else: :lame
+
+      true ->
+        case walk(msg.anlist, name, type, zone, cnames, []) do
+          :cname_limit ->
+            :cname_limit
+
+          {:done, records} when rcode == 0 ->
+            {:answer, records}
+
+          {:done, _records} ->
+            :lame
+
+          {:open, chain, target, left} ->
+            case classify_empty(msg, rcode, target, zone) do
+              {:negative, code, [], soa} -> {:negative, code, chain, soa}
+              _ when chain != [] -> {:cname, chain, target, left}
+              outcome -> outcome
+            end
+        end
     end
   end
 
@@ -186,18 +233,21 @@ defmodule YellowDog.Worker.Dns.Recursor do
     soa =
       Enum.filter(msg.nslist, fn r ->
         owner = norm(r.name)
-        r.type.value == <<@soa::16>> and in_zone?(owner, zone) and in_zone?(name, owner)
+
+        internet?(r) and r.type.value == <<@soa::16>> and in_zone?(owner, zone) and
+          in_zone?(name, owner)
+      end)
+      |> Enum.map(fn record ->
+        {_, _, _, _, _, _, minimum} = record.data.data
+        %{record | ttl: min(record.ttl, minimum)}
       end)
 
     cond do
-      rcode == 3 ->
-        {:negative, 3, soa}
+      soa != [] ->
+        {:negative, rcode, [], soa}
 
-      referral = referral(msg, name, zone) ->
-        referral
-
-      soa != [] or msg.header.aa == 1 ->
-        {:negative, 0, soa}
+      rcode == 0 ->
+        referral(msg, name, zone) || :lame
 
       true ->
         :lame
@@ -207,7 +257,10 @@ defmodule YellowDog.Worker.Dns.Recursor do
   # Follows the query name through CNAMEs inside one answer section. Records
   # outside the chain, or outside the answering server's zone, are ignored.
   defp walk(anlist, cur, type, zone, cnames, chain) do
-    owned = if in_zone?(cur, zone), do: Enum.filter(anlist, &(norm(&1.name) == cur)), else: []
+    owned =
+      if in_zone?(cur, zone),
+        do: Enum.filter(anlist, &(internet?(&1) and norm(&1.name) == cur)),
+        else: []
 
     case Enum.filter(owned, &(&1.type.value == <<type::16>>)) do
       [_ | _] = records ->
@@ -229,7 +282,7 @@ defmodule YellowDog.Worker.Dns.Recursor do
       Enum.filter(msg.nslist, fn r ->
         owner = norm(r.name)
 
-        r.type.value == <<@ns::16>> and owner != zone and in_zone?(owner, zone) and
+        internet?(r) and r.type.value == <<@ns::16>> and owner != zone and in_zone?(owner, zone) and
           in_zone?(name, owner)
       end)
 
@@ -248,7 +301,7 @@ defmodule YellowDog.Worker.Dns.Recursor do
         glue =
           Enum.filter(msg.arlist, fn r ->
             host = norm(r.name)
-            host in hosts and in_zone?(host, zone)
+            internet?(r) and host in hosts and in_zone?(host, zone)
           end)
 
         {:referral, child, {ns, hosts}, glue}
@@ -282,7 +335,11 @@ defmodule YellowDog.Worker.Dns.Recursor do
   end
 
   defp addresses(records, host, type, port) do
-    for r <- records, norm(r.name) == host, r.type.value == <<type::16>>, do: {r.data.data, port}
+    for r <- records,
+        internet?(r),
+        norm(r.name) == host,
+        r.type.value == <<type::16>>,
+        do: {r.data.data, port}
   end
 
   defp cache_referral(%{cache: nil}, _, _, _), do: :ok
@@ -307,6 +364,7 @@ defmodule YellowDog.Worker.Dns.Recursor do
 
   defp in_zone?(_name, ""), do: true
   defp in_zone?(name, zone), do: name == zone or String.ends_with?(name, "." <> zone)
+  defp internet?(record), do: record.class.value == <<1::16>>
 
   defp norm(name), do: name |> to_string() |> String.downcase() |> String.trim_trailing(".")
 
