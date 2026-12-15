@@ -25,7 +25,7 @@
   mixFodDeps = beam28Packages.fetchMixDeps {
     pname = "yellow-dog-phase1-mix-deps";
     inherit src version;
-    hash = "sha256-9GjSIgFohWuqNTDu7JtmQxvdySKMOWn0Hf8OiAmwq5o=";
+    hash = "sha256-jmubbuqtPT+UMcIS6Un8PPZc9pIXLMk9zsCDL/4FzYw=";
     mixEnv = "prod";
   };
 
