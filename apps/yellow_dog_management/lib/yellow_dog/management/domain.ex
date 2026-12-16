@@ -502,6 +502,9 @@ defmodule YellowDog.Management.Domain do
     set_zone_assignments(params, mode)
   end
 
+  defp dispatch("delete_dns_view", params, _actor, opts),
+    do: DnsViews.delete_scoped!(params, opts[:caller])
+
   defp dispatch(operation, params, actor, _opts), do: dispatch(operation, params, actor)
 
   defp dispatch(operation, params, actor) when operation in @task_operations,

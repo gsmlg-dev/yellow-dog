@@ -35,7 +35,7 @@ The finite operation matrix below is the implementation checklist. Paths have pr
 | dns_view_get | GET /workers/:worker_id/dns-services/:service_id/views/:id | config:read | — |
 | dns_view_create | POST /workers/:worker_id/dns-services/:service_id/views | data:write | new scoped View |
 | dns_view_update | PATCH /workers/:worker_id/dns-services/:service_id/views/:id | data:write | expected_revision |
-| dns_view_delete | DELETE /workers/:worker_id/dns-services/:service_id/views/:id | data:write | expected_revision; default protected |
+| dns_view_delete | DELETE /workers/:worker_id/dns-services/:service_id/views/:id | data:write | expected_revision and deletion_token when the View contains resources |
 | dns_acl_list | GET /workers/:worker_id/dns-services/:service_id/acls | config:read | — |
 | dns_acl_get | GET /workers/:worker_id/dns-services/:service_id/acls/:id | config:read | — |
 | dns_acl_create | POST /workers/:worker_id/dns-services/:service_id/acls | data:write | new scoped ACL |
@@ -68,7 +68,16 @@ correlation ID, token lifetime and operation are excluded from the namespace;
 the receipt fingerprint independently checks operation and canonical payload.
 Replaying a receipt retains its original audit entry and verified source.
 
-Saving drafts, confirming a Zone, replacing assignments and publishing a Worker target are separate commands. Publication never occurs implicitly. Current target scope is DNS service settings plus confirmed DNS Zones; Views, ACLs and IP database artifacts remain configured-only and are excluded. Actual Worker application remains unknown absent a separately authenticated observation. Queued/completed sync state does not prove artifact byte availability; metadata reads report verification unknown.
+Deleting an empty, single-Worker DNS View needs only its current `expected_revision`.
+When it contains resources, the first request returns HTTP 409 with
+`error.details.deletion`. Review the listed zones and assignment count. To
+confirm, repeat the request with a new logical key and send the returned
+`error.details.deletion.token` as `deletion_token`. Changes to the View or its
+resources invalidate the review. The default View is protected. Manage shared
+Views on the DNS Views page. Removing cloud sync links or pending imports also
+requires UI administrator permission.
+
+Saving drafts, confirming a Zone, replacing assignments and publishing a Worker target are separate commands. Publication never occurs implicitly. Targets include DNS service settings, enabled assigned Views, the built-in fallback, forwarding zones and confirmed assigned DNS Zones. Actual Worker application remains unknown absent a separately authenticated observation. Queued/completed sync state does not prove artifact byte availability; metadata reads report verification unknown.
 
 Remote credential issuance/rotation, enrollment policy, backup operations, runtime actions, arbitrary task/provider URLs, deployment settings are deliberately excluded. The Worker channel (`GET /api/worker/connect` WebSocket, token only in the channel join payload) is separate and unchanged. The finite registry offers no arbitrary command dispatcher.
 

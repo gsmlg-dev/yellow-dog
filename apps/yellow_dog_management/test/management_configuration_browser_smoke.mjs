@@ -234,7 +234,7 @@ try {
       '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c',
       "SELECT (SELECT count(*) FROM management_idempotency), (SELECT count(*) FROM management_audits WHERE operation = 'create_dns_view')"], { encoding: 'utf8' }).trim().split('|').map(Number);
     await click(`#dns-view-${originalView.id} [phx-click="delete"]`, 'delete');
-    await click('#dns-view-confirm-delete', 'confirm_delete');
+    assert.equal(await evaluate(`document.querySelector('#dns-view-delete-modal') === null`), true);
     assert.equal((await api(viewPath)).some(view => view.id === originalView.id), false);
     const beforeRecreation = receiptCounts();
     await change('#dns-view-form', { 'view[name]': 'configured', 'view[priority]': '7' });

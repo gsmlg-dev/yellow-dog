@@ -9,6 +9,7 @@ defmodule YellowDog.Management.DnsViews do
     Database,
     DnsAcls,
     DnsView,
+    DnsViewDeletion,
     DnsViewWorker,
     ForwardZone,
     Repo,
@@ -138,7 +139,21 @@ defmodule YellowDog.Management.DnsViews do
     end)
   end
 
-  def delete_resource(caller, raw_id, revision) do
+  def preview_scoped_deletion(caller, raw_id, revision) do
+    with_locked_resource(caller, raw_id, revision, fn view, workers ->
+      if length(workers) > 1, do: :shared, else: DnsViewDeletion.preview!(view, caller)
+    end)
+  end
+
+  def delete_resource(caller, raw_id, revision, token \\ nil) do
+    with_locked_resource(caller, raw_id, revision, fn view, workers ->
+      DnsViewDeletion.delete!(view, caller, token)
+      bump_workers(workers)
+      resource_map(view, workers)
+    end)
+  end
+
+  defp with_locked_resource(caller, raw_id, revision, callback) do
     mutate_resource(caller, fn ->
       id = uuid!(raw_id, "id")
       workers = assigned_workers(id)
@@ -149,10 +164,7 @@ defmodule YellowDog.Management.DnsViews do
       if assigned_workers(id) != workers,
         do: abort("revision_conflict", "DNS View assignments changed")
 
-      ensure_no_zones!(id)
-      Repo.delete!(view)
-      bump_workers(workers)
-      resource_map(view, workers)
+      callback.(view, workers)
     end)
   end
 
@@ -269,20 +281,19 @@ defmodule YellowDog.Management.DnsViews do
     view_map(changed, service.worker_id, service.id)
   end
 
-  def dispatch("delete_dns_view", params) do
-    allowed_keys!(params, @scope_keys)
+  def dispatch(_operation, _params), do: abort("invalid_request", "Unknown DNS View operation")
+
+  def delete_scoped!(params, caller) do
+    allowed_keys!(params, ["deletion_token" | @scope_keys])
     service = scope!(params["worker_id"], params["service_id"], "FOR UPDATE")
     view = view!(service, params["id"], "FOR UPDATE")
     expect_revision!(view, params)
     if view.is_default, do: abort("conflict", "Default DNS View cannot be deleted")
     require_single_scope!(view)
-    ensure_no_zones!(view.id)
-    Repo.delete!(view)
+    DnsViewDeletion.delete!(view, caller, params["deletion_token"])
     bump_workers([service.worker_id])
     view_map(view, service.worker_id, service.id)
   end
-
-  def dispatch(_operation, _params), do: abort("invalid_request", "Unknown DNS View operation")
 
   defp mutate_resource(caller, callback) do
     with :ok <- Access.authorize(caller, "data:write") do
@@ -394,13 +405,6 @@ defmodule YellowDog.Management.DnsViews do
   defp replace_assignments!(id, worker_ids) do
     Repo.delete_all(from(assignment in DnsViewWorker, where: assignment.view_id == ^id))
     Repo.insert_all(DnsViewWorker, Enum.map(worker_ids, &%{view_id: id, worker_id: &1}))
-  end
-
-  defp ensure_no_zones!(id) do
-    if Repo.exists?(from(z in Zone, where: z.dns_view_id == ^id and is_nil(z.deleted_at))) or
-         Repo.exists?(from(z in ForwardZone, where: z.dns_view_id == ^id)) do
-      abort("conflict", "Delete the zones in this DNS View first")
-    end
   end
 
   defp ensure_zone_assignments!(_id, []), do: :ok

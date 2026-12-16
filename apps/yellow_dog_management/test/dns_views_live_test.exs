@@ -43,7 +43,7 @@ defmodule YellowDog.Management.DnsViewsLiveTest do
     submit(view, input)
     first = find_view(selected, "office")
     click_event(view, "delete", %{"id" => first["id"]})
-    click_event(view, "confirm_delete", %{"id" => first["id"]})
+    refute has_element?(view, "#dns-view-delete-modal")
     refute Enum.any?(list(selected), &(&1["id"] == first["id"]))
     submit(view, input)
     second = find_view(selected, "office")
@@ -724,7 +724,7 @@ defmodule YellowDog.Management.DnsViewsLiveTest do
     assert snapshot() == after_toggle
 
     click_event(view, "delete", %{"id" => other["id"]})
-    click_event(view, "confirm_delete", %{"id" => other["id"]})
+    refute has_element?(view, "#dns-view-delete-modal")
     refute Enum.any?(list(selected), &(&1["id"] == other["id"]))
     assert has_element?(view, "input[name='view[priority]'][value='42']")
     assert textarea(view, "#dns-view-rules") == "deny any"
@@ -853,17 +853,18 @@ defmodule YellowDog.Management.DnsViewsLiveTest do
            )
   end
 
-  test "delete requires matching confirmation, cancellation is readonly and stale confirmation fails",
+  test "a populated View requires matching confirmation, cancellation is readonly and stale confirmation fails",
        %{conn: conn} do
     selected = scope()
     saved = create_view(selected, "delete-me")
     other = create_view(selected, "keep")
+    zone = mutate("create_zone", Map.put(DomainFixtures.zone(), "view_id", saved["id"]))
     {:ok, view, _html} = live(conn, path(selected))
     before_delete = snapshot()
     click_event(view, "confirm_delete", %{"id" => saved["id"]})
     assert snapshot() == before_delete
     click_event(view, "delete", %{"id" => saved["id"]})
-    assert has_element?(view, "#dns-view-delete-modal[role='dialog']")
+    assert has_element?(view, "#dns-view-delete-modal[role='dialog']", zone["name"])
     click_event(view, "confirm_delete", %{"id" => other["id"]})
     assert snapshot() == before_delete
     click_event(view, "cancel_delete")
@@ -883,6 +884,7 @@ defmodule YellowDog.Management.DnsViewsLiveTest do
              Domain.get_dns_view(selected.worker["id"], selected.service["id"], saved["id"])
 
     assert find_view(selected, "keep") == other
+    assert {:error, %{code: "not_found"}} = Domain.get_zone(zone["id"])
   end
 
   test "invalid numeric, country, network, name and strict fallback inputs have no mutations", %{
@@ -1104,7 +1106,9 @@ defmodule YellowDog.Management.DnsViewsLiveTest do
 
   defp click_event(view, event, params \\ %{}) do
     token =
-      if event in ~w(toggle_enabled confirm_delete), do: row_intent(view), else: intent(view)
+      if event in ~w(toggle_enabled delete confirm_delete),
+        do: row_intent(view),
+        else: intent(view)
 
     render_click(view, event, Map.put(params, "_submission", token))
   end

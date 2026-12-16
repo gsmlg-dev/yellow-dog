@@ -487,4 +487,20 @@ async function dnsPolicyResourceSmoke({navigate, evaluate, until, click, workers
   await submitModal();
   await until(() => evaluate(`document.querySelector('#forward-zones')?.textContent.includes('forward-browser.test.')`), 'Forward zone saved with multiple assigned Workers');
   console.log('PASS DNS resource modals: forward zone and recursive View assigned to multiple Workers');
+
+  const viewRow = '#dns-view-' + viewPath.split('/').at(-2);
+  const deleteButton = viewRow + ' [phx-click="delete"]';
+  await navigate('/management/dns/views');
+  await click(deleteButton);
+  await until(() => evaluate(`document.querySelector('#dns-view-delete-modal')?.innerText.includes('forward-browser.test.')`), 'View deletion lists the forwarding zone');
+  await click('#dns-view-cancel-delete');
+  await until(() => evaluate(`!document.querySelector('#dns-view-delete-modal')`), 'Cancel the deletion review');
+  await click(deleteButton);
+  await until(() => evaluate(`!!document.querySelector('#dns-view-confirm-delete')`), 'Reopen the deletion review');
+  await click('#dns-view-confirm-delete');
+  await until(() => evaluate(`!document.querySelector('${viewRow}') && !document.querySelector('#dns-view-delete-modal')`), 'Remove the reviewed View and resources');
+  await navigate('/management/dns/views');
+  assert.equal(await evaluate(`!!document.querySelector('${viewRow}')`), false);
+  assert.equal(await evaluate(`!!document.querySelector('#dns-view-fallback')`), true);
+  console.log('PASS reviewed shared DNS View deletion, cancellation and durable removal');
 }

@@ -281,6 +281,13 @@ defmodule YellowDog.Management.Operations do
             do: ~w(worker_id service_id id expected_revision),
             else: Map.keys(update)
 
+        delete = Map.merge(selected, S.expected())
+
+        delete_input =
+          if id == "dns_view",
+            do: S.object(Map.put(delete, "deletion_token", S.digest()), Map.keys(delete)),
+            else: S.object(delete)
+
         [
           list.(id <> "_list", path, S.scope(), scoped_metadata(id)),
           query.(id <> "_get", path <> "/:id", selected, output),
@@ -307,7 +314,7 @@ defmodule YellowDog.Management.Operations do
             "delete_" <> id,
             "DELETE",
             path <> "/:id",
-            S.object(Map.merge(selected, S.expected())),
+            delete_input,
             output,
             "data:write"
           )

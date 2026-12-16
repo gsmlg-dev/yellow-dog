@@ -254,7 +254,7 @@ defmodule YellowDog.Management.CloudDns do
   end
 
   defp binding_attrs(_provider, %{"mode" => "create"} = attrs) do
-    with {:ok, %{"id" => zone_id} = zone} <- zone_by_id(attrs["zone_id"], false),
+    with {:ok, %{"id" => zone_id} = zone} <- zone_by_id(attrs["zone_id"], true),
          :ok <- zone_view_scope(attrs, zone) do
       {:ok, %{zone_id: zone_id}}
     end
@@ -277,7 +277,7 @@ defmodule YellowDog.Management.CloudDns do
   end
 
   defp import_scope(attrs, zone_id) do
-    with {:ok, zone} <- zone_by_id(zone_id, false),
+    with {:ok, zone} <- zone_by_id(zone_id, true),
          :ok <- zone_view_scope(attrs, zone) do
       {:ok, %{}}
     end

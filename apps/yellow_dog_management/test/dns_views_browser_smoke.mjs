@@ -337,12 +337,16 @@ try {
     await saveEditor();
     const temporary = (await api(viewsApi('view-fixture', serviceId))).find(view => view.name === 'temporary');
     assert.deepEqual(temporary.client_rules, [{ action: 'deny', kind: 'networks', networks: [] }]);
+    await click(`#dns-view-${temporary.id} [phx-click="edit"]`, 'edit');
+    await changeFields({ 'view[priority]': '43' });
     await click(`#dns-view-${temporary.id} [phx-click="delete"]`, 'delete');
     assert.equal(await evaluate(`!!document.querySelector('#dns-view-delete-modal[role=dialog]')`), true);
     await click('#dns-view-cancel-delete', 'cancel_delete');
     assert.deepEqual(await api(viewsApi('view-fixture', serviceId, temporary.id)), temporary);
+    assert.equal(await evaluate(`document.querySelector('[name="view[priority]"]').value`), '43');
+    await discardClick('#dns-view-cancel', 'cancel');
     await click(`#dns-view-${temporary.id} [phx-click="delete"]`, 'delete');
-    await click('#dns-view-confirm-delete', 'confirm_delete');
+    assert.equal(await evaluate(`document.querySelector('#dns-view-delete-modal') === null`), true);
     assert.equal((await api(viewsApi('view-fixture', serviceId, temporary.id), undefined, 404)).code, 'not_found');
 
     await acknowledged('filter', () => evaluate(`(() => {

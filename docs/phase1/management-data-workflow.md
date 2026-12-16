@@ -91,7 +91,7 @@ the Domain transaction/audit boundary. No direct LiveView Repo writes are added.
 | `create_zone`, `update_zone`, `delete_zone` | Global UUID; name/content or name+records, up to 1,024 records and 253-byte domains; ConfigSpec authoritative record validation; updates/deletes require expected revision | Canonical draft/deletion result; stable logical key; drafts never enter export |
 | `confirm_zone` | Zone UUID + expected saved revision | Immutable version UUID/number/digest/content; unchanged saved revision reuses a version; no target publication |
 | `set_zone_assignments` | Zone UUID, assignment token, expected Worker revision map, complete list of at most 256 Worker/service/version selections | Canonical set/token/revisions; atomic rejection on wrong scope/version, duplicate service, stale token/revision or incompatible per-Worker versions; pinned versions enter target only after Node publication |
-| View create/update/delete | Owning Worker and DNS service DB UUID, View UUID/immutable name; up to 128 fallback endpoints, existing rule bounds and expected revisions | Existing canonical revision result and stable retry intent; default restrictions preserved; target/export excluded |
+| View create/update/delete | Owning Worker and DNS service DB UUID, View UUID/immutable name, up to 128 fallback endpoints, existing rule bounds and expected revisions | Review populated Views before deletion. The default is protected. Published targets retain their original Views. |
 | ACL create/update/delete | Owning Worker/service and ACL UUID; mutable name (1–128 ASCII characters), description (up to 255 characters), max 128 rules/total networks and 249 countries per country rule; expected revisions | Canonical scoped revision result and stable retry intent; target/export excluded |
 | `update_task` | Existing `ip_country`/`ip_city`, expected config revision, enabled and cron | Canonical task config; stable retry; no new scheduler or provider credential/URL editor |
 | `run_task` | Existing IP task key + logical intent key | Persistent job ID; available/scheduled/retryable are queued, executing is running, completed is succeeded and discarded is failed; retries replay one intent, subsequent synchronization is a new intent |
@@ -385,6 +385,14 @@ Create a resource in **Data Configuration → Forward zones** or
 **Data Configuration → Views**, and select the Workers in that resource's dialog.
 Saving changes a Worker's desired configuration. Review and publish a Target to
 deliver it.
+
+Delete shared Views from **DNS Views**. An empty View is removed immediately.
+If the View contains resources, review the authoritative and forwarding zones,
+assignments, cloud sync links and pending imports, then confirm or cancel.
+Changes during review require a fresh confirmation. Deletion removes these
+resources from Management in one transaction. It preserves cloud provider
+records, provider accounts, confirmed zone versions and historical targets.
+Publish a new target for each affected Worker to apply the removal.
 
 Workers check enabled assigned Views in ascending priority and use the View ID to
 break ties. Within a View, the first matching rule decides whether it applies.

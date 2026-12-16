@@ -1,8 +1,8 @@
 defmodule YellowDog.ManagementUI.DnsViewsLive do
   use YellowDog.ManagementUI, :live_view
 
-  alias YellowDog.Management.{Countries, Database, DnsAcls, Domain}
-  alias YellowDog.ManagementUI.{DnsRulesText, Submission}
+  alias YellowDog.Management.{Countries, Database, DnsAcls, DnsViews, Domain}
+  alias YellowDog.ManagementUI.{DnsRulesText, DnsViewDeletionSummary, Submission}
   alias YellowDog.ManagementUI.Hooks.CurrentPath
 
   @fields ~w(name priority enabled recursion_enabled ecs_enabled client_rules fallback_forwarders fallback_timeout fallback_retries)
@@ -47,7 +47,8 @@ defmodule YellowDog.ManagementUI.DnsViewsLive do
   end
 
   @impl true
-  def handle_event(event, params, socket) when event in ~w(toggle_enabled confirm_delete) do
+  def handle_event(event, params, socket)
+      when event in ~w(toggle_enabled delete confirm_delete) do
     if params["_submission"] == socket.assigns.row_submission_id,
       do: handle_submission(event, params, socket),
       else: {:noreply, socket}
@@ -135,16 +136,6 @@ defmodule YellowDog.ManagementUI.DnsViewsLive do
 
   def handle_event("clear_country_search", _params, socket),
     do: {:noreply, assign(socket, country_search: "")}
-
-  def handle_event("delete", %{"id" => id}, socket) do
-    with {:ok, view} <- scoped_view(socket, id),
-         false <- view["is_default"] do
-      {:noreply, assign(socket, deleting: view, error: nil)}
-    else
-      true -> failure(socket, "Cannot delete the default View")
-      {:error, error} -> failure(socket, error)
-    end
-  end
 
   def handle_event("cancel_delete", _params, socket),
     do: {:noreply, assign(socket, deleting: nil, error: nil)}
@@ -258,17 +249,34 @@ defmodule YellowDog.ManagementUI.DnsViewsLive do
     end
   end
 
-  defp handle_submission("confirm_delete", %{"id" => id} = payload, socket) do
+  defp handle_submission("delete", %{"id" => id}, %{assigns: %{deleting: nil}} = socket) do
+    with {:ok, view} <- scoped_view(socket, id),
+         false <- view["is_default"],
+         {:ok, impact} <-
+           DnsViews.preview_scoped_deletion(socket.assigns.caller, id, view["revision"]) do
+      discard? = socket.assigns.dirty and match?(%{"id" => ^id}, socket.assigns.editing)
+
+      if is_nil(impact) and not discard? do
+        delete_view(socket, view, nil)
+      else
+        {:noreply,
+         assign(socket,
+           deleting: Map.put(view, "impact", impact),
+           row_submission_id: Ecto.UUID.generate(),
+           error: nil
+         )}
+      end
+    else
+      true -> failure(socket, "Cannot delete the default View")
+      {:error, error} -> failure(socket, error)
+    end
+  end
+
+  defp handle_submission("confirm_delete", %{"id" => id}, socket) do
     with :ok <- selected_scope(socket),
-         %{"id" => ^id, "is_default" => false} = view <- socket.assigns.deleting do
-      mutate(
-        socket,
-        "delete_dns_view",
-        identity_fields(view),
-        payload["_submission"],
-        "DNS View deleted; publish a Worker target to remove it",
-        :row
-      )
+         %{"id" => ^id, "is_default" => false} = view <- socket.assigns.deleting,
+         false <- view["impact"] == :shared do
+      delete_view(socket, view, view["impact"])
     else
       {:error, error} -> failure(socket, error)
       _ -> failure(socket, "Select a non-default View and confirm deletion first")
@@ -276,6 +284,20 @@ defmodule YellowDog.ManagementUI.DnsViewsLive do
   end
 
   defp handle_submission(_event, _params, socket), do: failure(socket, "Invalid View action")
+
+  defp delete_view(socket, view, impact) do
+    params = identity_fields(view)
+    params = if impact, do: Map.put(params, "deletion_token", impact["token"]), else: params
+
+    mutate(
+      socket,
+      "delete_dns_view",
+      params,
+      socket.assigns.row_submission_id,
+      "DNS View deleted. Publish a Worker target to remove it.",
+      :row
+    )
+  end
 
   defp mutate(socket, operation, fields, token, feedback, source \\ :editor) do
     params = Map.merge(fields, scope_fields(socket))
@@ -332,6 +354,12 @@ defmodule YellowDog.ManagementUI.DnsViewsLive do
             else: feedback
 
         {:noreply, socket |> clear_flash() |> put_flash(:info, feedback)}
+
+      {:error, %{code: code} = error}
+      when operation == "delete_dns_view" and
+             code in ["conflict", "revision_conflict", "not_found"] ->
+        requests = Map.delete(socket.assigns.row_requests, {operation, fields["id"]})
+        failure(assign(socket, deleting: nil, row_requests: requests), error)
 
       {:error, error} ->
         failure(socket, error)
@@ -993,6 +1021,8 @@ defmodule YellowDog.ManagementUI.DnsViewsLive do
                       type="button"
                       class="btn btn-error btn-sm"
                       phx-click="delete"
+                      phx-value-_submission={@row_submission_id}
+                      phx-disable-with="Checking…"
                       phx-value-id={view["id"]}
                     >Delete</button>
                   </div>
@@ -1201,15 +1231,27 @@ defmodule YellowDog.ManagementUI.DnsViewsLive do
         <.modal
           :if={@deleting}
           id="dns-view-delete-modal"
-          title="Confirm Desired View Deletion"
+          title={"Delete DNS View “#{@deleting["name"]}”?"}
           show
           on_cancel={JS.push("cancel_delete")}
         >
-          <p>
-            Delete {@deleting["name"]} at revision {@deleting["revision"]}? Only desired View data changes; no Worker execution or export changes.
+          <p :if={@deleting["impact"] == :shared}>
+            This View belongs to multiple Workers. Review and delete it in <.link
+              class="link"
+              navigate={"/management/dns/views#dns-view-#{@deleting["id"]}"}
+            >DNS Views</.link>.
+          </p>
+          <DnsViewDeletionSummary.summary
+            :if={is_map(@deleting["impact"])}
+            impact={@deleting["impact"]}
+          />
+          <p :if={!@deleting["impact"]}>
+            Deleting this View discards your unsaved changes. The Worker keeps its current
+            configuration until you publish a new target.
           </p>
           <div class="management-actions">
             <button
+              :if={@deleting["impact"] != :shared}
               id="dns-view-confirm-delete"
               type="button"
               class="btn btn-error"
@@ -1220,7 +1262,7 @@ defmodule YellowDog.ManagementUI.DnsViewsLive do
               }
               phx-disable-with="Deleting…"
               phx-value-id={@deleting["id"]}
-            >Confirm Delete</button><button
+            >{if @deleting["impact"], do: "Delete View and resources", else: "Confirm Delete"}</button><button
               id="dns-view-cancel-delete"
               type="button"
               class="btn btn-ghost"

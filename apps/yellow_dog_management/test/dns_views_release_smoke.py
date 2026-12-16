@@ -231,8 +231,10 @@ try:
     after_preview = request("/workers/view-fixture/preview")
     active = [view for view in request(path) if view["enabled"] and not view["is_default"]]
     assert [view["name"] for view in active] == ["localhost-preset"]
+    fallback = {"id": "fallback", "client_rules": [], "recursion_enabled": False}
+    assert preview["plan"]["services"][0]["config"]["views"] == [fallback]
     policy = [{key: view[key] for key in ("id", "priority", "recursion_enabled", "client_rules")}
-              for view in active]
+              for view in active] + [fallback]
     assert after_preview["worker_revision"] == request("/workers/view-fixture")["revision"]
     assert after_preview["worker_revision"] > preview["worker_revision"]
     assert after_preview["next_target_revision"] == preview["next_target_revision"]

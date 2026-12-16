@@ -2,11 +2,11 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
   use YellowDog.ManagementUI, :live_view
 
   alias YellowDog.Management.{DnsViews, Domain}
-  alias YellowDog.ManagementUI.{CloudDnsForms, DnsRulesText}
+  alias YellowDog.ManagementUI.{CloudDnsForms, DnsRulesText, DnsViewDeletionSummary}
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, socket |> assign(page_title: "DNS Views", editing: nil, form: nil) |> reload()}
+    {:ok, socket |> assign(page_title: "DNS Views") |> close() |> reload()}
   end
 
   @impl true
@@ -34,23 +34,44 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
     end
   end
 
-  def handle_event("delete", %{"id" => id}, socket) do
+  def handle_event("delete", %{"id" => id}, %{assigns: %{deleting: nil}} = socket) do
     case Enum.find(socket.assigns.views, &(&1["id"] == id)) do
-      nil ->
-        {:noreply, socket}
-
-      view ->
-        case DnsViews.delete_resource(socket.assigns.caller, id, view["revision"]) do
-          {:ok, _view} ->
-            {:noreply, socket |> close() |> reload() |> put_flash(:info, "DNS View deleted")}
-
-          {:error, reason} ->
-            {:noreply, put_flash(socket, :error, error(reason))}
-        end
+      nil -> {:noreply, socket}
+      view -> delete(socket, view, nil)
     end
   end
 
+  def handle_event(
+        "confirm_delete",
+        %{"id" => id, "confirmation" => nonce},
+        %{assigns: %{deleting: %{view: %{"id" => id} = view, nonce: nonce, impact: impact}}} =
+          socket
+      ) do
+    delete(socket, view, impact["token"])
+  end
+
+  def handle_event("cancel_delete", _, socket), do: {:noreply, close(socket)}
+
   def handle_event(_, _, socket), do: {:noreply, socket}
+
+  defp delete(socket, view, token) do
+    socket = socket |> clear_flash() |> close()
+
+    case DnsViews.delete_resource(socket.assigns.caller, view["id"], view["revision"], token) do
+      {:ok, _} ->
+        {:noreply,
+         socket
+         |> reload()
+         |> put_flash(:info, "DNS View deleted. Publish new Worker targets to apply the change.")}
+
+      {:error, %{details: %{"deletion" => impact}}} ->
+        {:noreply,
+         assign(socket, deleting: %{view: view, impact: impact, nonce: Ecto.UUID.generate()})}
+
+      {:error, reason} ->
+        {:noreply, socket |> reload() |> put_flash(:error, error(reason))}
+    end
+  end
 
   defp changes(nil, params), do: params
 
@@ -66,7 +87,7 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
 
   defp rule_text(_), do: {:error, {:rules, "Enter one rule per row"}}
 
-  defp close(socket), do: assign(socket, editing: nil, form: nil)
+  defp close(socket), do: assign(socket, editing: nil, form: nil, deleting: nil)
 
   defp reload(socket) do
     assign(socket,
@@ -144,7 +165,7 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
       initial: initial
     }
 
-    assign(socket, editing: view, form: form)
+    assign(socket, editing: view, form: form, deleting: nil)
   end
 
   defp error(%{message: message}), do: message
@@ -205,8 +226,8 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
                 <button
                   type="button"
                   class="btn btn-ghost"
-                  data-confirm="Delete this DNS View?"
                   phx-click="delete"
+                  phx-disable-with="Checking…"
                   phx-value-id={view["id"]}
                 >Delete</button>
               </td>
@@ -225,6 +246,34 @@ defmodule YellowDog.ManagementUI.ResourceViewsLive do
           </tbody>
         </.data_grid>
       </.card>
+      <.modal
+        :if={@deleting}
+        id="dns-view-delete-modal"
+        title={"Delete DNS View “#{@deleting.view["name"]}”?"}
+        show
+        on_cancel={JS.push("cancel_delete")}
+      >
+        <DnsViewDeletionSummary.summary impact={@deleting.impact} />
+        <:actions>
+          <button
+            id="dns-view-cancel-delete"
+            type="button"
+            class="btn btn-ghost"
+            phx-click="cancel_delete"
+          >
+            Cancel
+          </button>
+          <button
+            id="dns-view-confirm-delete"
+            type="button"
+            class="btn btn-error"
+            phx-click="confirm_delete"
+            phx-value-id={@deleting.view["id"]}
+            phx-value-confirmation={@deleting.nonce}
+            phx-disable-with="Deleting…"
+          >Delete View and resources</button>
+        </:actions>
+      </.modal>
       <CloudDnsForms.modal form={@form} />
     </Layouts.app>
     """

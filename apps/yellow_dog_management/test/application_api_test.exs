@@ -601,6 +601,32 @@ defmodule YellowDog.Management.ApplicationAPITest do
     assert Jason.decode!(response.resp_body)["openapi"] == "3.1.2"
   end
 
+  test "HTTP View deletion returns the impact and requires a new key for confirmation" do
+    worker = raw("create_worker", %{"id" => "view-review", "name" => "Review"})
+    service = raw("put_service", Fixtures.service(worker["id"], worker["revision"]))
+    scope = %{"worker_id" => worker["id"], "service_id" => service["id"]}
+    view = raw("create_dns_view", Map.put(scope, "name", "private"))
+    zone = raw("create_zone", Map.put(Fixtures.zone("review.test."), "view_id", view["id"]))
+    path = "/api/v1/workers/view-review/dns-services/#{service["id"]}/views/#{view["id"]}"
+    input = %{"expected_revision" => view["revision"]}
+
+    response = request(:delete, path, input, "review")
+    assert response.status == 409
+    envelope = Jason.decode!(response.resp_body)
+    assert {:ok, ^envelope} = ApplicationAPI.validate(OpenAPI.error_schema(), envelope)
+    review = get_in(envelope, ["error", "details", "deletion"])
+    assert review["zones"] == ["review.test."]
+    assert {:ok, ^zone} = Domain.get_zone(zone["id"])
+
+    confirm = Map.put(input, "deletion_token", review["token"])
+    assert request(:delete, path, confirm, "review").status == 409
+    assert request(:delete, path, %{confirm | "deletion_token" => "bad"}, "invalid").status == 400
+    assert {:ok, ^zone} = Domain.get_zone(zone["id"])
+    assert request(:delete, path, confirm, "confirm").status == 200
+    assert request(:delete, path, confirm, "confirm").status == 200
+    assert {:error, %{code: "not_found"}} = Domain.get_zone(zone["id"])
+  end
+
   test "HTTP PATCH Worker retains authoritative identity and validates the response contract" do
     raw("create_worker", %{"id" => "patch-node", "name" => "Before"})
 
