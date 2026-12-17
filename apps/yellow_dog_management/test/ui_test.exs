@@ -97,6 +97,60 @@ defmodule YellowDog.Management.UITest do
     refute has_element?(view, "#worker-bootstrap")
   end
 
+  test "DoH reverse proxy settings replace the certificate and persist through publication", %{
+    conn: conn
+  } do
+    worker = mutate("create_worker", %{"id" => "doh-proxy", "name" => "DoH proxy"})
+    path = "/server/#{worker["id"]}/dns"
+    {:ok, view, _} = live(conn, path)
+    assert has_element?(view, "#dns-doh-settings select[name$='[certificate_id]']")
+    refute has_element?(view, "#dns-doh-trusted-cidrs")
+
+    doh = %{enabled: "true", port: "8053", mode: "specific", tls_termination: "reverse_proxy"}
+    view |> form("#service-form", service: %{transports: %{doh: doh}}) |> render_change()
+    refute has_element?(view, "#dns-doh-settings select[name$='[certificate_id]']")
+    assert has_element?(view, "#dns-doh-trusted-cidrs[required]")
+
+    invalid = Map.merge(doh, %{addresses: "127.0.0.1", trusted_cidrs: "0.0.0.0/0"})
+    view |> form("#service-form", service: %{transports: %{doh: invalid}}) |> render_submit()
+    assert has_element?(view, ".text-error", "a trusted proxy CIDR cannot cover all addresses")
+    assert Domain.list_services(worker["id"]) == []
+
+    doh = Map.merge(doh, %{addresses: "127.0.0.1", trusted_cidrs: "127.0.0.1/32\n::1/128"})
+    view |> form("#service-form", service: %{transports: %{doh: doh}}) |> render_submit()
+
+    [service] = Domain.list_services(worker["id"])
+
+    assert service["config"]["transports"]["doh"] == %{
+             "enabled" => true,
+             "port" => 8053,
+             "listen" => %{"mode" => "specific", "addresses" => ["127.0.0.1"]},
+             "reverse_proxy" => %{"trusted_cidrs" => ["127.0.0.1/32", "::1/128"]}
+           }
+
+    {:ok, view, _} = live(conn, path)
+    assert has_element?(view, "#dns-doh-tls-termination option[value=reverse_proxy][selected]")
+    assert has_element?(view, "#dns-doh-trusted-cidrs", "127.0.0.1/32")
+    refute has_element?(view, "#dns-doh-settings select[name$='[certificate_id]']")
+
+    {:ok, targets, _} = live(conn, "/server/#{worker["id"]}/targets")
+    targets |> element("button[phx-click='preview']") |> render_click()
+    assert has_element?(targets, "#target-preview", "DoH (reverse proxy)")
+    assert has_element?(targets, "#target-preview", "trusted proxies 127.0.0.1/32, ::1/128")
+    targets |> element("button[phx-click='confirm_target']") |> render_click()
+    assert {:ok, target} = Domain.get_target(worker["id"])
+    assert YellowDog.Management.DnsCertificates.target_ids(target) == []
+    [published] = target["plan"]["services"]
+    assert published["config"]["transports"]["doh"] == service["config"]["transports"]["doh"]
+
+    view
+    |> form("#service-form", service: %{transports: %{doh: %{tls_termination: "worker"}}})
+    |> render_change()
+
+    assert has_element?(view, "#dns-doh-settings select[name$='[certificate_id]']")
+    refute has_element?(view, "#dns-doh-trusted-cidrs")
+  end
+
   test "Worker service, version assignment, preview and export use PostgreSQL", %{conn: conn} do
     worker =
       mutate("create_worker", %{

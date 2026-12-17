@@ -543,6 +543,48 @@ defmodule YellowDog.ConfigSpecTest do
     assert error_code(ConfigSpec.normalize_plan(missing_cert)) == :missing_field
   end
 
+  test "only DoH can delegate TLS to explicitly trusted reverse proxies" do
+    proxy = %{"trusted_cidrs" => ["::1/128", "192.0.2.3/24", "192.0.2.0/24"]}
+    doh = %{"enabled" => true, "port" => 8053, "reverse_proxy" => proxy}
+    config = %{"listen" => %{"mode" => "all_ipv4"}, "transports" => %{"doh" => doh}}
+    target = put_in(plan(), ["services", Access.at(0), "config"], config)
+    path = ["services", Access.at(0), "config", "transports", "doh"]
+
+    assert {:ok, normalized} = ConfigSpec.normalize_plan(target)
+
+    assert get_in(normalized, path) == %{
+             "enabled" => true,
+             "port" => 8053,
+             "reverse_proxy" => %{"trusted_cidrs" => ["192.0.2.0/24", "::1/128"]}
+           }
+
+    assert {:ok, toml} = ConfigSpec.encode(target)
+    assert {:ok, ^normalized} = ConfigSpec.decode(toml)
+
+    for invalid <- [
+          false,
+          %{},
+          %{"trusted_cidrs" => []},
+          %{"trusted_cidrs" => ["bad"]},
+          %{"trusted_cidrs" => ["192.0.2.1/0"]},
+          %{"trusted_cidrs" => ["::/0"]},
+          Map.put(proxy, "unknown", true)
+        ] do
+      assert {:error, _} =
+               ConfigSpec.normalize_plan(put_in(target, path ++ ["reverse_proxy"], invalid))
+    end
+
+    assert {:error, _} =
+             ConfigSpec.normalize_plan(put_in(target, path ++ ["certificate_id"], "internal"))
+
+    for protocol <- ~w(udp tcp dot doq) do
+      assert {:error, _} =
+               ConfigSpec.normalize_plan(
+                 put_in(target, ["services", Access.at(0), "config", "transports", protocol], doh)
+               )
+    end
+  end
+
   test "Worker DNS configuration has one service and explicit wildcard modes" do
     target =
       put_in(plan(), ["services", Access.at(0), "config"], %{"listen" => %{"mode" => "all"}})

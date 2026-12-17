@@ -252,7 +252,7 @@ defmodule YellowDog.ConfigSpec do
   defp dns_policy(config, path) do
     with {:ok, recursion} <- boolean(Map.get(config, "recursion", false), path ++ ["recursion"]),
          {:ok, allow_query} <-
-           allow_query(Map.get(config, "allow_query", []), path ++ ["allow_query"]),
+           cidr_list(Map.get(config, "allow_query", []), path ++ ["allow_query"]),
          {:ok, zones} <-
            forward_zones(Map.get(config, "forward_zones", []), path ++ ["forward_zones"]),
          {:ok, views} <- optional_field(config, "views", &dns_views/2, path),
@@ -336,7 +336,7 @@ defmodule YellowDog.ConfigSpec do
 
   defp view_selector("networks", rule, path) do
     with :ok <- shape(rule, ~w(action kind networks), [], path),
-         {:ok, networks} <- allow_query(rule["networks"], path ++ ["networks"]) do
+         {:ok, networks} <- cidr_list(rule["networks"], path ++ ["networks"]) do
       {:ok, %{"networks" => networks}}
     end
   end
@@ -355,31 +355,56 @@ defmodule YellowDog.ConfigSpec do
   defp dns_transports(_, path), do: err(path, :invalid_type, "transports must be a map")
 
   defp dns_transport(protocol, config, path) when is_map(config) do
-    encrypted? = protocol in ~w(dot doq doh)
-
-    optional =
-      if encrypted?, do: ~w(enabled port listen certificate_id), else: ~w(enabled port listen)
-
+    default_enabled = protocol in ~w(udp tcp)
     default_port = %{"udp" => 53, "tcp" => 53, "dot" => 853, "doq" => 853, "doh" => 443}[protocol]
 
-    with :ok <- shape(config, [], optional, path),
-         {:ok, enabled} <-
-           boolean(Map.get(config, "enabled", not encrypted?), path ++ ["enabled"]),
+    with {:ok, enabled} <-
+           boolean(Map.get(config, "enabled", default_enabled), path ++ ["enabled"]),
+         {:ok, security} <- transport_security(protocol, config, enabled, path),
          {:ok, port} <-
            integer(Map.get(config, "port", default_port), 1, 65_535, path ++ ["port"]),
-         {:ok, listen} <- optional_field(config, "listen", &listener_scope/2, path),
-         :ok <- require_certificate(config, enabled and encrypted?, path),
-         {:ok, certificate} <- optional_field(config, "certificate_id", &identity/2, path) do
-      {:ok, Map.merge(%{"enabled" => enabled, "port" => port}, Map.merge(listen, certificate))}
+         {:ok, listen} <- optional_field(config, "listen", &listener_scope/2, path) do
+      {:ok, Map.merge(%{"enabled" => enabled, "port" => port}, Map.merge(listen, security))}
     end
   end
 
   defp dns_transport(_, _, path), do: err(path, :invalid_type, "transport must be a map")
 
-  defp require_certificate(config, true, path),
-    do: shape(config, ["certificate_id"], ~w(enabled port listen), path)
+  defp transport_security("doh", %{"reverse_proxy" => _} = config, _enabled, path) do
+    with :ok <- shape(config, [], ~w(enabled port listen reverse_proxy), path),
+         do: optional_field(config, "reverse_proxy", &reverse_proxy/2, path)
+  end
 
-  defp require_certificate(_config, false, _path), do: :ok
+  defp transport_security(protocol, config, enabled, path) when protocol in ~w(dot doq doh) do
+    required = if enabled, do: ["certificate_id"], else: []
+
+    with :ok <- shape(config, required, ~w(enabled port listen certificate_id), path),
+         do: optional_field(config, "certificate_id", &identity/2, path)
+  end
+
+  defp transport_security(_protocol, config, _enabled, path) do
+    with :ok <- shape(config, [], ~w(enabled port listen), path), do: {:ok, %{}}
+  end
+
+  defp reverse_proxy(proxy, path) when is_map(proxy) do
+    cidrs_path = path ++ ["trusted_cidrs"]
+
+    with :ok <- shape(proxy, ["trusted_cidrs"], [], path),
+         {:ok, cidrs} <- cidr_list(proxy["trusted_cidrs"], cidrs_path) do
+      cond do
+        cidrs == [] ->
+          err(cidrs_path, :missing_field, "specify at least one trusted proxy CIDR")
+
+        Enum.any?(cidrs, &String.ends_with?(&1, "/0")) ->
+          err(cidrs_path, :invalid_cidr, "a trusted proxy CIDR cannot cover all addresses")
+
+        true ->
+          {:ok, %{"trusted_cidrs" => cidrs}}
+      end
+    end
+  end
+
+  defp reverse_proxy(_, path), do: err(path, :invalid_type, "reverse_proxy must be a map")
 
   defp optional_field(config, key, validator, path) do
     case Map.fetch(config, key) do
@@ -804,7 +829,7 @@ defmodule YellowDog.ConfigSpec do
   defp boolean(value, _path) when is_boolean(value), do: {:ok, value}
   defp boolean(_, path), do: err(path, :invalid_type, "value must be a boolean")
 
-  defp allow_query(value, path) do
+  defp cidr_list(value, path) do
     with {:ok, list} <- bounded_list(value, @max_allow_query, path),
          {:ok, cidrs} <- map_indexed(list, &cidr/2, path) do
       {:ok, cidrs |> Enum.uniq() |> Enum.sort()}

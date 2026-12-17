@@ -39,6 +39,52 @@ defmodule YellowDog.Management.ApplicationAPITest do
     %{caller: caller}
   end
 
+  test "DoH reverse proxy settings survive service creation, preview, publication and export", %{
+    caller: caller
+  } do
+    worker = raw("create_worker", %{"id" => "api-doh", "name" => "DoH"})
+
+    doh = %{
+      "enabled" => true,
+      "port" => 8053,
+      "reverse_proxy" => %{"trusted_cidrs" => ["127.0.0.1/32"]}
+    }
+
+    config = %{
+      "listen" => %{"mode" => "specific", "addresses" => ["127.0.0.1"]},
+      "transports" => %{"doh" => doh}
+    }
+
+    params = Map.put(service_params(worker["id"], worker["revision"]), "config", config)
+
+    mixed =
+      put_in(params, ["config", "transports", "doh", "certificate_id"], Ecto.UUID.generate())
+
+    assert {:error, %{code: "invalid_request"}} =
+             ApplicationAPI.command(caller, "service_create", mixed, Ecto.UUID.generate())
+
+    service = c(caller, "service_create", params)
+    assert service["config"]["transports"]["doh"] == doh
+    preview = q(caller, "worker_target_preview", %{"worker_id" => worker["id"]})
+
+    target =
+      c(caller, "worker_target_publish", %{
+        "worker_id" => worker["id"],
+        "expected_revision" => preview["worker_revision"]
+      })
+
+    export =
+      q(caller, "worker_target_export", %{
+        "worker_id" => worker["id"],
+        "revision" => target["revision"]
+      })
+
+    assert {:ok, plan} = YellowDog.ConfigSpec.decode(export["toml"])
+    assert preview["plan"] == plan
+    assert plan == target["plan"]
+    assert hd(plan["services"])["config"]["transports"]["doh"] == doh
+  end
+
   test "all 42 finite operations execute schema-valid canonical results", %{caller: caller} do
     {:ok, worker} =
       Domain.mutate(

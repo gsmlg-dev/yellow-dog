@@ -155,9 +155,10 @@ file references are not defined by C0 and are rejected, rather than interpreted 
 an alternate format. Service resource references select IDs in that complete plan.
 
 The Worker runs one DNS service per host. Listener settings cover IPv4 and
-IPv6, UDP, TCP and optional DoT, DoH and DoQ with managed certificates. Verify
-each protocol in the Worker report. A failed bind can leave other protocols
-running.
+IPv6, UDP, TCP and optional DoT, DoH and DoQ. Direct TLS listeners use managed
+certificates. DoH can also run [behind a reverse proxy](#doh-behind-a-reverse-proxy).
+Verify each protocol in the Worker report. A failed bind can leave other
+protocols running.
 
 Authoritative zones support SOA, NS, A, AAAA, CNAME, MX, TXT, PTR, SRV, CAA,
 HTTPS and SVCB. A non-apex NS set delegates a child. The Worker returns
@@ -176,6 +177,60 @@ See [DNS Views and cloud synchronization](../../docs/phase1/management-data-work
 C0 bounds a plan to 1 MiB, 64 services, 256 resources and 1,024 records per zone;
 IDs and domain/record fields have additional shared bounds. Input digests are
 recomputed. No configuration string is converted to an executable module or atom.
+
+### DoH behind a reverse proxy
+
+By default, enabled DoH requires a Worker `certificate_id` and uses the socket
+peer for DNS policy. To terminate HTTPS at a reverse proxy, open **DNS settings →
+DoH**, choose **Reverse proxy (HTTP to Worker)**, and set a dedicated backend
+address and port such as `127.0.0.1:8053`. Enter only the proxy source networks
+under **Trusted proxy CIDRs**, save and publish the target. The proxy holds the
+certificate. Keep the plaintext hop on loopback or an isolated network.
+
+For a local plan, replace the `config = ...` line under `[[services]]` in
+`examples/plan.toml` with the following DoH-only configuration. Adjust
+`allow_query` to the intended **client** networks.
+
+```toml
+[services.config]
+listen = { mode = "specific", addresses = ["127.0.0.1"] }
+allow_query = ["192.0.2.0/24", "2001:db8::/32"]
+
+[services.config.transports]
+udp = { enabled = false }
+tcp = { enabled = false }
+doh = { enabled = true, port = 8053, reverse_proxy = { trusted_cidrs = ["127.0.0.1/32"] } }
+```
+
+For Caddy on the same host, use this Caddyfile with your public hostname.
+
+```caddyfile
+dns.example.com {
+    reverse_proxy /dns-query 127.0.0.1:8053
+}
+```
+
+The proxy must preserve the GET query string or the POST body with
+`Content-Type: application/dns-message` and `Content-Length`. Use HTTP/1.1 to
+the Worker. At the public edge, overwrite client-supplied forwarding headers.
+Caddy sets these headers by default. For nginx, use the following location
+inside the HTTPS server block.
+
+```nginx
+location = /dns-query {
+    proxy_pass http://127.0.0.1:8053;
+    proxy_http_version 1.1;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $remote_addr;
+}
+```
+
+The Worker rejects peers outside `trusted_cidrs` with HTTP 403. It requires
+one `X-Forwarded-Proto: https` header and one `X-Forwarded-For` header containing
+IP addresses without ports. For a chain of up to 32 addresses it walks from
+right to left past trusted proxies. The resulting client address selects the
+DNS View or `allow_query` policy. Missing or invalid forwarding information
+returns HTTP 400. Direct HTTPS ignores these headers.
 
 ## Persistence and recovery
 

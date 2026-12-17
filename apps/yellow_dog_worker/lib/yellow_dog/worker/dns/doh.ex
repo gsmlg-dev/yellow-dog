@@ -1,25 +1,29 @@
 defmodule YellowDog.Worker.Dns.Doh do
   @moduledoc false
 
-  alias YellowDog.Worker.Dns.Resolver
+  alias YellowDog.Worker.Dns.{Acl, Resolver}
 
   @media_type "application/dns-message"
   @timeout 2_000
   @max_header_count 64
+  @max_proxy_hops 32
+  @request_headers ~w(content-length content-type transfer-encoding)
+  @proxy_headers ~w(x-forwarded-for x-forwarded-proto)
 
-  def serve(client, peer, adapter) do
+  def serve(client, peer, adapter, trusted) do
     deadline = System.monotonic_time(:millisecond) + @timeout
 
     result =
-      with :ok <- :ssl.setopts(client, packet: :http_bin, packet_size: 8192),
+      with :ok <- setopts(client, packet: :http_bin, packet_size: 8192),
            {:ok, {:http_request, method, {:abs_path, target}, {1, _}}} <-
              recv(client, 0, deadline),
-           :ok <- :ssl.setopts(client, packet: :httph_bin),
+           :ok <- setopts(client, packet: :httph_bin),
            {:ok, headers} <- headers(client, %{}, @max_header_count, deadline),
-           :ok <- :ssl.setopts(client, packet: :raw, packet_size: 0),
+           {:ok, client_ip} <- client_ip(peer, trusted, headers),
+           :ok <- setopts(client, packet: :raw, packet_size: 0),
            {:ok, packet} <- dns_packet(client, method, target, headers, deadline),
            {:ok, context} <- GenServer.call(adapter, :snapshot, @timeout),
-           reply when is_binary(reply) <- Resolver.reply(packet, context, :tcp, peer) do
+           reply when is_binary(reply) <- Resolver.reply(packet, context, :tcp, client_ip) do
         {:ok, reply}
       end
 
@@ -28,7 +32,7 @@ defmodule YellowDog.Worker.Dns.Doh do
     :exit, _ -> :ok
   end
 
-  defp headers(client, entries, remaining, deadline) do
+  defp headers({transport, _} = client, entries, remaining, deadline) do
     case recv(client, 0, deadline) do
       {:ok, :http_eoh} ->
         {:ok, entries}
@@ -36,17 +40,46 @@ defmodule YellowDog.Worker.Dns.Doh do
       {:ok, {:http_header, _, key, _, value}} when remaining > 0 ->
         name = key |> to_string() |> String.downcase()
 
-        if name in ["content-length", "content-type", "transfer-encoding"] do
-          if Map.has_key?(entries, name) do
+        cond do
+          Map.has_key?(entries, name) ->
             {:error, :bad_request}
-          else
+
+          name in @request_headers or (transport == :gen_tcp and name in @proxy_headers) ->
             headers(client, Map.put(entries, name, value), remaining - 1, deadline)
-          end
-        else
-          headers(client, entries, remaining - 1, deadline)
+
+          true ->
+            headers(client, entries, remaining - 1, deadline)
         end
 
       _ ->
+        {:error, :bad_request}
+    end
+  end
+
+  defp client_ip(peer, nil, _headers), do: {:ok, peer}
+
+  defp client_ip(peer, trusted, headers) do
+    with true <- Acl.allowed?(trusted, peer),
+         %{"x-forwarded-proto" => "https", "x-forwarded-for" => chain} <- headers,
+         hops when length(hops) <= @max_proxy_hops <-
+           String.split(chain, ",", parts: @max_proxy_hops + 1) do
+      forwarded_ip(Enum.reverse(hops), trusted)
+    else
+      false -> {:error, :forbidden}
+      _ -> {:error, :bad_request}
+    end
+  end
+
+  # Each trusted proxy appends its peer. Stop at the first untrusted address
+  # from the right, ignoring any prefix that client could have supplied.
+  defp forwarded_ip([hop | rest], trusted) do
+    case :inet.parse_strict_address(:binary.bin_to_list(String.trim(hop))) do
+      {:ok, ip} ->
+        if rest != [] and Acl.allowed?(trusted, ip),
+          do: forwarded_ip(rest, trusted),
+          else: {:ok, ip}
+
+      {:error, _} ->
         {:error, :bad_request}
     end
   end
@@ -90,12 +123,15 @@ defmodule YellowDog.Worker.Dns.Doh do
   defp request_payload(_client, _method, _query, _headers, _deadline),
     do: {:error, :method_not_allowed}
 
-  defp recv(client, length, deadline) do
-    :ssl.recv(client, length, max(0, deadline - System.monotonic_time(:millisecond)))
+  defp setopts({:gen_tcp, socket}, opts), do: :inet.setopts(socket, opts)
+  defp setopts({:ssl, socket}, opts), do: :ssl.setopts(socket, opts)
+
+  defp recv({transport, socket}, length, deadline) do
+    transport.recv(socket, length, max(0, deadline - System.monotonic_time(:millisecond)))
   end
 
-  defp response(client, {:ok, packet}) do
-    :ssl.send(client, [
+  defp response({transport, socket}, {:ok, packet}) do
+    transport.send(socket, [
       "HTTP/1.1 200 OK\r\nContent-Type: ",
       @media_type,
       "\r\nCache-Control: no-store\r\nContent-Length: ",
@@ -105,16 +141,17 @@ defmodule YellowDog.Worker.Dns.Doh do
     ])
   end
 
-  defp response(client, result) do
+  defp response({transport, socket}, result) do
     {status, headers} =
       case result do
+        {:error, :forbidden} -> {"403 Forbidden", ""}
         {:error, :not_found} -> {"404 Not Found", ""}
         {:error, :method_not_allowed} -> {"405 Method Not Allowed", "Allow: GET, POST\r\n"}
         {:error, :unsupported_media_type} -> {"415 Unsupported Media Type", ""}
         _ -> {"400 Bad Request", ""}
       end
 
-    :ssl.send(client, [
+    transport.send(socket, [
       "HTTP/1.1 ",
       status,
       "\r\n",

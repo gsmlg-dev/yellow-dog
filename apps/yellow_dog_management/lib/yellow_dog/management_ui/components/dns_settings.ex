@@ -26,12 +26,15 @@ defmodule YellowDog.ManagementUI.DnsSettings do
         transport = get_in(config, ["transports", protocol]) || %{}
         legacy_port = if protocol in ~w(udp tcp), do: config["port"], else: nil
 
-        {protocol,
-         Map.merge(scope_params(transport["listen"], "inherit"), %{
-           "enabled" => to_string(Map.get(transport, "enabled", protocol in ~w(udp tcp))),
-           "port" => to_string(transport["port"] || legacy_port || port),
-           "certificate_id" => transport["certificate_id"] || ""
-         })}
+        params =
+          scope_params(transport["listen"], "inherit")
+          |> Map.merge(%{
+            "enabled" => to_string(Map.get(transport, "enabled", protocol in ~w(udp tcp))),
+            "port" => to_string(transport["port"] || legacy_port || port)
+          })
+          |> Map.merge(security_params(transport))
+
+        {protocol, params}
       end)
 
     Map.merge(scope_params(listen, "all"), %{
@@ -39,6 +42,11 @@ defmodule YellowDog.ManagementUI.DnsSettings do
       "transports" => transports
     })
   end
+
+  defp security_params(%{"reverse_proxy" => %{"trusted_cidrs" => cidrs}}),
+    do: %{"tls_termination" => "reverse_proxy", "trusted_cidrs" => Enum.join(cidrs, "\n")}
+
+  defp security_params(transport), do: %{"certificate_id" => transport["certificate_id"] || ""}
 
   def config(params, previous) do
     submitted = if is_map(params["transports"]), do: params["transports"], else: %{}
@@ -73,7 +81,14 @@ defmodule YellowDog.ManagementUI.DnsSettings do
       for {protocol, label, _} <- @transports,
           %{"enabled" => true, "port" => port} = options <- [transports[protocol]] do
         address = listener_label(%{"listen" => options["listen"] || listen})
-        "#{label} #{address}, port #{port}"
+
+        case options["reverse_proxy"] do
+          %{"trusted_cidrs" => cidrs} ->
+            "#{label} (reverse proxy) #{address}, port #{port}, trusted proxies #{Enum.join(cidrs, ", ")}"
+
+          nil ->
+            "#{label} #{address}, port #{port}"
+        end
       end
 
     if entries == [], do: "No enabled protocols", else: Enum.join(entries, " · ")
@@ -95,11 +110,13 @@ defmodule YellowDog.ManagementUI.DnsSettings do
   defp legacy_scope(ip), do: %{"mode" => "specific", "addresses" => [ip]}
 
   defp scope(%{"mode" => "specific", "addresses" => text}) when is_binary(text) do
-    addresses = String.split(text, ~r/[\n\r,\s]+/, trim: true)
-    %{"mode" => "specific", "addresses" => addresses}
+    %{"mode" => "specific", "addresses" => entries(text)}
   end
 
   defp scope(params), do: %{"mode" => params["mode"]}
+
+  defp entries(text) when is_binary(text), do: String.split(text, ~r/[\s,]+/, trim: true)
+  defp entries(_), do: []
 
   defp transport(%{"port" => port} = params) when is_binary(port) do
     with {port, ""} <- Integer.parse(port) do
@@ -108,17 +125,21 @@ defmodule YellowDog.ManagementUI.DnsSettings do
       config =
         if params["mode"] == "inherit", do: config, else: Map.put(config, "listen", scope(params))
 
-      {:ok,
-       if(params["certificate_id"] in [nil, ""],
-         do: config,
-         else: Map.put(config, "certificate_id", params["certificate_id"])
-       )}
+      {:ok, Map.merge(config, security_config(params))}
     else
       _ -> :error
     end
   end
 
   defp transport(_), do: :error
+
+  defp security_config(%{"tls_termination" => "reverse_proxy"} = params),
+    do: %{"reverse_proxy" => %{"trusted_cidrs" => entries(params["trusted_cidrs"])}}
+
+  defp security_config(%{"certificate_id" => id}) when id not in [nil, ""],
+    do: %{"certificate_id" => id}
+
+  defp security_config(_), do: %{}
 
   attr :form, Phoenix.HTML.Form, required: true
   attr :intent, :string, required: true
@@ -190,7 +211,27 @@ defmodule YellowDog.ManagementUI.DnsSettings do
           params={current}
           modes={[{"Use default listening IPs", "inherit"} | @modes]}
         />
-        <label :if={protocol in ~w(dot doq doh)} class="form-control">
+        <.dm_select
+          :if={protocol == "doh"}
+          id="dns-doh-tls-termination"
+          name={"#{name}[tls_termination]"}
+          label="TLS termination"
+          options={[{"worker", "Worker (HTTPS)"}, {"reverse_proxy", "Reverse proxy (HTTP to Worker)"}]}
+          value={current["tls_termination"] || "worker"}
+        />
+        <% proxy? = protocol == "doh" and current["tls_termination"] == "reverse_proxy" %>
+        <.dm_textarea
+          :if={proxy?}
+          id="dns-doh-trusted-cidrs"
+          name={"#{name}[trusted_cidrs]"}
+          label="Trusted proxy CIDRs (one per line)"
+          value={current["trusted_cidrs"] || ""}
+          placeholder="127.0.0.1/32"
+          rows={3}
+          required
+          helper="Bind the HTTP port to loopback or a private interface. Forward /dns-query with X-Forwarded-Proto set to https and X-Forwarded-For set to the client IP."
+        />
+        <label :if={protocol in ~w(dot doq doh) and not proxy?} class="form-control">
           <span class="label">Certificate</span>
           <select class="select select-bordered" name={"#{name}[certificate_id]"}>
             <option value="">Select a certificate</option>

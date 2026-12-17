@@ -143,7 +143,8 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
         spec = %{
           addresses: addresses(listener),
           port: transport["port"],
-          certificate: transport["certificate_id"]
+          certificate: transport["certificate_id"],
+          reverse_proxy: transport["reverse_proxy"]
         }
 
         previous = state.groups[name]
@@ -206,7 +207,7 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
           if fallback?, do: %{group | certificate_error: "invalid_dns_certificate"}, else: group
 
         Enum.reduce_while(group.spec.addresses, group, fn address, acc ->
-          case open(name, address, group.spec.port, material) do
+          case open(name, address, group.spec, material) do
             {:ok, pid} ->
               {:cont, %{acc | status: "running", pids: [{address, pid} | acc.pids]}}
 
@@ -291,7 +292,7 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
     %{group | revision: material.revision, tls_options: fn -> options end, certificate_error: nil}
   end
 
-  defp open("udp", ip, port, _material) do
+  defp open("udp", ip, %{port: port}, _material) do
     options = [ip: ip, reuseaddr: false, reuseport: false]
     options = if tuple_size(ip) == 8, do: [:inet6, {:ipv6_v6only, true} | options], else: options
 
@@ -321,17 +322,18 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
     end
   end
 
-  defp open(kind, ip, port, material) when kind in ["tcp", "dot", "doh"] do
+  defp open(kind, ip, spec, material) when kind in ["tcp", "dot", "doh"] do
     StreamListener.start_link(
       kind: kind,
       ip: ip,
-      port: port,
+      port: spec.port,
+      reverse_proxy: spec.reverse_proxy,
       certificate: material,
       adapter: self()
     )
   end
 
-  defp open("doq", ip, port, material) do
+  defp open("doq", ip, %{port: port}, material) do
     DoqListener.start_link(ip: ip, port: port, certificate: material, adapter: self())
   end
 

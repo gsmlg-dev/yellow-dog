@@ -14752,6 +14752,12 @@
                                         "properties": {
                                           "doh": {
                                             "additionalProperties": false,
+                                            "not": {
+                                              "required": [
+                                                "certificate_id",
+                                                "reverse_proxy"
+                                              ]
+                                            },
                                             "properties": {
                                               "certificate_id": {
                                                 "maxLength": 36,
@@ -14814,6 +14820,26 @@
                                                 "maximum": 65535,
                                                 "minimum": 1,
                                                 "type": "integer"
+                                              },
+                                              "reverse_proxy": {
+                                                "additionalProperties": false,
+                                                "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                                "properties": {
+                                                  "trusted_cidrs": {
+                                                    "items": {
+                                                      "maxLength": 49,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "maxItems": 128,
+                                                    "minItems": 1,
+                                                    "type": "array"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "trusted_cidrs"
+                                                ],
+                                                "type": "object"
                                               }
                                             },
                                             "required": [],
@@ -15835,6 +15861,12 @@
                             "properties": {
                               "doh": {
                                 "additionalProperties": false,
+                                "not": {
+                                  "required": [
+                                    "certificate_id",
+                                    "reverse_proxy"
+                                  ]
+                                },
                                 "properties": {
                                   "certificate_id": {
                                     "maxLength": 36,
@@ -15897,6 +15929,26 @@
                                     "maximum": 65535,
                                     "minimum": 1,
                                     "type": "integer"
+                                  },
+                                  "reverse_proxy": {
+                                    "additionalProperties": false,
+                                    "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                    "properties": {
+                                      "trusted_cidrs": {
+                                        "items": {
+                                          "maxLength": 49,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "maxItems": 128,
+                                        "minItems": 1,
+                                        "type": "array"
+                                      }
+                                    },
+                                    "required": [
+                                      "trusted_cidrs"
+                                    ],
+                                    "type": "object"
                                   }
                                 },
                                 "required": [],
@@ -16425,6 +16477,12 @@
                                   "properties": {
                                     "doh": {
                                       "additionalProperties": false,
+                                      "not": {
+                                        "required": [
+                                          "certificate_id",
+                                          "reverse_proxy"
+                                        ]
+                                      },
                                       "properties": {
                                         "certificate_id": {
                                           "maxLength": 36,
@@ -16487,6 +16545,26 @@
                                           "maximum": 65535,
                                           "minimum": 1,
                                           "type": "integer"
+                                        },
+                                        "reverse_proxy": {
+                                          "additionalProperties": false,
+                                          "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                          "properties": {
+                                            "trusted_cidrs": {
+                                              "items": {
+                                                "maxLength": 49,
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              "maxItems": 128,
+                                              "minItems": 1,
+                                              "type": "array"
+                                            }
+                                          },
+                                          "required": [
+                                            "trusted_cidrs"
+                                          ],
+                                          "type": "object"
                                         }
                                       },
                                       "required": [],
@@ -17503,6 +17581,12 @@
                                   "properties": {
                                     "doh": {
                                       "additionalProperties": false,
+                                      "not": {
+                                        "required": [
+                                          "certificate_id",
+                                          "reverse_proxy"
+                                        ]
+                                      },
                                       "properties": {
                                         "certificate_id": {
                                           "maxLength": 36,
@@ -17565,6 +17649,26 @@
                                           "maximum": 65535,
                                           "minimum": 1,
                                           "type": "integer"
+                                        },
+                                        "reverse_proxy": {
+                                          "additionalProperties": false,
+                                          "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                          "properties": {
+                                            "trusted_cidrs": {
+                                              "items": {
+                                                "maxLength": 49,
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              "maxItems": 128,
+                                              "minItems": 1,
+                                              "type": "array"
+                                            }
+                                          },
+                                          "required": [
+                                            "trusted_cidrs"
+                                          ],
+                                          "type": "object"
                                         }
                                       },
                                       "required": [],
@@ -18575,6 +18679,12 @@
                             "properties": {
                               "doh": {
                                 "additionalProperties": false,
+                                "not": {
+                                  "required": [
+                                    "certificate_id",
+                                    "reverse_proxy"
+                                  ]
+                                },
                                 "properties": {
                                   "certificate_id": {
                                     "maxLength": 36,
@@ -18637,6 +18747,26 @@
                                     "maximum": 65535,
                                     "minimum": 1,
                                     "type": "integer"
+                                  },
+                                  "reverse_proxy": {
+                                    "additionalProperties": false,
+                                    "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                    "properties": {
+                                      "trusted_cidrs": {
+                                        "items": {
+                                          "maxLength": 49,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "maxItems": 128,
+                                        "minItems": 1,
+                                        "type": "array"
+                                      }
+                                    },
+                                    "required": [
+                                      "trusted_cidrs"
+                                    ],
+                                    "type": "object"
                                   }
                                 },
                                 "required": [],
@@ -19165,6 +19295,12 @@
                                   "properties": {
                                     "doh": {
                                       "additionalProperties": false,
+                                      "not": {
+                                        "required": [
+                                          "certificate_id",
+                                          "reverse_proxy"
+                                        ]
+                                      },
                                       "properties": {
                                         "certificate_id": {
                                           "maxLength": 36,
@@ -19227,6 +19363,26 @@
                                           "maximum": 65535,
                                           "minimum": 1,
                                           "type": "integer"
+                                        },
+                                        "reverse_proxy": {
+                                          "additionalProperties": false,
+                                          "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                          "properties": {
+                                            "trusted_cidrs": {
+                                              "items": {
+                                                "maxLength": 49,
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              "maxItems": 128,
+                                              "minItems": 1,
+                                              "type": "array"
+                                            }
+                                          },
+                                          "required": [
+                                            "trusted_cidrs"
+                                          ],
+                                          "type": "object"
                                         }
                                       },
                                       "required": [],
@@ -21907,6 +22063,12 @@
                                             "properties": {
                                               "doh": {
                                                 "additionalProperties": false,
+                                                "not": {
+                                                  "required": [
+                                                    "certificate_id",
+                                                    "reverse_proxy"
+                                                  ]
+                                                },
                                                 "properties": {
                                                   "certificate_id": {
                                                     "maxLength": 36,
@@ -21969,6 +22131,26 @@
                                                     "maximum": 65535,
                                                     "minimum": 1,
                                                     "type": "integer"
+                                                  },
+                                                  "reverse_proxy": {
+                                                    "additionalProperties": false,
+                                                    "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                                    "properties": {
+                                                      "trusted_cidrs": {
+                                                        "items": {
+                                                          "maxLength": 49,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        },
+                                                        "maxItems": 128,
+                                                        "minItems": 1,
+                                                        "type": "array"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "trusted_cidrs"
+                                                    ],
+                                                    "type": "object"
                                                   }
                                                 },
                                                 "required": [
@@ -23414,6 +23596,12 @@
                                                 "properties": {
                                                   "doh": {
                                                     "additionalProperties": false,
+                                                    "not": {
+                                                      "required": [
+                                                        "certificate_id",
+                                                        "reverse_proxy"
+                                                      ]
+                                                    },
                                                     "properties": {
                                                       "certificate_id": {
                                                         "maxLength": 36,
@@ -23476,6 +23664,26 @@
                                                         "maximum": 65535,
                                                         "minimum": 1,
                                                         "type": "integer"
+                                                      },
+                                                      "reverse_proxy": {
+                                                        "additionalProperties": false,
+                                                        "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                                        "properties": {
+                                                          "trusted_cidrs": {
+                                                            "items": {
+                                                              "maxLength": 49,
+                                                              "minLength": 1,
+                                                              "type": "string"
+                                                            },
+                                                            "maxItems": 128,
+                                                            "minItems": 1,
+                                                            "type": "array"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "trusted_cidrs"
+                                                        ],
+                                                        "type": "object"
                                                       }
                                                     },
                                                     "required": [
@@ -26097,6 +26305,12 @@
                                             "properties": {
                                               "doh": {
                                                 "additionalProperties": false,
+                                                "not": {
+                                                  "required": [
+                                                    "certificate_id",
+                                                    "reverse_proxy"
+                                                  ]
+                                                },
                                                 "properties": {
                                                   "certificate_id": {
                                                     "maxLength": 36,
@@ -26159,6 +26373,26 @@
                                                     "maximum": 65535,
                                                     "minimum": 1,
                                                     "type": "integer"
+                                                  },
+                                                  "reverse_proxy": {
+                                                    "additionalProperties": false,
+                                                    "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                                    "properties": {
+                                                      "trusted_cidrs": {
+                                                        "items": {
+                                                          "maxLength": 49,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        },
+                                                        "maxItems": 128,
+                                                        "minItems": 1,
+                                                        "type": "array"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "trusted_cidrs"
+                                                    ],
+                                                    "type": "object"
                                                   }
                                                 },
                                                 "required": [
@@ -28176,6 +28410,12 @@
                                             "properties": {
                                               "doh": {
                                                 "additionalProperties": false,
+                                                "not": {
+                                                  "required": [
+                                                    "certificate_id",
+                                                    "reverse_proxy"
+                                                  ]
+                                                },
                                                 "properties": {
                                                   "certificate_id": {
                                                     "maxLength": 36,
@@ -28238,6 +28478,26 @@
                                                     "maximum": 65535,
                                                     "minimum": 1,
                                                     "type": "integer"
+                                                  },
+                                                  "reverse_proxy": {
+                                                    "additionalProperties": false,
+                                                    "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                                    "properties": {
+                                                      "trusted_cidrs": {
+                                                        "items": {
+                                                          "maxLength": 49,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        },
+                                                        "maxItems": 128,
+                                                        "minItems": 1,
+                                                        "type": "array"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "trusted_cidrs"
+                                                    ],
+                                                    "type": "object"
                                                   }
                                                 },
                                                 "required": [
@@ -30237,6 +30497,12 @@
                                             "properties": {
                                               "doh": {
                                                 "additionalProperties": false,
+                                                "not": {
+                                                  "required": [
+                                                    "certificate_id",
+                                                    "reverse_proxy"
+                                                  ]
+                                                },
                                                 "properties": {
                                                   "certificate_id": {
                                                     "maxLength": 36,
@@ -30299,6 +30565,26 @@
                                                     "maximum": 65535,
                                                     "minimum": 1,
                                                     "type": "integer"
+                                                  },
+                                                  "reverse_proxy": {
+                                                    "additionalProperties": false,
+                                                    "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                                    "properties": {
+                                                      "trusted_cidrs": {
+                                                        "items": {
+                                                          "maxLength": 49,
+                                                          "minLength": 1,
+                                                          "type": "string"
+                                                        },
+                                                        "maxItems": 128,
+                                                        "minItems": 1,
+                                                        "type": "array"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "trusted_cidrs"
+                                                    ],
+                                                    "type": "object"
                                                   }
                                                 },
                                                 "required": [
@@ -31763,6 +32049,12 @@
                                                 "properties": {
                                                   "doh": {
                                                     "additionalProperties": false,
+                                                    "not": {
+                                                      "required": [
+                                                        "certificate_id",
+                                                        "reverse_proxy"
+                                                      ]
+                                                    },
                                                     "properties": {
                                                       "certificate_id": {
                                                         "maxLength": 36,
@@ -31825,6 +32117,26 @@
                                                         "maximum": 65535,
                                                         "minimum": 1,
                                                         "type": "integer"
+                                                      },
+                                                      "reverse_proxy": {
+                                                        "additionalProperties": false,
+                                                        "description": "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks.",
+                                                        "properties": {
+                                                          "trusted_cidrs": {
+                                                            "items": {
+                                                              "maxLength": 49,
+                                                              "minLength": 1,
+                                                              "type": "string"
+                                                            },
+                                                            "maxItems": 128,
+                                                            "minItems": 1,
+                                                            "type": "array"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "trusted_cidrs"
+                                                        ],
+                                                        "type": "object"
                                                       }
                                                     },
                                                     "required": [

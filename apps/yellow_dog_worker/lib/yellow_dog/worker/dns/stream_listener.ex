@@ -2,7 +2,7 @@ defmodule YellowDog.Worker.Dns.StreamListener do
   @moduledoc false
   use GenServer
 
-  alias YellowDog.Worker.Dns.{Doh, Resolver, Tls}
+  alias YellowDog.Worker.Dns.{Acl, Doh, Resolver, Tls}
   alias YellowDog.Worker.OwnedShutdown
 
   def start_link(options), do: GenServer.start_link(__MODULE__, options)
@@ -13,9 +13,8 @@ defmodule YellowDog.Worker.Dns.StreamListener do
     ip = Keyword.fetch!(options, :ip)
     port = Keyword.fetch!(options, :port)
     adapter = Keyword.fetch!(options, :adapter)
-    kind = Keyword.fetch!(options, :kind)
+    {transport, kind} = protocol(Keyword.fetch!(options, :kind), options[:reverse_proxy])
     certificate = options[:certificate]
-    transport = if kind == "tcp", do: :gen_tcp, else: :ssl
 
     socket_options =
       family_options(ip) ++
@@ -42,6 +41,14 @@ defmodule YellowDog.Worker.Dns.StreamListener do
       {:error, reason} -> {:stop, reason}
     end
   end
+
+  defp protocol("doh", %{"trusted_cidrs" => cidrs}) do
+    {:ok, trusted} = Acl.compile(cidrs)
+    {:gen_tcp, {:doh_proxy, trusted}}
+  end
+
+  defp protocol("tcp", nil), do: {:gen_tcp, "tcp"}
+  defp protocol(kind, nil) when kind in ["dot", "doh"], do: {:ssl, kind}
 
   defp family_options(ip) when tuple_size(ip) == 8, do: [:inet6, ipv6_v6only: true]
   defp family_options(_ip), do: [:inet]
@@ -131,7 +138,11 @@ defmodule YellowDog.Worker.Dns.StreamListener do
   defp peername(:ssl, client), do: :ssl.peername(client)
   defp peername(:gen_tcp, client), do: :inet.peername(client)
 
-  defp serve("doh", :ssl, client, peer, adapter), do: Doh.serve(client, peer, adapter)
+  defp serve("doh", :ssl, client, peer, adapter),
+    do: Doh.serve({:ssl, client}, peer, adapter, nil)
+
+  defp serve({:doh_proxy, trusted}, :gen_tcp, client, peer, adapter),
+    do: Doh.serve({:gen_tcp, client}, peer, adapter, trusted)
 
   defp serve(kind, transport, client, peer, adapter) when kind in ["tcp", "dot"] do
     with {:ok, <<length::16>>} <- transport.recv(client, 2, 2_000),

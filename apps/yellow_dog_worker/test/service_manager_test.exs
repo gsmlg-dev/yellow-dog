@@ -646,6 +646,116 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     assert_certificate(tcp, der)
   end
 
+  test "DoH behind a reverse proxy applies client policy and reloads the proxy allowlist", ctx do
+    pid = manager(ctx)
+    port = free_port()
+
+    config = %{
+      "listen" => %{"mode" => "specific", "addresses" => ["127.0.0.1"]},
+      "allow_query" => ["192.0.2.0/24", "2001:db8::/32"],
+      "transports" => %{
+        "udp" => %{"enabled" => false},
+        "tcp" => %{"enabled" => false},
+        "doh" => %{
+          "enabled" => true,
+          "port" => port,
+          "reverse_proxy" => %{"trusted_cidrs" => ["127.0.0.1/32", "10.0.0.0/24"]}
+        }
+      }
+    }
+
+    path = ["services", Access.at(0), "config"]
+    target = put_in(ctx.plan, path, config)
+    assert {:ok, :committed} = ServiceManager.submit_plan(pid, target)
+    doh = ServiceManager.status(pid).services["dns-primary"].active.protocols["doh"]
+    assert doh["state"] == "running"
+    refute Map.has_key?(doh, "certificate_revision")
+
+    proto = "X-Forwarded-Proto: https\r\n"
+    forwarded = "X-Forwarded-For: 192.0.2.7\r\n"
+
+    for {method, chain} <- [
+          {"GET", "192.0.2.7"},
+          {"POST", "2001:db8::7, 10.0.0.1"},
+          {"GET", "192.0.2.7" <> String.duplicate(", 10.0.0.1", 31)}
+        ] do
+      {headers, answer} = proxy_request(port, method, proto <> "X-Forwarded-For: #{chain}\r\n")
+      assert headers =~ "200 OK"
+      assert headers =~ "application/dns-message"
+      assert headers =~ "Cache-Control: no-store"
+      assert [_] = DNS.Message.from_iodata(answer).anlist
+    end
+
+    # A client-supplied prefix cannot override the address appended by the proxy.
+    {_, refused} =
+      proxy_request(port, "GET", proto <> "X-Forwarded-For: 192.0.2.7, 203.0.113.1\r\n")
+
+    assert DNS.Message.from_iodata(refused).header.rcode.value == <<5::4>>
+
+    for invalid <- [
+          forwarded,
+          proto,
+          "X-Forwarded-Proto: http\r\n" <> forwarded,
+          proto <> proto <> forwarded,
+          proto <> forwarded <> forwarded,
+          proto <> "X-Forwarded-For: unknown\r\n",
+          proto <> "X-Forwarded-For: 192.0.2.7,\r\n",
+          proto <> "X-Forwarded-For: 192.0.2.7" <> String.duplicate(", 10.0.0.1", 32) <> "\r\n",
+          proto <> "X-Real-IP: 192.0.2.7\r\n"
+        ] do
+      assert {"HTTP/1.1 400 " <> _, ""} = proxy_request(port, "GET", invalid)
+    end
+
+    untrusted =
+      put_in(target, path ++ ["transports", "doh", "reverse_proxy", "trusted_cidrs"], [
+        "127.0.0.2/32"
+      ])
+
+    assert {:ok, :committed} = ServiceManager.submit_plan(pid, untrusted)
+    assert {"HTTP/1.1 403 " <> _, ""} = proxy_request(port, "GET", proto <> forwarded)
+
+    {der, certificate} = test_certificate(1, key: {:rsa, 2048, 65_537})
+    assert {:ok, :stored} = ServiceManager.install_dns_certificate(pid, certificate)
+
+    direct =
+      put_in(target, path ++ ["transports", "doh"], %{
+        "enabled" => true,
+        "port" => port,
+        "certificate_id" => "dns-test"
+      })
+
+    assert {:ok, :committed} = ServiceManager.submit_plan(pid, direct)
+    assert_certificate(port, der)
+    assert {:ok, :committed} = ServiceManager.submit_plan(pid, target)
+    assert {"HTTP/1.1 200 " <> _, _} = proxy_request(port, "GET", proto <> forwarded)
+  end
+
+  defp proxy_request(port, method, headers) do
+    query =
+      DNS.Message.new()
+      |> DNS.Message.add_question(DNS.Message.Question.new("ns1.example.com.", 1, 1))
+      |> DNS.to_iodata()
+
+    {target, body} =
+      case method do
+        "GET" -> {"/dns-query?dns=#{Base.url_encode64(query, padding: false)}", ""}
+        "POST" -> {"/dns-query", query}
+      end
+
+    {:ok, socket} = :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false], 1_000)
+
+    :ok =
+      :gen_tcp.send(socket, [
+        "#{method} #{target} HTTP/1.1\r\nHost: localhost\r\n",
+        headers,
+        "Content-Type: application/dns-message\r\nContent-Length: #{byte_size(body)}\r\n\r\n",
+        body
+      ])
+
+    [response, packet] = :binary.split(http_response(:gen_tcp, socket, ""), "\r\n\r\n")
+    {response, packet}
+  end
+
   test "a protocol fails as a group and correcting it preserves unaffected listeners", ctx do
     pid = manager(ctx)
     udp_port = free_port()
@@ -734,8 +844,10 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     assert {:ok, answer} = :ssl.recv(client, size, 1_000)
     assert [_] = DNS.Message.from_iodata(answer).anlist
 
-    get =
-      "GET /dns-query?dns=#{Base.url_encode64(query, padding: false)} HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    get = [
+      "GET /dns-query?dns=#{Base.url_encode64(query, padding: false)} HTTP/1.1\r\nHost: localhost\r\n",
+      "X-Forwarded-Proto: https\r\nX-Forwarded-For: 203.0.113.1\r\n\r\n"
+    ]
 
     post = [
       "POST /dns-query HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/dns-message\r\n",
@@ -753,7 +865,7 @@ defmodule YellowDog.Worker.ServiceManagerTest do
                )
 
       :ok = :ssl.send(https, request)
-      [headers, answer] = :binary.split(ssl_response(https, ""), "\r\n\r\n")
+      [headers, answer] = :binary.split(http_response(:ssl, https, ""), "\r\n\r\n")
       assert headers =~ "200 OK"
       assert headers =~ "application/dns-message"
       assert [_] = DNS.Message.from_iodata(answer).anlist
@@ -891,11 +1003,11 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     end
   end
 
-  defp ssl_response(socket, data) do
-    case :ssl.recv(socket, 0, 1_000) do
-      {:ok, next} -> ssl_response(socket, data <> next)
+  defp http_response(transport, socket, data) do
+    case transport.recv(socket, 0, 1_000) do
+      {:ok, next} -> http_response(transport, socket, data <> next)
       {:error, :closed} -> data
-      {:error, reason} -> flunk("HTTPS response failed: #{inspect(reason)}")
+      {:error, reason} -> flunk("HTTP response failed: #{inspect(reason)}")
     end
   end
 

@@ -88,7 +88,8 @@ defmodule YellowDog.Management.OperationSchemas do
             do: Map.put(props, "certificate_id", uuid()),
             else: props
 
-        {protocol, object(props, if(normalized?, do: ~w(enabled port), else: []))}
+        schema = object(props, if(normalized?, do: ~w(enabled port), else: []))
+        {protocol, if(protocol == "doh", do: doh_schema(schema), else: schema)}
       end)
 
     props =
@@ -100,6 +101,19 @@ defmodule YellowDog.Management.OperationSchemas do
       })
 
     object(props, if(normalized?, do: Map.keys(props) -- ["views"], else: ["listen"]))
+  end
+
+  defp doh_schema(schema) do
+    proxy =
+      object(%{"trusted_cidrs" => Map.put(array(text(49), 128), "minItems", 1)})
+      |> Map.put(
+        "description",
+        "Terminate TLS at a trusted reverse proxy. The Worker accepts HTTP with X-Forwarded-Proto set to https and X-Forwarded-For from these proxy networks."
+      )
+
+    schema
+    |> put_in(["properties", "reverse_proxy"], proxy)
+    |> Map.put("not", %{"required" => ~w(certificate_id reverse_proxy)})
   end
 
   defp listen_scope do
