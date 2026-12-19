@@ -145,6 +145,41 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert ServiceManager.status(restored).origin == :snapshot
   end
 
+  test "a changed logging policy needs its own digest before it can replace the snapshot", ctx do
+    manager = manager(ctx.tmp_dir)
+    conn = connection(manager)
+    {channel, _, _} = join!()
+    plan = dns_plan()
+    deliver(conn, channel, target(plan))
+    assert_receive {:pushed, ^channel, "report", %{"applied_revision" => 1}}, 3000
+
+    next = Map.put(plan, "revision", 2)
+    path = ["services", Access.at(0), "config", "logging"]
+    changed = put_in(next, path, %{"sample_ppm" => 0, "categories" => ["response"]})
+    deliver(conn, channel, put_in(target(next), ["target", "plan"], changed))
+
+    assert_receive {:pushed, ^channel, "report",
+                    %{"applied_revision" => 1, "apply_error" => "invalid_target"}},
+                   3000
+
+    assert ServiceManager.status(manager).desired == plan
+    accepted = target(changed)
+    digest = accepted["target"]["digest"]
+    deliver(conn, channel, accepted)
+
+    assert_receive {:pushed, ^channel, "report",
+                    %{"applied_revision" => 2, "applied_digest" => ^digest, "apply_error" => nil}},
+                   3000
+
+    assert {:ok, normalized} = ConfigSpec.normalize_plan(changed)
+    assert ServiceManager.status(manager).desired == normalized
+    :ok = stop_supervised(Connection)
+    :ok = stop_supervised(ServiceManager)
+
+    assert %{origin: :snapshot, desired: ^normalized} =
+             ServiceManager.status(manager(ctx.tmp_dir))
+  end
+
   test "stale, invalid and conflicting targets report apply errors without changing snapshots",
        ctx do
     manager = manager(ctx.tmp_dir)

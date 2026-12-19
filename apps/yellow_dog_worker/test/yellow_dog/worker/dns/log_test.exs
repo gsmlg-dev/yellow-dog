@@ -49,6 +49,93 @@ defmodule YellowDog.Worker.Dns.LogTest do
     assert response.reason == :acl_denied
   end
 
+  test "published diagnostics affect only requests admitted inside the UTC window", ctx do
+    now = System.system_time(:second)
+
+    logging = %{
+      "categories" => ~w(query response),
+      "sample_ppm" => 0,
+      "diagnostics" => %{
+        "starts_at" => now - 60,
+        "expires_at" => now + 60,
+        "details" => true,
+        "reveal_names" => true,
+        "reveal_clients" => true
+      }
+    }
+
+    initial = context(ctx, %{"logging" => logging})
+    {_, trace} = Resolver.prepare(ctx.packet, initial, :doh, @client, proxy_peer: @proxy)
+    assert trace.sampled
+
+    for {first, last} <- [{now - 60, now}, {now + 60, now + 120}] do
+      window = %{logging["diagnostics"] | "starts_at" => first, "expires_at" => last}
+      config = %{"logging" => %{logging | "diagnostics" => window}}
+      service = %{"id" => ctx.id, "config" => config}
+      assert {:ok, updated} = Resolver.update_context(service, [], initial)
+      next = Log.start(updated, :doh, @client, [])
+      refute next.sampled
+      assert next.policy == LogPolicy.current(ctx.id, :doh, updated.log_metadata.log_policy)
+      refute next.policy.details
+      refute next.policy.reveal_names
+      refute next.policy.reveal_clients
+    end
+
+    Log.finish(trace, :sent)
+    assert [query, response] = events(ctx, 2)
+    assert query.qname == "private.test."
+    assert response.qname == query.qname
+    assert response.client_ip == "192.0.2.91"
+    assert response.proxy_peer == "2001:db8:1:2:3:4:5:6"
+    assert response.details
+    refute Map.has_key?(query, :log_policy)
+    refute Map.has_key?(response, :log_policy)
+  end
+
+  test "a diagnostic sample rate of zero keeps failure summaries masked", ctx do
+    now = System.system_time(:second)
+
+    window = %{
+      "starts_at" => now - 5,
+      "expires_at" => now + 60,
+      "sample_ppm" => 0,
+      "reveal_names" => true,
+      "reveal_clients" => true
+    }
+
+    logging = %{"sample_ppm" => 1_000_000, "diagnostics" => window}
+    initial = context(ctx, %{"logging" => logging})
+    {_, trace} = Resolver.prepare(ctx.packet, initial, :udp, @client)
+    Log.finish(trace, :handed_off)
+
+    assert [%{event: :summary, sampled: false, qname: :redacted, client_ip: "192.0.2.0/24"}] =
+             events(ctx, 1)
+
+    expired = put_in(logging, ["diagnostics", "expires_at"], now)
+    replay = context(ctx, %{"logging" => expired})
+    {_, trace} = Resolver.prepare(ctx.packet, replay, :udp, @client)
+    Log.finish(trace, :handed_off)
+    assert [_, query, response] = events(ctx, 3)
+    assert query.sampled and response.sampled
+    assert query.qname == :redacted and response.client_ip == "192.0.2.0/24"
+  end
+
+  test "local diagnostics override only the matching service and protocol until reset", ctx do
+    context = context(ctx, %{"logging" => %{"categories" => [], "sample_ppm" => 0}})
+    assert :ok = Log.configure(%{service_id: ctx.id, protocol: :tcp, sample_rate: 1}, 60)
+    refute Log.start(context, :udp, @client, []).sampled
+    assert Log.start(context, :tcp, @client, []).sampled
+    Log.reset()
+    refute Log.start(context, :tcp, @client, []).sampled
+
+    listener = Log.listener(context)
+    Log.reject(listener, :tcp, :invalid_frame_size)
+    Log.update_listener(listener, context(ctx, %{"logging" => %{"categories" => ["general"]}}))
+    Log.reject(listener, :tcp, :malformed)
+    assert [%{event: :rejected, reason: :malformed} = event] = events(ctx, 1)
+    refute Map.has_key?(event, :log_policy)
+  end
+
   test "unsampled failures stay masked even during explicit cleartext diagnostics", ctx do
     enable_dns_log(%{sample_rate: 0})
     before = EventLog.stats()

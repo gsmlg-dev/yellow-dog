@@ -3,7 +3,7 @@ defmodule YellowDog.Worker.ServiceManager do
   use GenServer
   alias YellowDog.ConfigSpec
   alias YellowDog.Worker.{ConfigLoader, LocalStore, OwnedShutdown, ServiceController}
-  alias YellowDog.Worker.Dns.Log
+  alias YellowDog.Worker.Dns.{Log, LogPolicy}
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, Keyword.take(opts, [:name]))
   def reload(server), do: GenServer.call(server, :reload, 120_000)
@@ -343,13 +343,15 @@ defmodule YellowDog.Worker.ServiceManager do
   end
 
   defp log_transition(plan, previous, event, fields) do
+    metadata = log_metadata(plan)
+
     (plan["services"] ++ (previous["services"] || []))
     |> Enum.uniq_by(& &1["id"])
-    |> Enum.each(&Log.general(log_metadata(plan, &1["id"]), event, fields))
+    |> Enum.each(&Log.general(LogPolicy.metadata(&1, metadata), event, fields))
   end
 
-  defp log_metadata(plan, id) do
-    %{worker_id: plan["worker_id"], service_id: id, config_revision: plan["revision"]}
+  defp log_metadata(plan) do
+    %{worker_id: plan["worker_id"], config_revision: plan["revision"]}
   end
 
   defp healthy_projection?(plan, state) do
@@ -517,7 +519,7 @@ defmodule YellowDog.Worker.ServiceManager do
             execute_action(acc, id, :apply, fn current_state ->
               case controller(current_state, id) do
                 {:ok, pid, next} ->
-                  result = call_controller(pid, service, resources, log_metadata(plan, id))
+                  result = call_controller(pid, service, resources, log_metadata(plan))
                   current = observation(pid)
                   result = accept_observation(result, service, resources, current)
                   owned = Map.get(current, :owned_pids, Map.get(next.owned, id, []))

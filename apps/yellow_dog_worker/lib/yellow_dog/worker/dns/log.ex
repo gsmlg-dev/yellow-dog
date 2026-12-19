@@ -20,13 +20,13 @@ defmodule YellowDog.Worker.Dns.Log do
 
   def start(context, protocol, ip, opts, started \\ System.monotonic_time(:microsecond)) do
     metadata = context[:log_metadata]
-    policy = LogPolicy.current(metadata[:service_id], protocol)
+    policy = LogPolicy.current(metadata[:service_id], protocol, metadata[:log_policy])
     # Unique within a VM even for pipelined queries at the same instant.
     id = System.unique_integer([:positive])
 
     sampled =
-      policy.sample_rate == 1 or
-        (policy.sample_rate > 0 and :erlang.phash2(id, 1_000_000) < policy.sample_rate * 1_000_000)
+      policy.sample_ppm == 1_000_000 or
+        (policy.sample_ppm > 0 and :erlang.phash2(id, 1_000_000) < policy.sample_ppm)
 
     %{
       started: started,
@@ -227,12 +227,11 @@ defmodule YellowDog.Worker.Dns.Log do
   end
 
   def general(metadata, event, fields \\ %{}) do
-    metadata = metadata(metadata)
-    policy = LogPolicy.current(metadata.service_id, fields[:protocol])
+    policy = LogPolicy.current(metadata[:service_id], fields[:protocol], metadata[:log_policy])
 
     if :general in policy.categories do
       data = Map.take(fields, @general_fields)
-      fields = Map.merge(metadata, data)
+      fields = Map.merge(metadata(metadata), data)
 
       if data[:reason] do
         limited({:general, event, data[:protocol], data.reason}, fn n ->
