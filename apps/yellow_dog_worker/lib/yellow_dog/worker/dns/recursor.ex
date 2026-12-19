@@ -22,7 +22,7 @@ defmodule YellowDog.Worker.Dns.Recursor do
   """
 
   alias DNS.Message
-  alias YellowDog.Worker.Dns.{Cache, RootHints, Upstream}
+  alias YellowDog.Worker.Dns.{Cache, Log, RootHints, Upstream}
 
   @query_timeout 1_000
   @a 1
@@ -47,12 +47,15 @@ defmodule YellowDog.Worker.Dns.Recursor do
       port: port,
       ipv6: ipv6,
       cache: Keyword.get(opts, :cache),
+      trace: opts[:trace],
       max_steps: Keyword.get(opts, :max_steps, 64),
       max_cname: Keyword.get(opts, :max_cname, 8),
       active: MapSet.new(),
       steps: :counters.new(1, []),
       deadline: now() + Keyword.get(opts, :deadline_ms, 5_000)
     }
+
+    Log.step(st.trace, :recursive, :start, %{qname: name, qtype: type})
 
     case lookup(norm(name), type, st.max_cname, st) do
       {:ok, result} -> {:ok, result}
@@ -72,7 +75,7 @@ defmodule YellowDog.Worker.Dns.Recursor do
     key = {name, type}
 
     if MapSet.member?(st.active, key) do
-      {:error, :servfail}
+      failure(st, name, type, :loop)
     else
       lookup_uncached(name, type, cnames, %{st | active: MapSet.put(st.active, key)})
     end
@@ -81,18 +84,30 @@ defmodule YellowDog.Worker.Dns.Recursor do
   defp lookup_uncached(name, type, cnames, st) do
     case cache_get(st.cache, name, type) do
       {:ok, cached} ->
+        Log.step(st.trace, :recursive, :answer_cache_hit, %{qname: name, qtype: type})
         {:ok, cached}
 
       :miss ->
         {zone, servers, glueless} = closest(name, st)
 
+        if zone != "" do
+          Log.step(st.trace, :recursive, :delegation_cache_hit, %{zone: zone})
+        end
+
         result = iterate(name, type, zone, servers, glueless, cnames, st)
 
         # A cached delegation may have moved while its TTL is still valid.
         result =
-          if zone != "" and match?({:error, _}, result),
-            do: iterate(name, type, "", st.roots, [], cnames, st),
-            else: result
+          if zone != "" and match?({:error, _}, result) do
+            Log.step(st.trace, :recursive, :root_fallback, %{
+              zone: zone,
+              reason: :delegation_failed
+            })
+
+            iterate(name, type, "", st.roots, [], cnames, st)
+          else
+            result
+          end
 
         with {:ok, result} <- result do
           cache_put(st.cache, name, type, result)
@@ -144,11 +159,13 @@ defmodule YellowDog.Worker.Dns.Recursor do
 
   # Tries `servers` in order; once all are exhausted, resolves the next
   # glueless `{host, type}` and tries its addresses.
+  defp iterate(name, type, _zone, [], [], _cnames, st), do: failure(st, name, type, :no_servers)
+
   defp iterate(name, type, zone, servers, glueless, cnames, st) do
     result =
       Enum.reduce_while(servers, {:error, :servfail}, fn server, failure ->
-        with {:ok, msg} <- query(server, name, type, st),
-             outcome when outcome != :lame <- classify(msg, name, type, zone, cnames),
+        with {:ok, msg} <- query(server, name, type, zone, st),
+             outcome = classify(msg, name, type, zone, cnames, st.trace),
              {:ok, _} = result <- follow(outcome, name, type, cnames, st) do
           {:halt, result}
         else
@@ -158,6 +175,7 @@ defmodule YellowDog.Worker.Dns.Recursor do
 
     case {result, glueless} do
       {{:error, _}, [{host, host_type} | rest]} ->
+        Log.step(st.trace, :recursive, :ns_lookup, %{qname: host, qtype: host_type, zone: zone})
         servers = resolve_host(host, host_type, st)
         iterate(name, type, zone, servers, rest, cnames, st)
 
@@ -180,25 +198,50 @@ defmodule YellowDog.Worker.Dns.Recursor do
         end
 
       {:referral, child, {_ns, hosts} = delegation, glue} ->
+        Log.step(st.trace, :recursive, :referral, %{zone: child})
         glue = usable_glue(glue, st)
         cache_referral(st, child, delegation, glue)
         glued = MapSet.new(glue, &norm(&1.name))
         glueless = glueless_queue(Enum.reject(hosts, &MapSet.member?(glued, &1)), st)
         iterate(name, type, child, glue_servers(glue, st), glueless, cnames, st)
 
-      _ ->
-        {:error, :servfail}
+      reason when reason in [:lame, :cname_limit] ->
+        failure(st, name, type, reason)
     end
   end
 
-  defp query({ip, port}, name, type, st) do
-    remaining = st.deadline - now()
-    if remaining <= 0 or :counters.get(st.steps, 1) >= st.max_steps, do: throw(:budget)
-    :counters.add(st.steps, 1, 1)
-    Upstream.query({ip, port}, name, type, rd: false, timeout: min(remaining, @query_timeout))
+  defp failure(st, name, type, reason) do
+    Log.step(st.trace, :recursive, :failure, %{
+      qname: name,
+      qtype: type,
+      attempt: :counters.get(st.steps, 1),
+      reason: reason
+    })
+
+    {:error, :servfail}
   end
 
-  defp classify(%Message{} = msg, name, type, zone, cnames) do
+  defp query(server, name, type, zone, st) do
+    remaining = st.deadline - now()
+    tried = :counters.get(st.steps, 1)
+
+    if remaining <= 0 or tried >= st.max_steps do
+      failure(st, name, type, if(remaining <= 0, do: :deadline, else: :step_limit))
+      throw(:budget)
+    end
+
+    :counters.add(st.steps, 1, 1)
+
+    Upstream.query(server, name, type,
+      rd: false,
+      timeout: min(remaining, @query_timeout),
+      trace: st.trace,
+      zone: zone,
+      attempt: tried + 1
+    )
+  end
+
+  defp classify(%Message{} = msg, name, type, zone, cnames, trace) do
     <<rcode::4>> = msg.header.rcode.value
 
     cond do
@@ -209,7 +252,7 @@ defmodule YellowDog.Worker.Dns.Recursor do
         if msg.anlist == [] and rcode == 0, do: referral(msg, name, zone) || :lame, else: :lame
 
       true ->
-        case walk(msg.anlist, name, type, zone, cnames, []) do
+        case walk(msg.anlist, name, type, zone, cnames, [], trace) do
           :cname_limit ->
             :cname_limit
 
@@ -256,7 +299,7 @@ defmodule YellowDog.Worker.Dns.Recursor do
 
   # Follows the query name through CNAMEs inside one answer section. Records
   # outside the chain, or outside the answering server's zone, are ignored.
-  defp walk(anlist, cur, type, zone, cnames, chain) do
+  defp walk(anlist, cur, type, zone, cnames, chain, trace) do
     owned =
       if in_zone?(cur, zone),
         do: Enum.filter(anlist, &(internet?(&1) and norm(&1.name) == cur)),
@@ -268,9 +311,16 @@ defmodule YellowDog.Worker.Dns.Recursor do
 
       [] ->
         case Enum.find(owned, &(&1.type.value == <<@cname::16>>)) do
-          nil -> {:open, chain, cur, cnames}
-          _ when cnames <= 0 -> :cname_limit
-          cname -> walk(anlist, norm(cname.data.data), type, zone, cnames - 1, chain ++ [cname])
+          nil ->
+            {:open, chain, cur, cnames}
+
+          _ when cnames <= 0 ->
+            :cname_limit
+
+          cname ->
+            target = norm(cname.data.data)
+            Log.step(trace, :recursive, :cname, %{qname: target, qtype: type, zone: zone})
+            walk(anlist, target, type, zone, cnames - 1, chain ++ [cname], trace)
         end
     end
   end

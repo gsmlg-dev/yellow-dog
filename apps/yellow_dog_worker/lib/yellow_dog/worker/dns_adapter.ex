@@ -10,6 +10,8 @@ defmodule YellowDog.Worker.DnsAdapter do
   use GenServer
 
   alias YellowDog.Worker.Dns.Cache
+  alias YellowDog.Worker.Dns.Delivery
+  alias YellowDog.Worker.Dns.Log
   alias YellowDog.Worker.Dns.Resolver
   alias YellowDog.Worker.Dns.UdpHandler
   alias YellowDog.Worker.OwnedShutdown
@@ -47,7 +49,7 @@ defmodule YellowDog.Worker.DnsAdapter do
              {:packet, 0}
            ]) do
         {:ok, tcp} -> start_listeners(tcp, service, resources, context, ip, port)
-        {:error, reason} -> {:stop, reason}
+        {:error, reason} -> bind_failure(context, :tcp, port, reason)
       end
     else
       {:error, reason} -> {:stop, reason}
@@ -59,16 +61,21 @@ defmodule YellowDog.Worker.DnsAdapter do
       {:ok, udp} ->
         case wait_udp(udp, ip, port, @ready_attempts) do
           :ok ->
-            adapter = self()
+            adapter = Log.listener(context)
             {:ok, sessions} = Task.Supervisor.start_link(max_children: 32)
             {:ok, acceptor} = Task.start_link(fn -> accept_loop(tcp, adapter, sessions) end)
             owned = OwnedShutdown.tree(udp) ++ [sessions, acceptor]
+
+            for protocol <- [:tcp, :udp] do
+              Log.general(context.log_metadata, :listener_bound, %{protocol: protocol, port: port})
+            end
 
             {:ok,
              %{
                service: service,
                resources: resources,
                context: context,
+               listener: adapter,
                ip: ip,
                port: port,
                tcp: tcp,
@@ -82,13 +89,28 @@ defmodule YellowDog.Worker.DnsAdapter do
           {:error, reason} ->
             Abyss.Endpoint.stop(udp, 2_000)
             :gen_tcp.close(tcp)
-            {:stop, reason}
+            bind_failure(context, :udp, port, reason)
         end
 
       {:error, reason} ->
         :gen_tcp.close(tcp)
-        {:stop, reason}
+        bind_failure(context, :udp, port, reason)
     end
+  end
+
+  defp bind_failure(context, protocol, port, reason) do
+    code =
+      if reason in [:eaddrinuse, :eaddrnotavail, :eacces, :udp_not_ready],
+        do: reason,
+        else: :listener_failed
+
+    Log.general(context.log_metadata, :listener_failed, %{
+      protocol: protocol,
+      port: port,
+      reason: code
+    })
+
+    {:stop, reason}
   end
 
   @impl GenServer
@@ -98,6 +120,7 @@ defmodule YellowDog.Worker.DnsAdapter do
     with {:ok, ip, port} <- parse_binding(service),
          true <- ip == state.ip and port == state.port,
          {:ok, context} <- Resolver.update_context(service, resources, state.context) do
+      Log.update_listener(state.listener, context)
       {:reply, :ok, %{state | service: service, resources: resources, context: context}}
     else
       false -> {:reply, {:error, :listener_change_requires_restart}, state}
@@ -128,6 +151,12 @@ defmodule YellowDog.Worker.DnsAdapter do
   @impl GenServer
   def handle_info({:EXIT, pid, reason}, state)
       when pid == state.udp or pid == state.acceptor or pid == state.sessions do
+    Log.general(state.context.log_metadata, :listener_exited, %{
+      protocol: if(pid == state.udp, do: :udp, else: :tcp),
+      port: state.port,
+      reason: :listener_exit
+    })
+
     {:stop, {:listener_exited, reason}, state}
   end
 
@@ -255,17 +284,24 @@ defmodule YellowDog.Worker.DnsAdapter do
          true <- length in 12..4096,
          {:ok, packet} <- :gen_tcp.recv(client, length, 2_000),
          {:ok, {peer, _port}} <- :inet.peername(client),
-         {:ok, context} <- GenServer.call(adapter, :snapshot, 2_000),
-         response when is_binary(response) <- Resolver.reply(packet, context, :tcp, peer) do
-      case :gen_tcp.send(client, <<byte_size(response)::16, response::binary>>) do
+         {:ok, context} <- GenServer.call(adapter.pid, :snapshot, 2_000) do
+      prepared = Resolver.prepare(packet, context, :tcp, peer)
+
+      case Delivery.write_frame(prepared, &:gen_tcp.send(client, &1)) do
         :ok -> handle_client(client, adapter)
+        nil -> {:error, :malformed_query}
         {:error, reason} -> {:error, {:send_failed, reason}}
       end
     else
-      {:error, :closed} -> :ok
-      {:error, reason} -> {:error, reason}
-      false -> {:error, :invalid_frame_size}
-      nil -> {:error, :malformed_query}
+      {:error, :closed} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, reason}
+
+      false ->
+        Log.reject(adapter, :tcp, :invalid_frame_size)
+        {:error, :invalid_frame_size}
     end
   end
 end

@@ -32,20 +32,28 @@ defmodule YellowDog.Worker.Dns.Views do
   def compile(_views), do: {:error, :invalid_dns_views}
 
   def select(views, ip) do
+    case decision(views, ip) do
+      {:allow, policy} -> policy
+      _ -> nil
+    end
+  end
+
+  # A later explicit allow may override a denial, but a fallback cannot.
+  def decision(views, ip) do
     Enum.reduce_while(views, nil, fn
       {{2, 0}, id, recursion, []}, nil ->
-        {:halt, %{scope: {:view, id}, recursion: recursion}}
+        {:halt, {:allow, %{scope: {:view, id}, recursion: recursion}}}
 
       {_priority, id, recursion, rules}, previous ->
         case first_match(rules, ip) do
-          "allow" -> {:halt, %{scope: {:view, id}, recursion: recursion}}
-          "deny" -> {:cont, :denied}
+          "allow" -> {:halt, {:allow, %{scope: {:view, id}, recursion: recursion}}}
+          "deny" -> {:cont, {:deny, id}}
           nil -> {:cont, previous}
         end
     end)
     |> case do
-      :denied -> nil
-      policy -> policy
+      nil -> :no_match
+      decision -> decision
     end
   end
 

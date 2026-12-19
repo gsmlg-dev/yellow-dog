@@ -2,7 +2,7 @@ defmodule YellowDog.Worker.Dns.StreamListener do
   @moduledoc false
   use GenServer
 
-  alias YellowDog.Worker.Dns.{Acl, Doh, Resolver, Tls}
+  alias YellowDog.Worker.Dns.{Acl, Delivery, Doh, Log, Resolver, Tls}
   alias YellowDog.Worker.OwnedShutdown
 
   def start_link(options), do: GenServer.start_link(__MODULE__, options)
@@ -128,7 +128,7 @@ defmodule YellowDog.Worker.Dns.StreamListener do
   end
 
   defp handshake(:ssl, socket, adapter, kind) do
-    with {:ok, options} <- GenServer.call(adapter, {:tls_handshake_options, kind}, 2_000) do
+    with {:ok, options} <- GenServer.call(adapter.pid, {:tls_handshake_options, kind}, 2_000) do
       :ssl.handshake(socket, options, 2_000)
     end
   end
@@ -145,13 +145,18 @@ defmodule YellowDog.Worker.Dns.StreamListener do
     do: Doh.serve({:gen_tcp, client}, peer, adapter, trusted)
 
   defp serve(kind, transport, client, peer, adapter) when kind in ["tcp", "dot"] do
+    protocol = if kind == "dot", do: :dot, else: :tcp
+
     with {:ok, <<length::16>>} <- transport.recv(client, 2, 2_000),
          true <- length in 12..65_535,
          {:ok, packet} <- transport.recv(client, length, 2_000),
-         {:ok, context} <- GenServer.call(adapter, :snapshot, 2_000),
-         response when is_binary(response) <- Resolver.reply(packet, context, :tcp, peer),
-         :ok <- transport.send(client, <<byte_size(response)::16, response::binary>>) do
+         {:ok, context} <- GenServer.call(adapter.pid, :snapshot, 2_000),
+         prepared = Resolver.prepare(packet, context, protocol, peer),
+         :ok <- Delivery.write_frame(prepared, &transport.send(client, &1)) do
       serve(kind, transport, client, peer, adapter)
+    else
+      false -> Log.reject(adapter, protocol, :invalid_frame_size)
+      _ -> :ok
     end
   catch
     :exit, _ -> :ok

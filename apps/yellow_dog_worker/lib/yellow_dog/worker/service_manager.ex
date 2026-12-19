@@ -3,6 +3,7 @@ defmodule YellowDog.Worker.ServiceManager do
   use GenServer
   alias YellowDog.ConfigSpec
   alias YellowDog.Worker.{ConfigLoader, LocalStore, OwnedShutdown, ServiceController}
+  alias YellowDog.Worker.Dns.Log
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, Keyword.take(opts, [:name]))
   def reload(server), do: GenServer.call(server, :reload, 120_000)
@@ -283,12 +284,16 @@ defmodule YellowDog.Worker.ServiceManager do
             case applied do
               :ok ->
                 case LocalStore.commit(state.store, candidate) do
-                  :ok -> {{:ok, :committed}, %{next | plan: plan, error: nil, direction: nil}}
-                  {:error, reason} -> recover_failure({:commit_failed, reason}, next, state.plan)
+                  :ok ->
+                    log_transition(plan, state.plan, :config_committed, %{result: :ok})
+                    {{:ok, :committed}, %{next | plan: plan, error: nil, direction: nil}}
+
+                  {:error, reason} ->
+                    recover_failure({:commit_failed, reason}, next, plan)
                 end
 
               {:error, reason} ->
-                recover_failure({:apply_failed, reason}, next, state.plan)
+                recover_failure({:apply_failed, reason}, next, plan)
             end
 
           {:error, reason} ->
@@ -300,7 +305,8 @@ defmodule YellowDog.Worker.ServiceManager do
     end
   end
 
-  defp recover_failure(reason, state, previous) do
+  defp recover_failure({code, _} = reason, state, attempted) do
+    previous = state.plan
     attempted_outcomes = state.outcomes
 
     {recovered, rollback, state} =
@@ -326,7 +332,24 @@ defmodule YellowDog.Worker.ServiceManager do
       attempted_outcomes: attempted_outcomes
     }
 
+    # Reconciliation may complete a committed pointer or restore the old target.
+    log_transition(attempted, previous, :config_recovery, %{
+      reason: code,
+      result: if(rollback == :ok, do: :ok, else: :error),
+      recovered_revision: failure.recovered_revision
+    })
+
     {{:error, failure}, %{state | plan: recovered, error: failure, direction: nil}}
+  end
+
+  defp log_transition(plan, previous, event, fields) do
+    (plan["services"] ++ (previous["services"] || []))
+    |> Enum.uniq_by(& &1["id"])
+    |> Enum.each(&Log.general(log_metadata(plan, &1["id"]), event, fields))
+  end
+
+  defp log_metadata(plan, id) do
+    %{worker_id: plan["worker_id"], service_id: id, config_revision: plan["revision"]}
   end
 
   defp healthy_projection?(plan, state) do
@@ -494,7 +517,7 @@ defmodule YellowDog.Worker.ServiceManager do
             execute_action(acc, id, :apply, fn current_state ->
               case controller(current_state, id) do
                 {:ok, pid, next} ->
-                  result = call_controller(pid, service, resources)
+                  result = call_controller(pid, service, resources, log_metadata(plan, id))
                   current = observation(pid)
                   result = accept_observation(result, service, resources, current)
                   owned = Map.get(current, :owned_pids, Map.get(next.owned, id, []))
@@ -592,8 +615,8 @@ defmodule YellowDog.Worker.ServiceManager do
     :exit, reason -> {:error, {:controller_unavailable, reason}}
   end
 
-  defp call_controller(pid, service, resources) do
-    ServiceController.apply(pid, service, resources)
+  defp call_controller(pid, service, resources, metadata) do
+    ServiceController.apply(pid, service, resources, metadata)
   catch
     :exit, reason -> {:error, {:controller_unavailable, reason}}
   end

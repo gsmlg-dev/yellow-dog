@@ -6,6 +6,7 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
     Cache,
     CertificateStore,
     DoqListener,
+    Log,
     Resolver,
     StreamListener,
     Tls,
@@ -14,7 +15,9 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
 
   alias YellowDog.Worker.OwnedShutdown
 
-  @protocols ~w(udp tcp dot doq doh)
+  @protocol_atoms ~w(udp tcp dot doq doh)a
+  @protocols Enum.map(@protocol_atoms, &Atom.to_string/1)
+  @protocol_names Map.new(@protocol_atoms, &{Atom.to_string(&1), &1})
   @any_ipv4 {0, 0, 0, 0}
   @any_ipv6 {0, 0, 0, 0, 0, 0, 0, 0}
 
@@ -42,6 +45,7 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
     with {:ok, context} <- Resolver.build_context(service, resources, Cache.new(), recursor_opts) do
       state = %{
         context: context,
+        listener: Log.listener(context),
         groups: %{},
         resources: resources,
         data_dir: data_dir,
@@ -72,7 +76,12 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
 
     groups =
       Map.new(state.groups, fn {name, group} ->
-        {name, reload(name, group, id, result, state.data_dir)}
+        updated = reload(name, group, id, result, state)
+
+        if group.spec.certificate == id and group.status != "stopped",
+          do: log_reload(state, name, group, updated, revision)
+
+        {name, updated}
       end)
 
     failed? =
@@ -88,6 +97,8 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
   def handle_call({:update, service, resources}, _from, state) do
     case Resolver.update_context(service, resources, state.context) do
       {:ok, context} ->
+        Log.update_listener(state.listener, context)
+
         {:reply, :ok,
          reconcile(service["config"], %{state | context: context, resources: resources})}
 
@@ -116,6 +127,7 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
   def handle_info({:EXIT, pid, reason}, state) do
     case find_listener(state.groups, pid) do
       {name, group, address} ->
+        log(state, name, group, :listener_exited, %{reason: failure_code(reason)})
         stop(group)
         failed = %{group | pids: [], status: "error", failure: failure(address, reason)}
         {:noreply, put_in(state.groups[name], failed)}
@@ -169,7 +181,7 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
     groups =
       Map.new(@protocols, fn name ->
         group = groups[name]
-        {name, if(group.status == "pending", do: start(name, group, state.data_dir), else: group)}
+        {name, if(group.status == "pending", do: start(name, group, state), else: group)}
       end)
 
     %{state | groups: groups}
@@ -198,26 +210,61 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
     end)
   end
 
-  defp start(name, group, data_dir) do
-    case certificate(group.spec.certificate, data_dir) do
+  defp log(state, name, group, event, fields) do
+    binding = %{protocol: Map.fetch!(@protocol_names, name), port: group.spec.port}
+    Log.general(state.context.log_metadata, event, Map.merge(fields, binding))
+  end
+
+  defp log_reload(state, name, group, updated, revision) do
+    cond do
+      updated.certificate_error != nil or updated.status == "error" ->
+        log(state, name, updated, :certificate_reload_failed, %{
+          certificate_revision: revision,
+          reason: :dns_certificate_reload_failed
+        })
+
+      updated.revision != group.revision ->
+        log(state, name, updated, :certificate_reloaded, %{certificate_revision: updated.revision})
+
+      true ->
+        :ok
+    end
+  end
+
+  defp start(name, group, state) do
+    case certificate(group.spec.certificate, state.data_dir) do
       {:ok, material, fallback?} ->
         group = if material, do: with_material(group, material), else: group
 
         group =
-          if fallback?, do: %{group | certificate_error: "invalid_dns_certificate"}, else: group
+          if fallback? do
+            log(state, name, group, :certificate_fallback, %{
+              reason: :invalid_dns_certificate,
+              certificate_revision: group.revision
+            })
+
+            %{group | certificate_error: "invalid_dns_certificate"}
+          else
+            group
+          end
 
         Enum.reduce_while(group.spec.addresses, group, fn address, acc ->
-          case open(name, address, group.spec, material) do
+          case open(name, address, group.spec, material, state.listener) do
             {:ok, pid} ->
               {:cont, %{acc | status: "running", pids: [{address, pid} | acc.pids]}}
 
             {:error, reason} ->
+              log(state, name, group, :listener_failed, %{reason: failure_code(reason)})
               stop(acc)
               {:halt, %{acc | pids: [], status: "error", failure: failure(address, reason)}}
           end
         end)
+        |> tap(fn result ->
+          if result.status == "running", do: log(state, name, result, :listener_bound, %{})
+        end)
 
       {:error, reason} ->
+        log(state, name, group, :listener_failed, %{reason: failure_code(reason)})
         %{group | status: "error", failure: failure(hd(group.spec.addresses), reason)}
     end
   end
@@ -248,23 +295,23 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
          do: {:ok, material}
   end
 
-  defp reload(_name, %{status: "stopped"} = group, _id, _material, _dir), do: group
+  defp reload(_name, %{status: "stopped"} = group, _id, _material, _state), do: group
 
-  defp reload(_name, %{spec: %{certificate: other}} = group, id, _material, _dir)
+  defp reload(_name, %{spec: %{certificate: other}} = group, id, _material, _state)
        when other != id,
        do: group
 
-  defp reload(_name, group, _id, {:error, _}, _dir),
+  defp reload(_name, group, _id, {:error, _}, _state),
     do: %{group | certificate_error: "invalid_dns_certificate"}
 
-  defp reload(name, %{status: "error"} = group, _id, {:ok, _}, dir),
-    do: start(name, group(group.spec, "pending"), dir)
+  defp reload(name, %{status: "error"} = group, _id, {:ok, _}, state),
+    do: start(name, group(group.spec, "pending"), state)
 
-  defp reload(_name, %{revision: revision} = group, _id, {:ok, %{revision: same}}, _dir)
+  defp reload(_name, %{revision: revision} = group, _id, {:ok, %{revision: same}}, _state)
        when revision >= same,
        do: group
 
-  defp reload("doq", group, _id, {:ok, material}, _dir) do
+  defp reload("doq", group, _id, {:ok, material}, _state) do
     pids = Enum.map(group.pids, &elem(&1, 1))
 
     # Keep the previous endpoints until all addresses switch successfully.
@@ -279,7 +326,7 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
       else: %{group | certificate_error: "dns_certificate_reload_failed"}
   end
 
-  defp reload(_name, group, _id, {:ok, material}, _dir), do: with_material(group, material)
+  defp reload(_name, group, _id, {:ok, material}, _state), do: with_material(group, material)
 
   defp safe_reload(fun) do
     fun.() == :ok
@@ -292,7 +339,7 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
     %{group | revision: material.revision, tls_options: fn -> options end, certificate_error: nil}
   end
 
-  defp open("udp", ip, %{port: port}, _material) do
+  defp open("udp", ip, %{port: port}, _material, _listener) do
     options = [ip: ip, reuseaddr: false, reuseport: false]
     options = if tuple_size(ip) == 8, do: [:inet6, {:ipv6_v6only, true} | options], else: options
 
@@ -322,19 +369,19 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
     end
   end
 
-  defp open(kind, ip, spec, material) when kind in ["tcp", "dot", "doh"] do
+  defp open(kind, ip, spec, material, listener) when kind in ["tcp", "dot", "doh"] do
     StreamListener.start_link(
       kind: kind,
       ip: ip,
       port: spec.port,
       reverse_proxy: spec.reverse_proxy,
       certificate: material,
-      adapter: self()
+      adapter: listener
     )
   end
 
-  defp open("doq", ip, %{port: port}, material) do
-    DoqListener.start_link(ip: ip, port: port, certificate: material, adapter: self())
+  defp open("doq", ip, %{port: port}, material, listener) do
+    DoqListener.start_link(ip: ip, port: port, certificate: material, adapter: listener)
   end
 
   defp await_udp(pid, endpoint, attempts) do
@@ -387,10 +434,12 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
       else: status
   end
 
-  defp failure(ip, reason), do: %{"address" => format_ip(ip), "reason" => format_reason(reason)}
+  defp failure(ip, reason),
+    do: %{"address" => format_ip(ip), "reason" => Atom.to_string(failure_code(reason))}
+
   defp format_ip(ip), do: ip |> :inet.ntoa() |> List.to_string()
 
-  defp format_reason(reason)
+  defp failure_code(reason)
        when reason in [
               :eaddrinuse,
               :eaddrnotavail,
@@ -401,9 +450,9 @@ defmodule YellowDog.Worker.Dns.ProtocolAdapter do
               :udp_not_ready,
               :listener_unavailable
             ],
-       do: Atom.to_string(reason)
+       do: reason
 
-  defp format_reason({:shutdown, {:failed_to_start_child, _, reason}}), do: format_reason(reason)
-  defp format_reason({:stream_listener_exit, reason}), do: format_reason(reason)
-  defp format_reason(_reason), do: "listener_failed"
+  defp failure_code({:shutdown, {:failed_to_start_child, _, reason}}), do: failure_code(reason)
+  defp failure_code({:stream_listener_exit, reason}), do: failure_code(reason)
+  defp failure_code(_reason), do: :listener_failed
 end
