@@ -2,7 +2,7 @@ defmodule YellowDog.Worker.Dns.DoqListener do
   @moduledoc false
   use GenServer
 
-  alias YellowDog.Worker.Dns.{DoqDatagram, Resolver}
+  alias YellowDog.Worker.Dns.{Delivery, DoqDatagram, Log, Resolver}
   alias YellowDog.Worker.OwnedShutdown
 
   @protocol_error 2
@@ -202,7 +202,8 @@ defmodule YellowDog.Worker.Dns.DoqListener do
     end
   end
 
-  defp handle_event({:stream_open, stream, :uni}, streams, _adapter, _ip) do
+  defp handle_event({:stream_open, stream, :uni}, streams, adapter, _ip) do
+    Log.reject(adapter, :doq, :unidirectional_stream)
     Quic.close(stream.connection, @protocol_error)
     streams
   end
@@ -250,9 +251,9 @@ defmodule YellowDog.Worker.Dns.DoqListener do
   defp consume(_events, _buffered), do: :invalid
 
   defp answer(stream, {:query, <<0::16, _::binary>> = packet}, adapter, ip) do
-    with {:ok, context} <- GenServer.call(adapter, :snapshot, 2_000),
-         response when is_binary(response) <- Resolver.reply(packet, context, :tcp, ip),
-         :ok <- send_answer(stream, <<byte_size(response)::16, response::binary>>) do
+    with {:ok, context} <- GenServer.call(adapter.pid, :snapshot, 2_000),
+         prepared = Resolver.prepare(packet, context, :doq, ip),
+         :ok <- Delivery.write_frame(prepared, &send_answer(stream, &1)) do
       :ok
     else
       _ -> Quic.reset_stream(stream, @internal_error)
@@ -260,7 +261,12 @@ defmodule YellowDog.Worker.Dns.DoqListener do
   end
 
   defp answer(_stream, :reset, _adapter, _ip), do: :ok
-  defp answer(stream, _invalid, _adapter, _ip), do: Quic.reset_stream(stream, @protocol_error)
+
+  defp answer(stream, invalid, adapter, _ip) do
+    reason = if match?({:query, _}, invalid), do: :invalid_doq_id, else: :invalid_frame
+    Log.reject(adapter, :doq, reason)
+    Quic.reset_stream(stream, @protocol_error)
+  end
 
   defp send_answer(stream, <<chunk::binary-size(@chunk), rest::binary>>) when rest != <<>> do
     with {:ok, _} <- Quic.send_stream(stream, chunk, false, timeout: 200),

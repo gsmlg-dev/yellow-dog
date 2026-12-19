@@ -1,7 +1,7 @@
 defmodule YellowDog.Worker.Dns.Doh do
   @moduledoc false
 
-  alias YellowDog.Worker.Dns.{Acl, Resolver}
+  alias YellowDog.Worker.Dns.{Acl, Delivery, Log, Resolver}
 
   @media_type "application/dns-message"
   @timeout 2_000
@@ -13,21 +13,24 @@ defmodule YellowDog.Worker.Dns.Doh do
   def serve(client, peer, adapter, trusted) do
     deadline = System.monotonic_time(:millisecond) + @timeout
 
-    result =
-      with :ok <- setopts(client, packet: :http_bin, packet_size: 8192),
-           {:ok, {:http_request, method, {:abs_path, target}, {1, _}}} <-
-             recv(client, 0, deadline),
-           :ok <- setopts(client, packet: :httph_bin),
-           {:ok, headers} <- headers(client, %{}, @max_header_count, deadline),
-           {:ok, client_ip} <- client_ip(peer, trusted, headers),
-           :ok <- setopts(client, packet: :raw, packet_size: 0),
-           {:ok, packet} <- dns_packet(client, method, target, headers, deadline),
-           {:ok, context} <- GenServer.call(adapter, :snapshot, @timeout),
-           reply when is_binary(reply) <- Resolver.reply(packet, context, :tcp, client_ip) do
-        {:ok, reply}
-      end
+    with :ok <- setopts(client, packet: :http_bin, packet_size: 8192),
+         {:ok, {:http_request, method, {:abs_path, target}, {1, _}}} <- recv(client, 0, deadline),
+         :ok <- setopts(client, packet: :httph_bin),
+         {:ok, headers} <- headers(client, %{}, @max_header_count, deadline),
+         {:ok, client_ip} <- client_ip(peer, trusted, headers),
+         :ok <- setopts(client, packet: :raw, packet_size: 0),
+         {:ok, packet} <- dns_packet(client, method, target, headers, deadline),
+         {:ok, context} <- GenServer.call(adapter.pid, :snapshot, @timeout) do
+      opts = if trusted, do: [proxy_peer: peer], else: []
+      prepared = Resolver.prepare(packet, context, :doh, client_ip, opts)
 
-    response(client, result)
+      case Delivery.write(prepared, &response(client, &1)) do
+        nil -> reject(client, adapter, {:error, :bad_request})
+        sent -> sent
+      end
+    else
+      error -> reject(client, adapter, error)
+    end
   catch
     :exit, _ -> :ok
   end
@@ -130,7 +133,7 @@ defmodule YellowDog.Worker.Dns.Doh do
     transport.recv(socket, length, max(0, deadline - System.monotonic_time(:millisecond)))
   end
 
-  defp response({transport, socket}, {:ok, packet}) do
+  defp response({transport, socket}, packet) do
     transport.send(socket, [
       "HTTP/1.1 200 OK\r\nContent-Type: ",
       @media_type,
@@ -141,15 +144,26 @@ defmodule YellowDog.Worker.Dns.Doh do
     ])
   end
 
-  defp response({transport, socket}, result) do
-    {status, headers} =
+  defp reject({transport, socket}, adapter, result) do
+    {reason, status, headers} =
       case result do
-        {:error, :forbidden} -> {"403 Forbidden", ""}
-        {:error, :not_found} -> {"404 Not Found", ""}
-        {:error, :method_not_allowed} -> {"405 Method Not Allowed", "Allow: GET, POST\r\n"}
-        {:error, :unsupported_media_type} -> {"415 Unsupported Media Type", ""}
-        _ -> {"400 Bad Request", ""}
+        {:error, :forbidden} ->
+          {:http_403, "403 Forbidden", ""}
+
+        {:error, :not_found} ->
+          {:http_404, "404 Not Found", ""}
+
+        {:error, :method_not_allowed} ->
+          {:http_405, "405 Method Not Allowed", "Allow: GET, POST\r\n"}
+
+        {:error, :unsupported_media_type} ->
+          {:http_415, "415 Unsupported Media Type", ""}
+
+        _ ->
+          {:http_400, "400 Bad Request", ""}
       end
+
+    Log.reject(adapter, :doh, reason)
 
     transport.send(socket, [
       "HTTP/1.1 ",

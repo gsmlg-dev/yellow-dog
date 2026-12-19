@@ -1,9 +1,11 @@
 defmodule YellowDog.Worker.Dns.UpstreamTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
+
+  import YellowDog.Worker.Test.DnsLogHelpers
 
   alias DNS.Message
   alias DNS.Message.Record
-  alias YellowDog.Worker.Dns.Upstream
+  alias YellowDog.Worker.Dns.{Log, Upstream}
   alias YellowDog.Worker.Test.FakeDnsServer
 
   @lo {127, 0, 0, 1}
@@ -80,6 +82,9 @@ defmodule YellowDog.Worker.Dns.UpstreamTest do
   end
 
   test "TC=1 over UDP retries over TCP and returns all 40 records" do
+    enable_dns_log()
+    trace = Log.start(%{log_metadata: %{service_id: "upstream"}}, :udp, @lo, [])
+
     server =
       start(fn q, {transport, _peer} ->
         case transport do
@@ -88,8 +93,18 @@ defmodule YellowDog.Worker.Dns.UpstreamTest do
         end
       end)
 
-    assert {:ok, %Message{anlist: answers}} = Upstream.query(server, "example.com", 1, [])
+    assert {:ok, %Message{anlist: answers}} =
+             Upstream.query(server, "example.com", 1, trace: trace, attempt: 2)
+
     assert length(answers) == 40
+    events = await_dns_events(&(&1[:request_id] == trace.request_id), 2)
+
+    assert [
+             %{event: :attempt, attempt: 2, transport: :udp, tc: 1, reason: :truncated},
+             %{event: :attempt, attempt: 2, transport: :tcp, tc: 0, rcode: 0}
+           ] = events
+
+    assert Enum.all?(events, &(&1.category == :forward and &1.duration_us >= 0))
   end
 
   test "rd: false clears RD" do

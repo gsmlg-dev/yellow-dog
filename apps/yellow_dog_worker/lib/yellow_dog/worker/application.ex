@@ -39,6 +39,9 @@ defmodule YellowDog.Worker.Application do
         []
       end
 
-    Supervisor.start_link(children, strategy: :one_for_one, name: YellowDog.Worker.Supervisor)
+    Supervisor.start_link([YellowDog.Worker.EventLog | children],
+      strategy: :one_for_one,
+      name: YellowDog.Worker.Supervisor
+    )
   end
 end

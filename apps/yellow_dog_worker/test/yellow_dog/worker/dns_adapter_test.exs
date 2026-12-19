@@ -1,11 +1,13 @@
 defmodule YellowDog.Worker.DnsAdapterTest do
   use ExUnit.Case, async: false
 
+  import YellowDog.Worker.Test.DnsLogHelpers
   alias DNS.Message
   alias DNS.Message.{EDNS0, Question, Record}
   alias YellowDog.ConfigSpec
   alias YellowDog.Worker.Dns.ProtocolAdapter
   alias YellowDog.Worker.DnsAdapter
+  alias YellowDog.Worker.EventLog
   alias YellowDog.Worker.Test.FakeDnsServer
 
   test "accepted idle and partial clients cannot block another TCP client or UDP" do
@@ -396,7 +398,8 @@ defmodule YellowDog.Worker.DnsAdapterTest do
   end
 
   test "EDNS negotiates version zero and rejects duplicate OPT records" do
-    {_adapter, port} = adapter()
+    enable_dns_log()
+    {_adapter, port} = logged_adapter("edns-log", [resource("192.0.2.53")], %{})
     message = Message.from_iodata(packet("example.com.", 6))
     message = %{message | header: %{message.header | arcount: 1}}
     unsupported = DNS.to_iodata(message) <> DNS.to_iodata(EDNS0.new({1232, 0, 1, 0, 0, []}))
@@ -420,6 +423,8 @@ defmodule YellowDog.Worker.DnsAdapterTest do
       assert %{header: %{rcode: %{value: <<1::4>>}, arcount: 1}, anlist: [], arlist: [_]} =
                Message.from_iodata(wire)
     end
+
+    assert Enum.map(responses("edns-log", 4), & &1.rcode) == [16, 1, 16, 1]
   end
 
   test "abrupt adapter death closes both listeners and permits recovery on the same port" do
@@ -692,7 +697,10 @@ defmodule YellowDog.Worker.DnsAdapterTest do
         forward("external.test.", [second]) |> Map.put("view_id", "second")
       ]
 
-      {_adapter, port} = adapter([zone], %{"views" => views, "forward_zones" => forwards})
+      enable_dns_log()
+
+      {_adapter, port} =
+        logged_adapter("view-cname-log", [zone], %{"views" => views, "forward_zones" => forwards})
 
       for transport <- [:udp, :tcp], {source, n} <- [{{127, 0, 0, 1}, 7}, {{127, 0, 0, 2}, 8}] do
         assert {:ok, %{header: %{aa: 1, ra: 1}, anlist: [_, %{data: %{data: {10, 0, 0, ^n}}}]}} =
@@ -702,6 +710,17 @@ defmodule YellowDog.Worker.DnsAdapterTest do
       assert_receive {:view_cname, 7}
       assert_receive {:view_cname, 8}
       refute_received {:view_cname, _}
+
+      events = responses("view-cname-log", 4)
+
+      assert Enum.map(events, &{&1.view_id, &1.cache}) ==
+               [{"first", :miss}, {"second", :miss}, {"first", :hit}, {"second", :hit}]
+
+      assert Enum.all?(events, fn event ->
+               event.aa == 1 and event.path == [:authoritative, :forward] and
+                 event.authoritative_zone == "example.com." and
+                 event.forward_zone == "external.test"
+             end)
     end
 
     test "large referrals truncate UDP without leaving stale additional counts" do
@@ -1035,6 +1054,8 @@ defmodule YellowDog.Worker.DnsAdapterTest do
     end
 
     test "a forward zone answers from its upstream with ra=1 and caches the answer" do
+      enable_dns_log()
+      before = EventLog.stats()
       test = self()
 
       upstream =
@@ -1043,8 +1064,8 @@ defmodule YellowDog.Worker.DnsAdapterTest do
           upstream_reply(q, [a_record("a.corp.test", 7)])
         end)
 
-      {_adapter, port} =
-        adapter([resource("192.0.2.53")], %{
+      {adapter, port} =
+        logged_adapter("cache-log", [resource("192.0.2.53")], %{
           "forward_zones" => [forward("corp.test.", [upstream])]
         })
 
@@ -1056,11 +1077,42 @@ defmodule YellowDog.Worker.DnsAdapterTest do
         assert Enum.map(answer.anlist, & &1.data.data) == [{10, 0, 0, 7}]
       end
 
-      assert {:ok, tcp} = query(:tcp, port, "a.corp.test.", 1)
+      # The next request on an existing connection keeps the warm cache.
+      client = connect(port)
+      accepted_owner(client)
+      {:ok, snapshot} = GenServer.call(adapter, :snapshot)
+      assert :ok = YellowDog.Worker.Dns.Log.configure(%{sample_rate: 1.0, details: true}, 60)
+      send_query(client, "a.corp.test.", 1)
+      assert {:ok, tcp} = receive_response(client)
+      assert {:ok, ^snapshot} = GenServer.call(adapter, :snapshot)
       assert Enum.map(tcp.anlist, & &1.data.data) == [{10, 0, 0, 7}]
 
       assert_receive {:upstream_query, _name, 1}
       refute_receive {:upstream_query, _, _}, 200
+
+      events = await_dns_events(&(&1.service_id == "cache-log" and &1.category != :general), 7)
+      assert [q1, attempt, r1, q2, r2, q3, r3] = events
+      assert Enum.map([q1, q2, q3], & &1.category) == [:query, :query, :query]
+      assert Enum.map([q1, q2, q3], & &1.protocol) == [:udp, :udp, :tcp]
+      assert %{category: :forward, event: :attempt, transport: :udp, rcode: 0} = attempt
+
+      assert Enum.map([r1, r2, r3], &{&1.cache, &1.upstream_attempts, &1.send_result}) ==
+               [{:miss, 1, :handed_off}, {:hit, 0, :handed_off}, {:hit, 0, :sent}]
+
+      assert q3.qname == :redacted
+      assert q3.client_ip == "127.0.0.0/24"
+      assert length(Enum.uniq_by(events, & &1.request_id)) == 3
+
+      for group <- [[q1, attempt, r1], [q2, r2], [q3, r3]] do
+        assert length(Enum.uniq_by(group, & &1.request_id)) == 1
+        assert Enum.map(group, & &1.sequence) == Enum.to_list(1..length(group))
+      end
+
+      stats = EventLog.stats()
+
+      for {key, count} <- [{:queries, 3}, {:cache_hits, 2}, {{:upstream_attempts, :forward}, 1}] do
+        assert stats[key] == Map.get(before, key, 0) + count
+      end
     end
 
     test "the longest matching forward zone wins" do
@@ -1122,13 +1174,15 @@ defmodule YellowDog.Worker.DnsAdapterTest do
     end
 
     test "large forwarded answers truncate over plain UDP, fit EDNS 1232 and arrive whole over TCP" do
+      enable_dns_log()
+
       upstream =
         fake_upstream(fn q ->
           upstream_reply(q, Enum.map(1..40, &a_record("big.corp.test", &1)))
         end)
 
       {_adapter, port} =
-        adapter([resource("192.0.2.53")], %{
+        logged_adapter("truncation-log", [resource("192.0.2.53")], %{
           "forward_zones" => [forward("corp.test.", [upstream])]
         })
 
@@ -1147,6 +1201,7 @@ defmodule YellowDog.Worker.DnsAdapterTest do
       assert [%{type: %{value: <<41::16>>}}] = full.arlist
 
       assert {:ok, wire} = query_wire(:udp, port, edns_packet("big.corp.test.", 1, 600))
+      clamped_size = byte_size(wire)
       clamped = Message.from_iodata(wire)
       assert byte_size(wire) <= 600
       assert clamped.header.tc == 1
@@ -1156,6 +1211,13 @@ defmodule YellowDog.Worker.DnsAdapterTest do
       tcp = Message.from_iodata(wire)
       assert tcp.header.tc == 0
       assert length(tcp.anlist) == 40
+
+      assert [
+               %{tc: 1, ancount: 0, nscount: 0, arcount: 0},
+               %{tc: 0, ancount: 40, arcount: 1},
+               %{tc: 1, ancount: 0, nscount: 0, arcount: 1, bytes: ^clamped_size},
+               %{tc: 0, ancount: 40, arcount: 0, protocol: :tcp}
+             ] = responses("truncation-log", 4)
     end
 
     test "a hung forwarded query does not block an authoritative query" do
@@ -1222,6 +1284,17 @@ defmodule YellowDog.Worker.DnsAdapterTest do
       )
 
     {adapter, port}
+  end
+
+  defp responses(service_id, count) do
+    await_dns_events(&(&1.service_id == service_id and &1.category == :response), count)
+  end
+
+  defp logged_adapter(id, resources, policy) do
+    port = free_port()
+    service = Map.put(service(port, policy), "id", id)
+    pid = start_supervised!({DnsAdapter, service: service, resources: resources}, id: make_ref())
+    {pid, port}
   end
 
   defp connect(port) do

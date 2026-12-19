@@ -2,7 +2,7 @@ defmodule YellowDog.Worker.ServiceController do
   @moduledoc "Serializes a single service's preparation, lifecycle and runtime repair."
   use GenServer
   alias YellowDog.Worker.{DnsAdapter, OwnedShutdown}
-  alias YellowDog.Worker.Dns.ProtocolAdapter
+  alias YellowDog.Worker.Dns.{Log, ProtocolAdapter}
 
   # This is the entire executable service allowlist; no input becomes an atom/module.
   defp adapter(%{"type" => "dns", "config" => %{"listen" => _}}), do: {:ok, ProtocolAdapter}
@@ -17,8 +17,8 @@ defmodule YellowDog.Worker.ServiceController do
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
 
-  def apply(pid, service, resources),
-    do: GenServer.call(pid, {:apply, service, resources}, 30_000)
+  def apply(pid, service, resources, metadata \\ %{}),
+    do: GenServer.call(pid, {:apply, service, resources, metadata}, 30_000)
 
   def status(pid), do: GenServer.call(pid, :status)
   def quiesce(pid), do: GenServer.call(pid, :quiesce, 10_000)
@@ -40,6 +40,7 @@ defmodule YellowDog.Worker.ServiceController do
     {:ok,
      %{
        service: nil,
+       log_metadata: %{},
        resources: [],
        runtime: nil,
        owned: [],
@@ -56,8 +57,8 @@ defmodule YellowDog.Worker.ServiceController do
   end
 
   @impl true
-  def handle_call({:apply, service, resources}, _from, state) do
-    {reply, state} = install(service, resources, state)
+  def handle_call({:apply, service, resources, metadata}, _from, state) do
+    {reply, state} = install(service, resources, metadata, state)
     {:reply, reply, state}
   end
 
@@ -117,6 +118,7 @@ defmodule YellowDog.Worker.ServiceController do
 
   @impl true
   def handle_info({:EXIT, pid, reason}, %{runtime: pid} = state) do
+    Log.general(state.log_metadata, :service_exited, %{reason: :runtime_exit})
     Process.send_after(self(), :repair, 200)
     {:noreply, %{state | error: {:runtime_exit, reason}}}
   end
@@ -129,7 +131,7 @@ defmodule YellowDog.Worker.ServiceController do
   end
 
   def handle_info(:repair, state) do
-    {_reply, state} = install(state.service, state.resources, state)
+    {_reply, state} = install(state.service, state.resources, state.log_metadata, state)
     if state.error, do: Process.send_after(self(), :repair, 1000)
     {:noreply, state}
   end
@@ -147,14 +149,15 @@ defmodule YellowDog.Worker.ServiceController do
     end
   end
 
-  defp install(nil, _resources, state), do: {:ok, state}
+  defp install(nil, _resources, _metadata, state), do: {:ok, state}
 
-  defp install(service, resources, state) do
+  defp install(service, resources, metadata, state) do
     with {:ok, adapter} <- adapter(service),
          :ok <- adapter.validate(service, resources) do
       next = %{
         state
         | service: service,
+          log_metadata: Map.put(metadata, :service_id, service["id"]),
           resources: resources,
           adapter: adapter,
           suspended: false
@@ -172,11 +175,11 @@ defmodule YellowDog.Worker.ServiceController do
           end
 
         alive?(state.runtime) and state.service == service and state.resources == resources and
-            ready_configuration?(state, resources) ->
+          state.log_metadata == next.log_metadata and ready_configuration?(state, resources) ->
           confirm_runtime(next)
 
         alive?(state.runtime) and not requires_quiesce?(state.service, service) ->
-          case adapter.update(state.runtime, service, resources) do
+          case adapter.update(state.runtime, adapter_service(next), resources) do
             :ok -> confirm_runtime(next)
             {:error, reason} -> {{:error, reason}, %{next | error: reason}}
           end
@@ -211,19 +214,25 @@ defmodule YellowDog.Worker.ServiceController do
       status[:loaded_resources] == identities(resources)
   end
 
+  # Stamp only the adapter's copy. The normalized plan, digest and reported service
+  # remain untouched, even for a revision-only update or a recovered target.
+  defp adapter_service(state), do: Map.put(state.service, :log_metadata, state.log_metadata)
+
   defp start_runtime(state) do
     case state.adapter.start_link(
-           service: state.service,
+           service: adapter_service(state),
            resources: state.resources,
            data_dir: state.data_dir
          ) do
       {:ok, pid} ->
         started = %{state | runtime: pid, owned: [pid], starts: state.starts + 1}
         notify_ownership(started)
+        Log.general(state.log_metadata, :service_started)
 
         confirm_runtime(started)
 
       {:error, reason} ->
+        Log.general(state.log_metadata, :service_start_failed, %{reason: :start_failed})
         {{:error, reason}, %{state | error: reason}}
     end
   end
@@ -251,11 +260,13 @@ defmodule YellowDog.Worker.ServiceController do
   defp stop_runtime(state) do
     case OwnedShutdown.stop(state.runtime, state.owned) do
       :ok ->
+        if is_pid(state.runtime), do: Log.general(state.log_metadata, :service_stopped)
         stopped = %{state | runtime: nil, owned: [], error: nil}
         notify_ownership(stopped)
         {:ok, stopped}
 
       {:error, {:shutdown_failed, _result, remaining} = reason} = error ->
+        Log.general(state.log_metadata, :service_stop_failed, %{reason: :shutdown_failed})
         failed = %{state | error: reason, owned: Enum.uniq(state.owned ++ remaining)}
         notify_ownership(failed)
         {error, failed}

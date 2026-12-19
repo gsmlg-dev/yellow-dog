@@ -1,6 +1,7 @@
 defmodule YellowDog.Worker.ServiceManagerTest do
   use ExUnit.Case, async: false
-  alias YellowDog.Worker.ServiceManager
+  import YellowDog.Worker.Test.DnsLogHelpers
+  alias YellowDog.Worker.{EventLog, ServiceManager}
   alias YellowDog.Worker.Dns.{CertificateStore, DoqListener}
   alias YellowDog.ConfigSpec
 
@@ -647,7 +648,7 @@ defmodule YellowDog.Worker.ServiceManagerTest do
   end
 
   test "DoH behind a reverse proxy applies client policy and reloads the proxy allowlist", ctx do
-    pid = manager(ctx)
+    {pid, plan, id} = logged_manager(ctx)
     port = free_port()
 
     config = %{
@@ -665,14 +666,15 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     }
 
     path = ["services", Access.at(0), "config"]
-    target = put_in(ctx.plan, path, config)
+    target = put_in(plan, path, config)
     assert {:ok, :committed} = ServiceManager.submit_plan(pid, target)
-    doh = ServiceManager.status(pid).services["dns-primary"].active.protocols["doh"]
+    doh = ServiceManager.status(pid).services[id].active.protocols["doh"]
     assert doh["state"] == "running"
     refute Map.has_key?(doh, "certificate_revision")
 
     proto = "X-Forwarded-Proto: https\r\n"
     forwarded = "X-Forwarded-For: 192.0.2.7\r\n"
+    before = EventLog.stats()
 
     for {method, chain} <- [
           {"GET", "192.0.2.7"},
@@ -714,6 +716,25 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     assert {:ok, :committed} = ServiceManager.submit_plan(pid, untrusted)
     assert {"HTTP/1.1 403 " <> _, ""} = proxy_request(port, "GET", proto <> forwarded)
 
+    for {reason, count} <- [http_400: 9, http_403: 1] do
+      key = {:rejected, :doh, reason}
+      assert EventLog.stats()[key] == Map.get(before, key, 0) + count
+    end
+
+    assert [%{protocol: :doh, worker_id: "edge-01", config_revision: 1} = rejection] =
+             await_dns_events(&(&1[:service_id] == id and &1[:reason] == :http_403), 1)
+
+    refute Map.has_key?(rejection, :client_ip)
+    refute inspect(rejection) =~ "192.0.2.7"
+
+    # HTTP rejections don't create DNS responses. The refused DNS query keeps
+    # the first untrusted address, never the spoofed client-supplied prefix.
+    assert logged_exchanges(id, 4) == %{
+             {:doh, "192.0.2.7", "127.0.0.1", 0, :sent} => 2,
+             {:doh, "2001:db8::7", "127.0.0.1", 0, :sent} => 1,
+             {:doh, "203.0.113.1", "127.0.0.1", 5, :sent} => 1
+           }
+
     {der, certificate} = test_certificate(1, key: {:rsa, 2048, 65_537})
     assert {:ok, :stored} = ServiceManager.install_dns_certificate(pid, certificate)
 
@@ -728,6 +749,30 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     assert_certificate(port, der)
     assert {:ok, :committed} = ServiceManager.submit_plan(pid, target)
     assert {"HTTP/1.1 200 " <> _, _} = proxy_request(port, "GET", proto <> forwarded)
+  end
+
+  defp logged_manager(ctx) do
+    enable_dns_log()
+    id = "transport-#{System.unique_integer([:positive])}"
+    plan = put_in(ctx.plan, ["services", Access.at(0), "id"], id)
+    write(ctx.source, plan)
+    {manager(ctx), plan, id}
+  end
+
+  defp logged_exchanges(id, count) do
+    filter = &(&1[:service_id] == id and &1.category in [:query, :response])
+
+    filter
+    |> await_dns_events(count * 2)
+    |> Enum.group_by(& &1.request_id)
+    |> Enum.frequencies_by(fn {_id, [query, response]} ->
+      assert query.category == :query
+      assert response.category == :response
+      assert query.protocol == response.protocol
+      assert query.worker_id == response.worker_id and response.worker_id == "edge-01"
+      assert query.config_revision == response.config_revision
+      {query.protocol, query.client_ip, query[:proxy_peer], response.rcode, response.send_result}
+    end)
   end
 
   defp proxy_request(port, method, headers) do
@@ -757,7 +802,7 @@ defmodule YellowDog.Worker.ServiceManagerTest do
   end
 
   test "a protocol fails as a group and correcting it preserves unaffected listeners", ctx do
-    pid = manager(ctx)
+    {pid, plan, id} = logged_manager(ctx)
     udp_port = free_port()
     dot_port = free_port()
     doh_port = free_port()
@@ -800,11 +845,11 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     }
 
     target =
-      ctx.plan |> put_in(["services", Access.at(0), "config"], config) |> Map.put("revision", 2)
+      plan |> put_in(["services", Access.at(0), "config"], config) |> Map.put("revision", 2)
 
     assert {:ok, :committed} = ServiceManager.submit_plan(pid, target)
 
-    first = ServiceManager.status(pid).services["dns-primary"]
+    first = ServiceManager.status(pid).services[id]
     assert first.active.protocols["udp"]["state"] == "running"
     assert first.active.protocols["dot"]["state"] == "running"
     assert first.active.protocols["doh"]["state"] == "running"
@@ -882,7 +927,7 @@ defmodule YellowDog.Worker.ServiceManagerTest do
       )
 
     assert {:ok, :committed} = ServiceManager.submit_plan(pid, target)
-    second = ServiceManager.status(pid).services["dns-primary"]
+    second = ServiceManager.status(pid).services[id]
     assert second.runtime_pid == first.runtime_pid
     assert second.active.protocols["tcp"]["state"] == "running"
 
@@ -891,7 +936,7 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     assert {:error, :dns_certificate_reload_failed} =
              ServiceManager.install_dns_certificate(pid, unusable)
 
-    protocols = ServiceManager.status(pid).services["dns-primary"].active.protocols
+    protocols = ServiceManager.status(pid).services[id].active.protocols
 
     for protocol <- ~w(dot doh doq) do
       assert protocols[protocol]["certificate_revision"] == 1
@@ -908,7 +953,7 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     assert_certificate(doh_port, updated)
     assert_doq(doq_port, updated, query)
     assert_doq(doq_port, updated, query, {0, 0, 0, 0, 0, 0, 0, 1})
-    protocols = ServiceManager.status(pid).services["dns-primary"].active.protocols
+    protocols = ServiceManager.status(pid).services[id].active.protocols
 
     for protocol <- ~w(dot doh doq) do
       assert protocols[protocol]["certificate_revision"] == 3
@@ -929,6 +974,25 @@ defmodule YellowDog.Worker.ServiceManagerTest do
     assert {:ok, answer} = :ssl.recv(client, size, 1_000)
     assert [_] = DNS.Message.from_iodata(answer).anlist
     :ssl.close(client)
+
+    # Repeated DNS IDs on one TLS connection and zero IDs on QUIC streams
+    # still produce distinct, correctly paired exchanges.
+    assert logged_exchanges(id, 12) == %{
+             {:udp, "127.0.0.1", nil, 0, :handed_off} => 1,
+             {:udp, "::1", nil, 0, :handed_off} => 1,
+             {:dot, "127.0.0.1", nil, 0, :sent} => 2,
+             {:doh, "127.0.0.1", nil, 0, :sent} => 2,
+             {:doq, "127.0.0.1", nil, 0, :sent} => 5,
+             {:doq, "::1", nil, 0, :sent} => 1
+           }
+
+    for {event, revision} <- [certificate_reload_failed: 2, certificate_reloaded: 3] do
+      filter =
+        &(&1[:service_id] == id and &1.event == event and &1.certificate_revision == revision)
+
+      records = await_dns_events(filter, 3)
+      assert Enum.sort(Enum.map(records, & &1.protocol)) == [:doh, :doq, :dot]
+    end
   end
 
   defp test_certificate(revision, opts) do

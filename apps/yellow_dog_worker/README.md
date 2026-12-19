@@ -232,6 +232,79 @@ right to left past trusted proxies. The resulting client address selects the
 DNS View or `allow_query` policy. Missing or invalid forwarding information
 returns HTTP 400. Direct HTTPS ignores these headers.
 
+## Local DNS logging
+
+The Worker emits five versioned event categories. Use `worker_id`, `service_id`,
+`config_revision` and `request_id` to follow one question, then order its events
+by `sequence`. A TCP session can carry many requests and DoQ uses wire ID zero.
+Timestamps are UTC. Durations use a monotonic clock and are in microseconds.
+
+| Category | What it tells you |
+| --- | --- |
+| `general` | Lifecycle, binding, certificate reload or fallback, commit and recovery, internal errors, early rejection and overload. |
+| `query` | One decoded question after client selection, including denied questions. Shows protocol, effective client, verified proxy peer when applicable, type, class, RD, View and policy decision. |
+| `response` | Final DNS bytes, extended RCODE, flags, counts, path, cache outcome, transport attempts, elapsed time and local write result. A local CNAME can have both authoritative and upstream stages. |
+| `forward` | Forward zone, ordered attempts, retry cause and terminal failure. |
+| `recursive` | Root start, referrals, address lookups, aliases, delegation and answer cache hits, fallback and budget failures. |
+
+A transport attempt has its own `transport` and `duration_us`. UDP truncation
+followed by TCP uses the same server ordinal but contributes two attempts.
+An answer cache hit contributes zero. `handed_off` means Abyss received a UDP
+reply action. `sent` records a successful local stream write. Neither confirms
+remote receipt. `send_failed` preserves the generated DNS result. A failed
+resolution without a packet uses `no_reply` and a null RCODE. HTTP and framing
+rejections before DNS admission have no query/response pair.
+
+### Inspecting a request
+
+Use the local release console described above. Select a service for one minute
+of full sampling and upstream details, keeping names and clients masked.
+
+```elixir
+alias YellowDog.Worker.{Dns.Log, EventLog}
+Log.configure(%{service_id: "dns-primary", sample_rate: 1.0, details: true}, 60)
+EventLog.stats()
+EventLog.recent() |> Enum.filter(&(&1[:service_id] == "dns-primary")) |> Enum.take(-20)
+Log.reset()
+```
+
+Each `configure/2` call replaces a single local override for 1–3600 seconds.
+Unmatched requests use defaults. A request keeps its policy through delivery.
+The override expires automatically and can be reset earlier. It does not
+change a plan, restart a listener, clear an answer cache or survive VM restart.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `categories` | All five atoms | Select categories independently. An empty list keeps counters and disables DNS events. The sink can still report its own overload. |
+| `sample_rate` | `0.01` | Fraction from 0 to 1. Query and response share one sampling decision. |
+| `slow_ms` | `500` | Unsampled slow or failed requests can produce a masked response summary. NXDOMAIN alone is a normal result. |
+| `details` | `false` | Include individual upstream steps on sampled requests. Failures and retries can still emit rate-limited summaries. |
+| `service_id`, `protocol` | `nil` | Optional service string and protocol atom (`:udp`, `:tcp`, `:dot`, `:doh`, `:doq`) restrict the override. |
+| `reveal_names`, `reveal_clients` | `false` | Explicit opt-ins for sampled DNS names (including zones and subqueries) and client/proxy addresses. Default masking uses IPv4 /24 and IPv6 /48. |
+
+No raw packets, answer records, HTTP URLs, proxy headers or credentials are
+included in DNS events. Treat logs as sensitive, including upstream addresses.
+Previously emitted fields stay in the recent window and any external collector
+until evicted. Resetting the policy only affects future requests.
+
+### Capacity and failure handling
+
+General events use OTP Logger. Other events use JSON Lines on stdout, which
+may also carry normal release output. The producer admits at most 2,048 queued
+events plus 128 reserved warning/error slots, with a 4 KiB per-event limit.
+A separate process encodes up to 128 at a time. A blocked writer can lose
+events without growing an inbox of DNS requests. Repeated warnings and
+unsampled summaries are limited to ten per key per second. The next admitted
+summary reports the previous window's suppressed count.
+
+`EventLog.recent/0` is an asynchronous, oldest-first window of at most 1,024
+events and 1 MiB of accounted payload. `EventLog.stats/0` tracks queries,
+delivery outcomes, RCODEs, cache hits, upstream transports, rejections and
+duration buckets independently of sampling. Check `sampled_out`, `rate_limited`,
+`dropped_overload`, `dropped_oversize` and `output_errors` before interpreting a
+gap. Counters and recent events reset if the log process restarts. Use the host
+collector for retention. WorkerPlan and Management reports carry no log data.
+
 ## Persistence and recovery
 
 `data_dir` is owned by one LocalStore. A kernel flock held by a child process is

@@ -1,9 +1,11 @@
 defmodule YellowDog.Worker.Dns.RecursorTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
+
+  import YellowDog.Worker.Test.DnsLogHelpers
 
   alias DNS.Message
   alias DNS.Message.{Domain, Record}
-  alias YellowDog.Worker.Dns.{Cache, Recursor, RootHints}
+  alias YellowDog.Worker.Dns.{Cache, Log, Recursor, RootHints}
   alias YellowDog.Worker.Test.FakeDnsServer
 
   @root {127, 0, 0, 10}
@@ -86,6 +88,46 @@ defmodule YellowDog.Worker.Dns.RecursorTest do
     assert to_string(a.name) == "www.noglue.test."
     assert a.data.data == {192, 0, 2, 81}
     assert_rd_zero()
+  end
+
+  test "CNAME and glueless lookups share the request and count only real transports",
+       %{opts: opts} do
+    enable_dns_log()
+    trace = trace()
+
+    assert {:ok, _} = Recursor.resolve("chain.example.test", 1, [trace: trace] ++ opts)
+    sent = assert_rd_zero()
+
+    events =
+      await_dns_events(
+        &(&1[:request_id] == trace.request_id and &1.event in [:attempt, :ns_lookup, :cname]),
+        length(sent) + 2
+      )
+
+    assert Enum.all?(events, &(&1.category == :recursive))
+
+    assert Enum.map(Enum.filter(events, &(&1.event == :attempt)), & &1.attempt) ==
+             Enum.to_list(1..length(sent))
+
+    assert [
+             %{event: :cname, qname: "www.noglue.test"},
+             %{event: :ns_lookup, qname: "ns.other.test", qtype: 1}
+           ] = Enum.reject(events, &(&1.event == :attempt))
+  end
+
+  test "detailed recursion still hides CNAME targets and NS names unless enabled", %{opts: opts} do
+    enable_dns_log(%{reveal_names: false})
+    trace = trace()
+    assert {:ok, _} = Recursor.resolve("chain.example.test", 1, [trace: trace] ++ opts)
+
+    assert [
+             %{event: :cname, qname: :redacted, zone: :redacted},
+             %{event: :ns_lookup, qname: :redacted, zone: :redacted}
+           ] =
+             await_dns_events(
+               &(&1[:request_id] == trace.request_id and &1.event in [:ns_lookup, :cname]),
+               2
+             )
   end
 
   test "a missing name is NXDOMAIN with the zone SOA in authority", %{opts: opts} do
@@ -221,6 +263,30 @@ defmodule YellowDog.Worker.Dns.RecursorTest do
     assert_rd_zero()
   end
 
+  test "retains the cause before returning SERVFAIL", %{opts: opts} do
+    enable_dns_log()
+
+    for {limits, reason} <- [
+          {[deadline_ms: 0], :deadline},
+          {[max_steps: 1], :step_limit},
+          {[max_cname: 0], :cname_limit},
+          {[], :loop}
+        ] do
+      trace = trace()
+
+      assert {:error, :servfail} =
+               Recursor.resolve("a.loop.test", 1, [trace: trace] ++ limits ++ opts)
+
+      assert [%{category: :recursive, reason: ^reason, attempt: count}] =
+               await_dns_events(
+                 &(&1[:request_id] == trace.request_id and &1.event == :failure),
+                 1
+               )
+
+      assert count == length(queries())
+    end
+  end
+
   test "mutual glueless referrals are a servfail within max_steps", %{opts: opts} do
     opts = Keyword.put(opts, :max_steps, 20)
     {micros, result} = :timer.tc(fn -> Recursor.resolve("www.ping.test", 1, opts) end)
@@ -344,6 +410,8 @@ defmodule YellowDog.Worker.Dns.RecursorTest do
   end
 
   test "a failed cached delegation is refreshed from the roots", %{opts: opts} do
+    enable_dns_log()
+    trace = trace()
     cache = Cache.new()
 
     Cache.put(cache, "example.test", 0x10000 + 2, %{
@@ -359,10 +427,27 @@ defmodule YellowDog.Worker.Dns.RecursorTest do
     })
 
     assert {:ok, %{answers: [answer]}} =
-             Recursor.resolve("www.example.test", 1, Keyword.put(opts, :cache, cache))
+             Recursor.resolve("www.example.test", 1, [trace: trace, cache: cache] ++ opts)
 
     assert answer.data.data == {192, 0, 2, 80}
     assert Enum.map(queries(), fn {ip, _, _, _} -> ip end) == [@tld, @root, @tld, @leaf]
+
+    assert [
+             %{event: :delegation_cache_hit},
+             %{event: :root_fallback, reason: :delegation_failed},
+             %{event: :referral},
+             %{event: :referral}
+           ] =
+             await_dns_events(
+               &(&1[:request_id] == trace.request_id and
+                   &1.event in [
+                     :delegation_cache_hit,
+                     :root_fallback,
+                     :referral,
+                     :answer_cache_hit
+                   ]),
+               4
+             )
   end
 
   test "a warm delegation preserves both cached address families", %{opts: opts} do
@@ -552,6 +637,8 @@ defmodule YellowDog.Worker.Dns.RecursorTest do
   end
 
   ## assertions
+
+  defp trace, do: Log.start(%{log_metadata: %{service_id: "recursive"}}, :udp, @root, [])
 
   # Drains the recorded upstream queries; every one must have been sent with RD=0.
   defp queries do

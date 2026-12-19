@@ -2,7 +2,7 @@ defmodule YellowDog.Worker.Dns.UdpHandler do
   @moduledoc false
   @behaviour Abyss.DatagramHandler
 
-  alias YellowDog.Worker.Dns.Resolver
+  alias YellowDog.Worker.Dns.{Log, Resolver}
 
   @impl Abyss.DatagramHandler
   def init(options, _context), do: {:ok, Keyword.fetch!(options, :adapter)}
@@ -10,11 +10,14 @@ defmodule YellowDog.Worker.Dns.UdpHandler do
   @impl Abyss.DatagramHandler
   def handle_datagram(%Abyss.Datagram{payload: packet, peer: %{addr: ip}}, adapter) do
     actions =
-      with {:ok, context} <- safe_snapshot(adapter),
-           wire when is_binary(wire) <- Resolver.reply(packet, context, :udp, ip) do
-        [{:reply, wire}]
-      else
-        _ -> []
+      case safe_snapshot(adapter) do
+        {:ok, context} ->
+          {wire, trace} = Resolver.prepare(packet, context, :udp, ip)
+          Log.finish(trace, if(wire, do: :handed_off, else: :no_reply))
+          if wire, do: [{:reply, wire}], else: []
+
+        _ ->
+          []
       end
 
     {:ok, adapter, actions}

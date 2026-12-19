@@ -5,7 +5,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
   alias DNS.Message.{Domain, EDNS0, Record}
   alias DNS.Message.Record.Data
   alias DNS.ResourceRecordType
-  alias YellowDog.Worker.Dns.{Acl, Cache, Forwarder, Recursor, Views}
+  alias YellowDog.Worker.Dns.{Acl, Cache, Forwarder, Log, Recursor, Views}
 
   @types %{
     "A" => 1,
@@ -68,7 +68,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
   """
   def build_context(service, resources, cache, recursor_opts \\ [])
 
-  def build_context(%{"config" => config}, resources, cache, recursor_opts)
+  def build_context(%{"config" => config} = service, resources, cache, recursor_opts)
       when is_map(config) and is_list(recursor_opts) do
     with {:ok, zones} <- build(resources),
          {:ok, query_policy} <- query_policy(config),
@@ -76,6 +76,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
       {:ok,
        %{
          zones: zones,
+         log_metadata: Map.get(service, :log_metadata, %{service_id: service["id"]}),
          query_policy: query_policy,
          forward_zones: forward_zones,
          cache: cache,
@@ -99,76 +100,101 @@ defmodule YellowDog.Worker.Dns.Resolver do
   end
 
   @doc """
-  Answers one wire query in the calling process. Upstream work (forwarding,
-  recursion) happens here, never in the adapter process.
+  Resolves a single DNS message in the handler. The caller finishes the trace
+  once it knows the local write result. Only UDP has a datagram size limit.
   """
-  def reply(packet, context, transport, client_ip) when is_binary(packet) do
-    try do
-      query = Message.from_iodata(packet)
+  def prepare(packet, context, protocol, client_ip, opts \\ []) when is_binary(packet) do
+    started = System.monotonic_time(:microsecond)
 
-      case query do
-        %Message{header: %{qr: 0}, qdlist: [question]} ->
-          respond(query, question, context, transport, client_ip)
+    case decode(packet) do
+      {:ok, query, question} ->
+        trace = Log.start(context, protocol, client_ip, opts, started)
+        {policy, decision, view} = select_policy(context.query_policy, client_ip)
+        trace = Log.query(trace, query, question, decision, view)
+        respond(query, question, context, policy, trace)
 
-        _ ->
-          nil
-      end
-    rescue
-      _ -> nil
-    catch
-      _, _ -> nil
+      {:error, reason} ->
+        Log.reject(context, protocol, reason)
+        {nil, nil}
     end
+  catch
+    _, _ ->
+      Log.reject(context, protocol, :internal_error)
+      {nil, nil}
   end
 
-  defp respond(query, question, context, transport, client_ip) do
-    policy = select_policy(context.query_policy, client_ip)
+  defp decode(packet) do
+    case Message.from_iodata(packet) do
+      %Message{header: %{qr: 0}, qdlist: [question]} = query -> {:ok, query, question}
+      _ -> {:error, :unexpected_message}
+    end
+  catch
+    _, _ -> {:error, :malformed}
+  end
+
+  defp respond(query, question, context, policy, trace) do
     opts = Enum.filter(query.arlist, &(&1.type.value == <<41::16>>))
 
-    result =
+    {result, info} =
       cond do
         query.header.opcode.value != <<0::4>> ->
-          {4, 0, 0, [], [], []}
+          refused(4, :unsupported_opcode)
 
-        policy == nil or question.class.value != <<1::16>> ->
-          {5, 0, 0, [], [], []}
+        policy == nil ->
+          refused(5, trace.query.policy)
+
+        question.class.value != <<1::16>> ->
+          refused(5, :unsupported_class)
 
         length(opts) > 1 ->
-          {1, 0, 0, [], [], []}
+          refused(1, :duplicate_opt)
 
         Enum.any?(opts, &(rem(div(&1.ttl, 65_536), 256) != 0)) ->
-          {16, 0, 0, [], [], []}
+          refused(16, :badvers)
 
         true ->
-          query
-          |> resolve(question, context, policy)
-          |> recursion_available(policy)
+          {answer, info} = resolve(query, question, context, policy, trace)
+          {recursion_available(answer, policy), info}
       end
 
-    encode(query, question, result, transport)
+    {wire, summary} = encode(query, question, result, trace.protocol)
+    {wire, Log.response(trace, Map.merge(info, summary))}
+  catch
+    _, _ ->
+      Log.internal_error(trace)
+      {nil, Log.response(trace, %{reason: :internal_error, rcode: nil, bytes: 0})}
   end
 
-  defp resolve(query, question, context, policy) do
+  defp refused(code, reason), do: {{code, 0, 0, [], [], []}, %{reason: reason, path: []}}
+
+  defp resolve(query, question, context, policy, trace) do
     name = question.name |> to_string() |> String.downcase()
     zones = Map.get(context.zones, view_id(policy.scope), context.zones[nil])
-    state = %{query: query, context: context, policy: policy, zones: zones}
+    state = %{query: query, context: context, policy: policy, zones: zones, trace: trace}
     resolve_name(name, question.type.value, state, @max_cname_hops)
   end
 
-  defp resolve_name(_name, _type, _state, 0), do: {2, 1, 0, [], [], []}
+  defp resolve_name(_name, _type, _state, 0),
+    do: {{2, 1, 0, [], [], []}, %{reason: :cname_limit, path: []}}
 
   defp resolve_name(name, <<type::16>> = wire_type, state, hops) do
-    %{context: context, policy: policy, query: query, zones: zones} = state
+    %{context: context, policy: policy, query: query, zones: zones, trace: trace} = state
     key = String.trim_trailing(name, ".")
 
     cond do
       zone = authoritative_zone(name, wire_type, zones) ->
-        authoritative(zone, name, wire_type, state, hops)
+        {answer, info} = authoritative(zone, name, wire_type, state, hops)
+        path = [:authoritative | info.path]
+        {answer, Map.merge(info, %{path: path, authoritative_zone: zone.name})}
 
-      servers = forward_servers(key, context.forward_zones, view_id(policy.scope)) ->
+      match = forward_servers(key, context.forward_zones, view_id(policy.scope)) ->
+        {zone, servers} = match
         cache = Cache.scoped(context.cache, {:forward, policy.scope})
+        info = %{path: [:forward], forward_zone: zone}
 
-        upstream(cache, key, type, fn ->
-          with {:ok, message} <- Forwarder.resolve(servers, key, type, []) do
+        upstream(cache, key, type, info, fn ->
+          with {:ok, message} <-
+                 Forwarder.resolve(servers, key, type, trace: trace, forward_zone: zone) do
             <<code::4>> = message.header.rcode.value
             {:ok, %{rcode: code, answers: message.anlist, authority: message.nslist}}
           end
@@ -177,12 +203,16 @@ defmodule YellowDog.Worker.Dns.Resolver do
       policy.recursion and query.header.rd == 1 ->
         cache = Cache.scoped(context.cache, {:recursion, policy.scope})
 
-        upstream(cache, key, type, fn ->
-          Recursor.resolve(key, type, Keyword.put(context.recursor_opts, :cache, cache))
+        upstream(cache, key, type, %{path: [:recursive]}, fn ->
+          Recursor.resolve(
+            key,
+            type,
+            Keyword.merge(context.recursor_opts, cache: cache, trace: trace)
+          )
         end)
 
       true ->
-        {5, 0, 0, [], [], []}
+        refused(5, if(policy.recursion, do: :rd_unset, else: :recursion_disabled))
     end
   end
 
@@ -207,10 +237,18 @@ defmodule YellowDog.Worker.Dns.Resolver do
     end
   end
 
-  defp select_policy({:views, views}, ip), do: Views.select(views, ip)
+  defp select_policy({:views, views}, ip) do
+    case Views.decision(views, ip) do
+      {:allow, policy} -> {policy, :allowed, view_id(policy.scope)}
+      {:deny, id} -> {nil, :view_denied, id}
+      :no_match -> {nil, :no_matching_view, nil}
+    end
+  end
 
   defp select_policy({:legacy, acl, recursion}, ip) do
-    if Acl.allowed?(acl, ip), do: %{scope: :legacy, recursion: recursion}
+    if Acl.allowed?(acl, ip),
+      do: {%{scope: :legacy, recursion: recursion}, :allowed, nil},
+      else: {nil, :acl_denied, nil}
   end
 
   defp authoritative(zone, name, type, state, hops) do
@@ -218,10 +256,10 @@ defmodule YellowDog.Worker.Dns.Resolver do
       {^name, _ns} when type == <<43::16>> ->
         # DS belongs to the parent side of a zone cut. This unsigned zone
         # therefore returns its absence with the parent's SOA.
-        {0, 1, 0, [], negative_soa(zone.soa), []}
+        {{0, 1, 0, [], negative_soa(zone.soa), []}, %{path: []}}
 
       {cut, ns} ->
-        {0, 0, 0, [], ns, glue(zone, cut, ns)}
+        {{0, 0, 0, [], ns, glue(zone, cut, ns)}, %{path: []}}
 
       nil ->
         authoritative_records(zone, name, type, state, hops)
@@ -233,29 +271,29 @@ defmodule YellowDog.Worker.Dns.Resolver do
 
     case records do
       [] ->
-        {if(name_exists?, do: 0, else: 3), 1, 0, [], negative_soa(zone.soa), []}
+        {{if(name_exists?, do: 0, else: 3), 1, 0, [], negative_soa(zone.soa), []}, %{path: []}}
 
       [%{type: %{value: <<5::16>>}, data: %{data: target}} = cname]
       when type not in [<<5::16>>, <<255::16>>] ->
         target = target |> to_string() |> String.downcase()
 
-        result =
+        {result, info} =
           if not is_nil(matching_zone(target, state.zones)) or
                (state.policy.recursion and state.query.header.rd == 1) do
             resolve_name(target, type, state, hops - 1)
           else
-            {0, 0, 0, [], [], []}
+            {{0, 0, 0, [], [], []}, %{path: []}}
           end
 
         {rcode, _aa, ra, answers, authority, additional} = result
         answers = if rcode == 2, do: [], else: [cname | answers]
         # AA describes the original question owner, whose CNAME is local.
-        {rcode, 1, ra, answers, authority, additional}
+        {{rcode, 1, ra, answers, authority, additional}, info}
 
       records ->
         matching = Enum.filter(records, &(&1.type.value == type or type == <<255::16>>))
         authority = if matching == [], do: negative_soa(zone.soa), else: []
-        {0, 1, 0, matching, authority, []}
+        {{0, 1, 0, matching, authority, []}, %{path: []}}
     end
   end
 
@@ -300,25 +338,33 @@ defmodule YellowDog.Worker.Dns.Resolver do
 
   # Forwarded and recursive answers: cache first, then the resolver; any failure
   # is SERVFAIL. Only NOERROR/NXDOMAIN results are cached.
-  defp upstream(cache, key, type, resolve) do
-    result =
+  defp upstream(cache, key, type, info, resolve) do
+    {result, cache_status} =
       case cache_get(cache, key, type) do
         {:ok, cached} ->
-          {:ok, cached}
+          {{:ok, cached}, :hit}
 
         :miss ->
-          with {:ok, %{rcode: rcode} = fresh} <- resolve.() do
-            if rcode in [0, 3], do: cache_put(cache, key, type, fresh)
-            {:ok, fresh}
+          result = resolve.()
+
+          case result do
+            {:ok, %{rcode: code} = fresh} when code in [0, 3] ->
+              cache_put(cache, key, type, fresh)
+
+            _ ->
+              :ok
           end
+
+          {result, :miss}
       end
 
     case result do
       {:ok, %{rcode: rcode, answers: answers, authority: authority}} ->
-        {rcode, 0, 1, answers, authority, []}
+        {{rcode, 0, 1, answers, authority, []}, Map.put(info, :cache, cache_status)}
 
       _ ->
-        {2, 0, 1, [], [], []}
+        {{2, 0, 1, [], [], []},
+         Map.merge(info, %{cache: cache_status, reason: :upstream_failure})}
     end
   end
 
@@ -372,12 +418,26 @@ defmodule YellowDog.Worker.Dns.Resolver do
 
     limit = if transport == :udp, do: udp_limit(opt), else: 65_535
 
-    if byte_size(wire) > limit do
-      header = %{header | tc: 1, ancount: 0, nscount: 0, arcount: if(opt, do: 1, else: 0)}
-      DNS.to_iodata(%Message{header: header, qdlist: [question]}) <> edns
-    else
-      wire
-    end
+    {wire, final} =
+      if byte_size(wire) > limit do
+        header = %{header | tc: 1, ancount: 0, nscount: 0, arcount: if(opt, do: 1, else: 0)}
+        {DNS.to_iodata(%Message{header: header, qdlist: [question]}) <> edns, header}
+      else
+        {wire, header}
+      end
+
+    {wire,
+     %{
+       aa: final.aa,
+       ra: final.ra,
+       tc: final.tc,
+       qdcount: final.qdcount,
+       ancount: final.ancount,
+       nscount: final.nscount,
+       arcount: final.arcount,
+       rcode: rcode,
+       bytes: byte_size(wire)
+     }}
   end
 
   defp udp_limit(nil), do: 512
@@ -387,7 +447,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
     Enum.find_value(forward_zones, fn {scope, zone, servers} ->
       if (is_nil(scope) or scope == view_id) and
            (zone == "" or key == zone or String.ends_with?(key, "." <> zone)),
-         do: servers
+         do: {zone, servers}
     end)
   end
 
