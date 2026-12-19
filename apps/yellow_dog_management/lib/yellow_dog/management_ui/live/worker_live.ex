@@ -286,8 +286,8 @@ defmodule YellowDog.ManagementUI.WorkerLive do
 
   defp handle_submission(_event, _params, socket), do: {:noreply, socket}
 
-  defp saved_dns_settings(:dns, params, previous, _service) do
-    with {:ok, config} <- DnsSettings.config(params, previous) do
+  defp saved_dns_settings(:dns, params, previous, service) do
+    with {:ok, config} <- DnsSettings.config(params, previous, service["desired_state"]) do
       {:ok, config, params["desired_state"]}
     end
   end
@@ -495,8 +495,9 @@ defmodule YellowDog.ManagementUI.WorkerLive do
 
   defp service_summary(nil), do: "absent"
 
-  defp service_summary(service),
-    do: "#{service["desired_state"]}, #{DnsSettings.listener_summary(service["config"])}"
+  defp service_summary(%{"desired_state" => state, "config" => config}) do
+    "#{state}, #{DnsSettings.listener_summary(config)} · #{DnsSettings.logging_summary(config["logging"])}"
+  end
 
   @impl true
   def render(assigns) do
@@ -661,6 +662,7 @@ defmodule YellowDog.ManagementUI.WorkerLive do
             form={@service_form}
             intent={@submission_id}
             certificates={@certificates}
+            logging={get_in(@service, ["config", "logging"])}
           />
           <p :for={error <- @field_errors} class="text-error">{error_text(error)}</p>
           <p class="management-help">

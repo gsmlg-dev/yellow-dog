@@ -255,6 +255,49 @@ remote receipt. `send_failed` preserves the generated DNS result. A failed
 resolution without a packet uses `no_reply` and a null RCODE. HTTP and framing
 rejections before DNS admission have no query/response pair.
 
+### Service logging policy
+
+The optional `config.logging` table applies to a single DNS service, with
+either listener format. This example uses a table for `config`. If your
+service already defines an inline `config = { ... }`, add `logging` inside
+that inline table instead.
+
+```toml
+[services.config.logging]
+categories = ["general", "query", "response", "forward", "recursive"]
+sample_ppm = 10_000
+slow_ms = 500
+
+# Optional one-minute diagnostic window. Replace the example UTC timestamps.
+[services.config.logging.diagnostics]
+starts_at = 1_700_000_000
+expires_at = 1_700_000_060
+sample_ppm = 1_000_000
+details = true
+reveal_names = false
+reveal_clients = false
+```
+
+The first table shows the defaults. Choose unique categories or use `[]` to
+keep only counters. Sampling is an integer from 0 to 1,000,000 requests per
+million (10,000 means 1%). A zero rate still allows rate-limited summaries
+for errors and slow requests. The slow threshold ranges from 0 to 86,400,000 ms.
+
+Only `diagnostics` can enable step details or reveal names and addresses.
+These three switches default to false. The window inherits the categories
+and slow threshold, and defaults to full sampling. Both endpoints are required
+Unix seconds in UTC. The start is inclusive, the end exclusive, and the
+interval must last 1–3,600 seconds. Keep Worker clocks synchronized.
+Late delivery, rollback or restart uses the original deadline. Outside the
+window the Worker resumes masked baseline logging. Unsampled summaries
+always mask names and client addresses.
+
+The policy participates in the plan digest. Increment the plan revision on
+local reload or publish the service draft from Management. Changing only
+logging keeps the listeners, existing TCP sessions and answer cache. Each
+request keeps its sampling and disclosure decisions through delivery.
+Output paths, disk limits and retention stay under local operator control.
+
 ### Inspecting a request
 
 Use the local release console described above. Select a service for one minute
@@ -269,8 +312,9 @@ Log.reset()
 ```
 
 Each `configure/2` call replaces a single local override for 1–3600 seconds.
-Unmatched requests use defaults. A request keeps its policy through delivery.
-The override expires automatically and can be reset earlier. It does not
+Matching requests use this override in full. Unmatched requests continue
+using the service policy. Expiry or reset restores the service policy for
+new requests, including any diagnostic window still active. The override does not
 change a plan, restart a listener, clear an answer cache or survive VM restart.
 
 | Option | Default | Meaning |

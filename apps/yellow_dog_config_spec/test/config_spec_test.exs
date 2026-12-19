@@ -647,6 +647,150 @@ defmodule YellowDog.ConfigSpecTest do
              }
     end
 
+    test "logging is optional and leaves the pre-logging plan digest unchanged" do
+      assert {:ok, legacy} = ConfigSpec.decode(fixture("empty_resources.toml"))
+      refute Map.has_key?(hd(legacy["services"])["config"], "logging")
+
+      assert ConfigSpec.plan_digest(legacy) ==
+               {:ok, "c61b47c512013b7e25585c33ca08b01fd673208699055ebda5060b9fabc2c519"}
+
+      assert dns_of(ConfigSpec.normalize_plan(with_dns(%{"logging" => %{}})))["logging"] ==
+               %{
+                 "categories" => ~w(general query response forward recursive),
+                 "sample_ppm" => 10_000,
+                 "slow_ms" => 500
+               }
+    end
+
+    test "logging is canonical in TOML and managed plans with either listener shape" do
+      logging = %{
+        "categories" => ~w(recursive query forward),
+        "sample_ppm" => 0,
+        "diagnostics" => %{"starts_at" => 0, "expires_at" => 3600, "reveal_names" => true}
+      }
+
+      expected = %{
+        "categories" => ~w(query forward recursive),
+        "sample_ppm" => 0,
+        "slow_ms" => 500,
+        "diagnostics" => %{
+          "starts_at" => 0,
+          "expires_at" => 3600,
+          "sample_ppm" => 1_000_000,
+          "details" => false,
+          "reveal_names" => true,
+          "reveal_clients" => false
+        }
+      }
+
+      for listener <- [
+            %{"listen_address" => "127.0.0.1", "port" => 1053},
+            %{"listen" => %{"mode" => "all"}}
+          ] do
+        path = ["services", Access.at(0), "config"]
+        target = put_in(plan(), path, Map.put(listener, "logging", logging))
+        assert {:ok, normalized} = ConfigSpec.normalize_plan(target)
+        assert get_in(normalized, path ++ ["logging"]) == expected
+        assert {:ok, toml} = ConfigSpec.encode(target)
+        assert {:ok, ^normalized} = ConfigSpec.decode(toml)
+        assert {:ok, digest} = ConfigSpec.plan_digest(target)
+        assert {:ok, ^digest} = ConfigSpec.plan_digest(normalized)
+
+        for policy <- [
+              %{expected | "categories" => []},
+              %{expected | "sample_ppm" => 1_000_000},
+              %{expected | "slow_ms" => 86_400_000},
+              put_in(expected, ["diagnostics", "expires_at"], 1),
+              put_in(expected, ["diagnostics", "reveal_names"], false),
+              Map.delete(expected, "diagnostics")
+            ] do
+          assert {:ok, changed} =
+                   ConfigSpec.plan_digest(put_in(target, path ++ ["logging"], policy))
+
+          refute digest == changed
+        end
+      end
+    end
+
+    test "local TOML logging tables match the equivalent service map" do
+      base = fixture("recursive_forward.toml")
+      assert {:ok, plan} = ConfigSpec.decode(base)
+
+      toml =
+        base <>
+          """
+
+          [services.config.logging]
+          categories = ["response", "query"]
+          sample_ppm = 25_000
+
+          [services.config.logging.diagnostics]
+          starts_at = 1700000000
+          expires_at = 1700000300
+          reveal_clients = true
+          """
+
+      logging = %{
+        "categories" => ~w(query response),
+        "sample_ppm" => 25_000,
+        "diagnostics" => %{
+          "starts_at" => 1_700_000_000,
+          "expires_at" => 1_700_000_300,
+          "reveal_clients" => true
+        }
+      }
+
+      managed = put_in(plan, ["services", Access.at(0), "config", "logging"], logging)
+      assert {:ok, normalized} = ConfigSpec.normalize_plan(managed)
+      assert {:ok, ^normalized} = ConfigSpec.decode(toml)
+      assert ConfigSpec.plan_digest(managed) == ConfigSpec.plan_digest(normalized)
+    end
+
+    test "logging rejects unknown categories, unbounded disclosure and local sink options" do
+      for {logging, suffix, code} <- [
+            {false, [], :invalid_type},
+            {%{"categories" => "query"}, ["categories"], :invalid_type},
+            {%{"categories" => ~w(query query)}, ["categories"], :duplicate},
+            {%{"categories" => ~w(query respond)}, ["categories", 1], :unsupported_value},
+            {%{"sample_ppm" => 0.5}, ["sample_ppm"], :invalid_integer},
+            {%{"sample_ppm" => -1}, ["sample_ppm"], :invalid_integer},
+            {%{"sample_ppm" => 1_000_001}, ["sample_ppm"], :invalid_integer},
+            {%{"slow_ms" => -1}, ["slow_ms"], :invalid_integer},
+            {%{"slow_ms" => 86_400_001}, ["slow_ms"], :invalid_integer},
+            {%{"reveal_names" => true}, ["reveal_names"], :unsupported_field},
+            {%{"file" => "dns.log"}, ["file"], :unsupported_field},
+            {%{"diagnostics" => nil}, ["diagnostics"], :invalid_type}
+          ] do
+        path = ["services", 0, "config", "logging"] ++ suffix
+
+        assert {:error, [%{path: ^path, code: ^code}]} =
+                 ConfigSpec.normalize_plan(with_dns(%{"logging" => logging}))
+      end
+    end
+
+    test "diagnostics require a bounded absolute window and explicit boolean flags" do
+      window = %{"starts_at" => 100, "expires_at" => 101}
+
+      for {diagnostics, key, code} <- [
+            {Map.delete(window, "starts_at"), "starts_at", :missing_field},
+            {Map.delete(window, "expires_at"), "expires_at", :missing_field},
+            {%{window | "starts_at" => -1}, "starts_at", :invalid_integer},
+            {%{window | "expires_at" => 100}, "expires_at", :invalid_integer},
+            {%{window | "expires_at" => 3701}, "expires_at", :invalid_integer},
+            {%{"starts_at" => 253_402_300_798, "expires_at" => 253_402_300_800}, "expires_at",
+             :invalid_integer},
+            {Map.put(window, "sample_ppm", 1_000_001), "sample_ppm", :invalid_integer},
+            {Map.put(window, "reveal_clients", "yes"), "reveal_clients", :invalid_type},
+            {Map.put(window, "reveal_names", 1), "reveal_names", :invalid_type},
+            {Map.put(window, "details", nil), "details", :invalid_type},
+            {Map.put(window, "extra", true), "extra", :unsupported_field}
+          ] do
+        path = ["services", 0, "config", "logging", "diagnostics", key]
+        plan = with_dns(%{"logging" => %{"diagnostics" => diagnostics}})
+        assert {:error, [%{path: ^path, code: ^code}]} = ConfigSpec.normalize_plan(plan)
+      end
+    end
+
     test "allow_query is masked, sorted and deduplicated" do
       config =
         dns_of(
