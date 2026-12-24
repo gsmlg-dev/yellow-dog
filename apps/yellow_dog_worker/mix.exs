@@ -15,11 +15,11 @@ defmodule YellowDog.Worker.MixProject do
       releases: [yellow_dog_worker: [include_executables_for: [:unix]]],
       deps: [
         {:yellow_dog_config_spec, in_umbrella: true},
-        {:abyss, "~> 1.0.0-rc.20"},
-        {:elixir_quic, "~> 1.0.0-rc.20"},
+        {:abyss, "~> 1.0"},
+        {:elixir_quic, "~> 1.0"},
         {:ex_dns, in_umbrella: true},
         {:jason, "~> 1.4"},
-        {:phoenix_socket_client, "~> 0.9.1"},
+        {:phoenix_socket_client, "~> 0.10"},
         {:toml, "~> 0.7"},
         {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
       ]

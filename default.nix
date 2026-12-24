@@ -25,7 +25,7 @@
   mixFodDeps = beam28Packages.fetchMixDeps {
     pname = "yellow-dog-phase1-mix-deps";
     inherit src version;
-    hash = "sha256-OH758fk4hQgfwQZZuyDi1R6g1idhMX3PEfWahb8txTc=";
+    hash = "sha256-20ZZr+moULpRQk1SJxKpVDFwAzYrY1ZfsP+wZY2hl00=";
     mixEnv = "prod";
   };
 
@@ -35,12 +35,12 @@
     aarch64-linux = "aarch64-unknown-linux-gnu";
   }.${pkgs.stdenv.hostPlatform.system};
   mdexHashes = {
-    x86_64-linux = "60292ab57790a0976b084411ca5a60137471906a974ec8d96e71ede9a979d937";
-    aarch64-linux = "8563fc2cf2a1ab5b3c6b7f118f77ff6cb90416c2db602a363e21e36a38e4d528";
+    x86_64-linux = "8293c936c1251a691eafd7a6fdaf8b17d9e35f696d08de04b52d29e2f6df0aec";
+    aarch64-linux = "613525f035b24b92f2ca2e52f65e541fa9871d1c11f68e0bbcf5a53a15a65f96";
   };
   mdexArtifact = pkgs.fetchurl {
-    name = "libmdex_native_nif-v0.3.6-nif-2.15-${mdexTarget}.so.tar.gz";
-    url = "https://github.com/leandrocp/mdex_native/releases/download/v0.3.6/libmdex_native_nif-v0.3.6-nif-2.15-${mdexTarget}.so.tar.gz";
+    name = "libmdex_native_nif-v0.5.0-nif-2.15-${mdexTarget}.so.tar.gz";
+    url = "https://github.com/leandrocp/mdex_native/releases/download/v0.5.0/libmdex_native_nif-v0.5.0-nif-2.15-${mdexTarget}.so.tar.gz";
     sha256 = mdexHashes.${pkgs.stdenv.hostPlatform.system};
   };
 in

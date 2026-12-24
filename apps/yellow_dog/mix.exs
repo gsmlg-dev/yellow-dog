@@ -33,14 +33,14 @@ defmodule YellowDog.MixProject do
       {:yellow_dog_store, in_umbrella: true},
       {:yellow_dog_telemetry, in_umbrella: true},
       {:yellow_dog_sync, in_umbrella: true},
-      {:abyss, "~> 1.0.0-rc.20"},
+      {:abyss, "~> 1.0"},
 
       # External dependencies for core functionality
       {:telemetry, "~> 1.0"},
       {:toml, "~> 0.7"},
-      {:concord, "~> 3.1"},
+      {:concord, "~> 3.3"},
       {:gen_stage, "~> 1.2"},
-      {:telemetry_metrics, "~> 0.6 or ~> 1.0", override: true},
+      {:telemetry_metrics, "~> 1.0", override: true},
 
       # Development and test dependencies
       {:yellow_dog_server_agent, in_umbrella: true, only: [:test], runtime: false},
