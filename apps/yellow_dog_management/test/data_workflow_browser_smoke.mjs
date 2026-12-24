@@ -129,8 +129,12 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
   await navigate('/management/zones');
   const zoneRecordsLink = `#zone-${zone.id} a[href="/management/zones/${zone.id}/records"]`;
   assert.equal(await evaluate(`document.querySelector(${JSON.stringify(zoneRecordsLink)}).textContent.trim()`), zone.name);
-  const actionLabels = table => evaluate(`[...document.querySelectorAll('${table} tbody tr:first-child td:last-child .btn')].map(button => [button.title, button.getAttribute('aria-label'), !!button.querySelector('svg')])`);
-  assert.deepEqual(await actionLabels('#zones-table'), ['Edit zone', 'Confirm version', 'Delete zone'].map(label => [label, label, true]));
+  const actionLabels = table => evaluate(`[...document.querySelectorAll('${table} tbody tr:first-child td:last-child .btn')].map(button => [button.title, button.getAttribute('aria-label'), button.querySelector('svg[aria-hidden="true"]')?.dataset.icon])`);
+  assert.deepEqual(await actionLabels('#zones-table'), [
+    ['Edit zone', 'Edit zone', 'ui:edit'],
+    ['Confirm version', 'Confirm version', 'ui:check-circle'],
+    ['Delete zone', 'Delete zone', 'ui:trash'],
+  ]);
   await click(zoneRecordsLink);
   await until(() => evaluate(`document.querySelectorAll('#records-table tbody tr').length === ${records.length}`), 'Zone name opens its DNS record table');
   assert.deepEqual(await evaluate(`Object.fromEntries([...document.querySelectorAll('#records-table tbody tr')].map(row => [row.cells[1].textContent.trim(), row.cells[3].textContent.trim()]))`), {
@@ -138,7 +142,10 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
     NS: `ns.${name}`,
     A: '192.0.2.10',
   });
-  assert.deepEqual(await actionLabels('#records-table'), ['Edit record', 'Delete record'].map(label => [label, label, true]));
+  assert.deepEqual(await actionLabels('#records-table'), [
+    ['Edit record', 'Edit record', 'ui:edit'],
+    ['Delete record', 'Delete record', 'ui:trash'],
+  ]);
   await navigate(detail(zone.id));
   await tab(zone.id,'versions');
   await click('#zone-confirm-version');

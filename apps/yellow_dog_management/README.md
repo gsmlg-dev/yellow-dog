@@ -58,13 +58,22 @@ devenv shell -- npm run assets.management
 ```
 
 The source is `apps/yellow_dog_management/assets/management.css`. Tailwind CSS and
-its CLI are pinned together to `4.3.3`; the compiler bundles DuskMoon core's
+its CLI are pinned together to `4.3.5`. The compiler bundles DuskMoon core's
 plugin, Sunshine/Moonlight themes, and components without overriding their tokens
 or internals. Management HEEx, HTML, JavaScript, and the Phoenix DuskMoon component
 source are scanned for utility classes. Bun bundles the Phoenix/LiveView clients
 from the matching locked Hex packages and the original Console client hooks.
 Include both generated assets with source changes. Assets need no network imports
 or font CDN and use local font fallbacks.
+
+Use `<.dm_icon name="ui:search" />` and canonical `ui:` menu IDs from the
+[Duskmoon UI icon catalog](https://duskmoon-dev.github.io/design/icons/).
+The [original icons](https://github.com/duskmoon-dev/design/tree/main/icons/ui)
+by Duskmoon design / OpenAI are licensed under
+[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/).
+Request missing artwork in the design repository. The network, monitoring,
+identity and database icons from [design#14](https://github.com/duskmoon-dev/design/issues/14)
+are included in [DuskMoon Web 2.8.0](https://github.com/duskmoon-dev/duskmoon-web/issues/18).
 
 ## Console page migration
 

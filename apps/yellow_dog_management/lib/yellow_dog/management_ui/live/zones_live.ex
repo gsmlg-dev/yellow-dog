@@ -1066,14 +1066,14 @@ defmodule YellowDog.ManagementUI.ZonesLive do
         class="pagination-prev"
         aria-label="Previous page"
         patch={catalog_path(@base_path, @catalog, @catalog["page"] - 1)}
-      ><.dm_mdi name="chevron-left" aria-hidden="true" /></.link>
+      ><.dm_icon name="ui:chevron-left" /></.link>
       <span class="pagination-item" aria-current="page">{@catalog["page"]}</span>
       <.link
         :if={@catalog["has_next"]}
         class="pagination-next"
         aria-label="Next page"
         patch={catalog_path(@base_path, @catalog, @catalog["page"] + 1)}
-      ><.dm_mdi name="chevron-right" aria-hidden="true" /></.link>
+      ><.dm_icon name="ui:chevron-right" /></.link>
       <.data_grid_refresh id="zone-refresh" />
     </nav>
     """
@@ -1181,9 +1181,10 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                     patch={catalog_path(@base_path, Map.put(@catalog, "sort", "name"), 1)}
                   >
                     Zone name
-                    <span class="table-sort-icon" aria-hidden="true">{if @catalog["sort"] == "name",
-                      do: "↑",
-                      else: "↕"}</span>
+                    <.dm_icon
+                      class="table-sort-icon"
+                      name={if @catalog["sort"] == "name", do: "ui:sort-ascending", else: "ui:sort"}
+                    />
                   </.link>
                 </th>
                 <th scope="col" aria-sort={if @catalog["sort"] == "revision", do: "descending"}>
@@ -1193,10 +1194,12 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                     patch={catalog_path(@base_path, Map.put(@catalog, "sort", "revision"), 1)}
                   >
                     Draft revision
-                    <span class="table-sort-icon" aria-hidden="true">{if @catalog["sort"] ==
-                                                                           "revision",
-                                                                         do: "↓",
-                                                                         else: "↕"}</span>
+                    <.dm_icon
+                      class="table-sort-icon"
+                      name={
+                        if @catalog["sort"] == "revision", do: "ui:sort-descending", else: "ui:sort"
+                      }
+                    />
                   </.link>
                 </th>
                 <th scope="col">
@@ -1231,7 +1234,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                       title="Edit zone"
                       aria-label="Edit zone"
                     >
-                      <.dm_mdi name="pencil" aria-hidden="true" />
+                      <.dm_icon name="ui:edit" />
                     </.link>
                     <button
                       type="button"
@@ -1242,7 +1245,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                       phx-value-_submission={@submission_id}
                       phx-value-id={zone["id"]}
                     >
-                      <.dm_mdi name="check-circle-outline" aria-hidden="true" />
+                      <.dm_icon name="ui:check-circle" />
                     </button>
                     <button
                       type="button"
@@ -1252,7 +1255,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                       phx-click="delete_zone"
                       phx-value-id={zone["id"]}
                     >
-                      <.dm_mdi name="delete" aria-hidden="true" />
+                      <.dm_icon name="ui:trash" />
                     </button>
                   </div>
                 </td>

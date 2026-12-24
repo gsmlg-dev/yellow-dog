@@ -15,9 +15,9 @@
           phx-click="toggle_auto_refresh"
         >
           <%= if @auto_refresh do %>
-            <.dm_mdi name="pause-circle-outline" class="w-5 h-5" />
+            <.dm_icon name="ui:pause" class="w-5 h-5" />
           <% else %>
-            <.dm_mdi name="play-circle-outline" class="w-5 h-5" />
+            <.dm_icon name="ui:play" class="w-5 h-5" />
           <% end %>
           {if @auto_refresh, do: "Auto-Refresh On", else: "Auto-Refresh Off"}
         </.dm_btn>
@@ -29,7 +29,7 @@
           phx-disable-with="Clearing..."
           data-confirm="Are you sure you want to clear all cached data?"
         >
-          <.dm_mdi name="delete" class="w-5 h-5" /> Clear Cache
+          <.dm_icon name="ui:trash" class="w-5 h-5" /> Clear Cache
         </.dm_btn>
         <.dm_btn
           variant="ghost"
@@ -40,7 +40,7 @@
           phx-hook="CsvDownload"
           aria-label="Export CSV"
         >
-          <.dm_mdi name="download" class="w-5 h-5" /> Export CSV
+          <.dm_icon name="ui:download" class="w-5 h-5" /> Export CSV
         </.dm_btn>
       </div>
     </div>
@@ -135,7 +135,7 @@
         <div class="overflow-x-auto">
           <%= if Enum.empty?(@queries) do %>
             <div class="p-12 text-center">
-              <.dm_mdi name="chart-bar" class="mx-auto h-12 w-12 text-on-surface-variant" />
+              <.dm_icon name="ui:chart-bar" class="mx-auto h-12 w-12 text-on-surface-variant" />
               <h3 class="mt-2 text-sm font-medium">No queries logged yet</h3>
               <p class="mt-1 text-sm text-on-surface-variant">
                 mDNS queries will appear here as they are detected on the network

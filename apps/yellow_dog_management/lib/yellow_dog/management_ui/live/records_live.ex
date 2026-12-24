@@ -621,7 +621,7 @@ defmodule YellowDog.ManagementUI.RecordsLive do
                       title="Edit record"
                       aria-label="Edit record"
                     >
-                      <.dm_mdi name="pencil" aria-hidden="true" />
+                      <.dm_icon name="ui:edit" />
                     </.link>
                     <button
                       type="button"
@@ -633,7 +633,7 @@ defmodule YellowDog.ManagementUI.RecordsLive do
                       phx-value-rr_index={index}
                       data-confirm="Delete this record from the draft? The Zone must remain valid."
                     >
-                      <.dm_mdi name="delete" aria-hidden="true" />
+                      <.dm_icon name="ui:trash" />
                     </button>
                   </div>
                 </td>

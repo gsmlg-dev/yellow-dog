@@ -102,7 +102,7 @@ defmodule YellowDog.ManagementUI.Redesign.NetbootLive.LogLive do
           <div class="flex flex-col md:flex-row gap-4">
             <div class="flex-1">
               <label class="input flex items-center gap-2">
-                <.dm_mdi name="magnify" class="h-4 w-4 opacity-70" />
+                <.dm_icon name="ui:search" class="h-4 w-4 opacity-70" />
                 <input
                   type="text"
                   class="grow"

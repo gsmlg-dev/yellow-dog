@@ -213,7 +213,7 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
                   phx-click="edit_zone"
                   phx-value-id={zone.id}
                 >
-                  <.dm_mdi name="pencil" aria-hidden="true" />
+                  <.dm_icon name="ui:edit" />
                 </button>
                 <button
                   type="button"
@@ -225,7 +225,7 @@ defmodule YellowDog.ManagementUI.ForwardZonesLive do
                   phx-value-revision={zone.revision}
                   data-confirm={"Delete the forwarding zone #{zone.name}?"}
                 >
-                  <.dm_mdi name="delete" aria-hidden="true" />
+                  <.dm_icon name="ui:trash" />
                 </button>
               </td>
             </tr>

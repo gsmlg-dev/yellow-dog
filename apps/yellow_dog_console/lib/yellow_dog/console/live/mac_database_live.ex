@@ -40,7 +40,7 @@ defmodule YellowDog.Console.MacDatabaseLive do
             </p>
           </div>
           <button phx-click="refresh" class="btn btn-ghost btn-sm">
-            <.dm_mdi name="refresh" class="h-5 w-5" /> Refresh
+            <.dm_icon name="ui:refresh" class="h-5 w-5" /> Refresh
           </button>
         </div>
 
@@ -57,17 +57,17 @@ defmodule YellowDog.Console.MacDatabaseLive do
                 class="btn btn-primary"
                 disabled={@downloading}
               >
-                <.dm_mdi name="calendar-sync" class="h-5 w-5" /> Queue MAC/OUI sync
+                <.dm_icon name="ui:calendar-sync" class="h-5 w-5" /> Queue MAC/OUI sync
               </button>
               <.link navigate="/system/tasks/mac" class="btn btn-ghost">
-                <.dm_mdi name="history" class="h-5 w-5" /> MAC/OUI sync
+                <.dm_icon name="ui:history" class="h-5 w-5" /> MAC/OUI sync
               </.link>
               <button
                 phx-click="reload"
                 class="btn btn-ghost"
                 disabled={@downloading}
               >
-                <.dm_mdi name="reload" class="h-5 w-5" /> Reload from Disk
+                <.dm_icon name="ui:refresh" class="h-5 w-5" /> Reload from Disk
               </button>
             </div>
             <p class="text-xs text-on-surface-variant mt-2">
@@ -111,7 +111,7 @@ defmodule YellowDog.Console.MacDatabaseLive do
               </div>
             <% else %>
               <div class="text-center py-12 text-on-surface-variant">
-                <.dm_mdi name="database-off" class="w-12 h-12 mx-auto mb-3 opacity-50" />
+                <.dm_icon name="ui:database-off" class="w-12 h-12 mx-auto mb-3 opacity-50" />
                 <p>Database information unavailable.</p>
               </div>
             <% end %>
@@ -132,7 +132,7 @@ defmodule YellowDog.Console.MacDatabaseLive do
                 class="input flex-1"
               />
               <button type="submit" class="btn btn-ghost">
-                <.dm_mdi name="magnify" class="h-5 w-5" /> Lookup
+                <.dm_icon name="ui:search" class="h-5 w-5" /> Lookup
               </button>
             </form>
             <div :if={assigns[:test_result]} class="mt-4">

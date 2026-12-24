@@ -40,7 +40,7 @@ defmodule YellowDog.Console.IpDatabaseLive do
             </p>
           </div>
           <button phx-click="refresh" class="btn btn-ghost btn-sm">
-            <.dm_mdi name="refresh" class="h-5 w-5" /> Refresh
+            <.dm_icon name="ui:refresh" class="h-5 w-5" /> Refresh
           </button>
         </div>
 
@@ -59,13 +59,13 @@ defmodule YellowDog.Console.IpDatabaseLive do
                 class="btn btn-primary"
                 disabled={@downloading != nil}
               >
-                <.dm_mdi name="calendar-sync" class="h-5 w-5" /> Queue {sync_label(type)}
+                <.dm_icon name="ui:calendar-sync" class="h-5 w-5" /> Queue {sync_label(type)}
               </button>
               <.link navigate="/system/tasks/ip_city" class="btn btn-ghost">
-                <.dm_mdi name="history" class="h-5 w-5" /> IP City sync
+                <.dm_icon name="ui:history" class="h-5 w-5" /> IP City sync
               </.link>
               <.link navigate="/system/tasks/ip_country" class="btn btn-ghost">
-                <.dm_mdi name="history" class="h-5 w-5" /> IP Country sync
+                <.dm_icon name="ui:history" class="h-5 w-5" /> IP Country sync
               </.link>
             </div>
             <p class="text-xs text-on-surface-variant mt-2">
@@ -80,7 +80,7 @@ defmodule YellowDog.Console.IpDatabaseLive do
             <h2 class="card-title text-lg">Loaded Databases</h2>
             <%= if @databases == [] do %>
               <div class="text-center py-12 text-on-surface-variant">
-                <.dm_mdi name="database-off" class="w-12 h-12 mx-auto mb-3 opacity-50" />
+                <.dm_icon name="ui:database-off" class="w-12 h-12 mx-auto mb-3 opacity-50" />
                 <p>No databases loaded. Download one above to get started.</p>
               </div>
             <% else %>
@@ -106,7 +106,7 @@ defmodule YellowDog.Console.IpDatabaseLive do
         <div class="flex justify-between items-start">
           <div>
             <h3 class="font-bold text-lg flex items-center gap-2">
-              <.dm_mdi name="earth" class="w-5 h-5 text-primary" />
+              <.dm_icon name="ui:globe" class="w-5 h-5 text-primary" />
               {type_label(@db.name)}
             </h3>
             <span class="badge badge-sm badge-ghost font-mono">{@db.name}</span>
@@ -119,7 +119,7 @@ defmodule YellowDog.Console.IpDatabaseLive do
               disabled={@downloading != nil}
               title="Update database"
             >
-              <.dm_mdi name="calendar-sync" class="h-4 w-4" /> Queue
+              <.dm_icon name="ui:calendar-sync" class="h-4 w-4" /> Queue
             </button>
             <button
               phx-click="unload"
@@ -127,7 +127,7 @@ defmodule YellowDog.Console.IpDatabaseLive do
               class="btn btn-ghost btn-sm text-error"
               data-confirm={"Unload the #{@db.name} database? It will need to be re-downloaded to use again."}
             >
-              <.dm_mdi name="delete" class="h-4 w-4" />
+              <.dm_icon name="ui:trash" class="h-4 w-4" />
             </button>
           </div>
         </div>

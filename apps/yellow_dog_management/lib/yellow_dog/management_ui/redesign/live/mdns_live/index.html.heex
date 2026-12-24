@@ -20,7 +20,7 @@
           phx-click="refresh"
           aria-label="Refresh"
         >
-          <.dm_mdi name="refresh" class="h-5 w-5" />
+          <.dm_icon name="ui:refresh" class="h-5 w-5" />
         </.dm_btn>
       </div>
     </div>
@@ -34,7 +34,7 @@
             <div class="text-2xl font-bold text-info">
               {String.capitalize(to_string(@status.mode))}
             </div>
-            <.dm_mdi name="content-copy" class="w-8 h-8 text-info" />
+            <.dm_icon name="ui:copy" class="w-8 h-8 text-info" />
           </div>
         </div>
       </div>
@@ -179,15 +179,15 @@
     <.card title="Quick Actions">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <.link navigate={~p"/server/mdns/services"} class="btn btn-primary btn-lg gap-2">
-          <.dm_mdi name="plus" class="w-5 h-5" /> Register Service
+          <.dm_icon name="ui:add" class="w-5 h-5" /> Register Service
         </.link>
 
         <.link navigate={~p"/server/mdns/discovery"} class="btn btn-secondary btn-lg gap-2">
-          <.dm_mdi name="magnify" class="w-5 h-5" /> Discover Services
+          <.dm_icon name="ui:search" class="w-5 h-5" /> Discover Services
         </.link>
 
         <.link navigate={~p"/server/mdns/monitor"} class="btn btn-accent btn-lg gap-2">
-          <.dm_mdi name="chart-bar" class="w-5 h-5" /> Monitor Network
+          <.dm_icon name="ui:chart-bar" class="w-5 h-5" /> Monitor Network
         </.link>
       </div>
     </.card>

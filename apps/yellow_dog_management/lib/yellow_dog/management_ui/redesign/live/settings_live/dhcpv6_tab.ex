@@ -96,7 +96,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.Dhcpv6Tab do
                 phx-disable-with="Applying..."
                 class="btn btn-success gap-2"
               >
-                <.dm_mdi name="refresh" class="h-5 w-5" /> Apply Changes
+                <.dm_icon name="ui:refresh" class="h-5 w-5" /> Apply Changes
               </button>
             <% end %>
 
@@ -109,7 +109,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.Dhcpv6Tab do
               ]}
               disabled={!@changeset.valid?}
             >
-              <.dm_mdi name="content-save" class="h-5 w-5" /> Save Configuration
+              <.dm_icon name="ui:save" class="h-5 w-5" /> Save Configuration
             </button>
           </div>
         </.form>
@@ -121,7 +121,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.Dhcpv6Tab do
             Manage DHCPv6 address pools including IPv6 ranges, lifetimes, and DNS settings.
           </p>
           <.link navigate="/server/dhcpv6/pools" class="btn btn-primary gap-2">
-            <.dm_mdi name="server-network" class="h-5 w-5" /> Manage Pools
+            <.dm_icon name="ui:server-network" class="h-5 w-5" /> Manage Pools
           </.link>
         </div>
       </.card>

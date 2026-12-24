@@ -140,7 +140,7 @@ defmodule YellowDog.Console.NetbootLive.ProfilesLive do
 
         <.card>
           <label class="input flex items-center gap-2">
-            <.dm_mdi name="magnify" class="h-4 w-4 opacity-70" />
+            <.dm_icon name="ui:search" class="h-4 w-4 opacity-70" />
             <input
               name="search"
               value={@search_query}

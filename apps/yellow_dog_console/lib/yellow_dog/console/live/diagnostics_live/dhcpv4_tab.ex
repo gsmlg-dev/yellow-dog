@@ -31,7 +31,7 @@ defmodule YellowDog.Console.DiagnosticsLive.Dhcpv4Tab do
         <h2 class="card-title">DHCPv4 Message Testing</h2>
 
         <div class="alert alert-warning mb-4">
-          <.dm_mdi name="alert" class="stroke-current shrink-0 h-6 w-6" />
+          <.dm_icon name="ui:warning-triangle" class="stroke-current shrink-0 h-6 w-6" />
           <span>Port 68 requires root/administrator privileges</span>
         </div>
 

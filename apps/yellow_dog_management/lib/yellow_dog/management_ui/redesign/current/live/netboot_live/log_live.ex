@@ -115,8 +115,8 @@ defmodule YellowDog.ManagementUI.Redesign.Current.NetbootLive.LogLive do
 
         <.card>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label class="input flex items-center gap-2"><.dm_mdi
-              name="magnify"
+            <label class="input flex items-center gap-2"><.dm_icon
+              name="ui:search"
               class="h-4 w-4 opacity-70"
             /><input name="search" value={@search_query} phx-change="search" placeholder="Search log" /></label>
             <select name="type" phx-change="filter_type" class="select select-bordered"><option value="all">

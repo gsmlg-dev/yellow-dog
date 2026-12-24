@@ -38,6 +38,8 @@ for entry in entries:
     content = original.decode()
     for before, after in entry["replacements"]:
         content = content.replace(before, after)
+    for before, after in manifest["duskmoon_web_migration"]["icon_replacements"].items():
+        content = content.replace(before, after)
     expected = (content.rstrip() + "\n").encode()
     if target in removed_targets:
         assert "/live/netman_live/" in target, target

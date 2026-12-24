@@ -12,7 +12,7 @@
         phx-click="refresh"
         aria-label="Refresh"
       >
-        <.dm_mdi name="refresh" class="h-6 w-6" />
+        <.dm_icon name="ui:refresh" class="h-6 w-6" />
       </button>
     </div>
     <!-- Service Stats Grid -->
@@ -77,7 +77,7 @@
               </p>
               <%= if service.error do %>
                 <div class="alert alert-error text-sm py-2 px-3">
-                  <.dm_mdi name="close-circle-outline" class="stroke-current shrink-0 h-4 w-4" />
+                  <.dm_icon name="ui:close-circle" class="stroke-current shrink-0 h-4 w-4" />
                   <span>{service.error}</span>
                 </div>
               <% end %>
@@ -147,7 +147,7 @@
                 phx-value-service={service.key}
                 phx-disable-with="Stopping..."
               >
-                <.dm_mdi name="stop-circle-outline" class="h-4 w-4" /> Stop
+                <.dm_icon name="ui:stop-circle" class="h-4 w-4" /> Stop
               </button>
             <% else %>
               <button
@@ -157,11 +157,11 @@
                 phx-value-service={service.key}
                 phx-disable-with="Starting..."
               >
-                <.dm_mdi name="play-circle-outline" class="h-4 w-4" /> Start
+                <.dm_icon name="ui:play" class="h-4 w-4" /> Start
               </button>
             <% end %>
             <.link navigate={service_link(service.key)} class="btn btn-sm btn-ghost gap-2">
-              <.dm_mdi name="arrow-right" class="h-4 w-4" /> Details
+              <.dm_icon name="ui:arrow-right" class="h-4 w-4" /> Details
             </.link>
           </:actions>
         </.card>
@@ -172,39 +172,39 @@
         <.card title="Quick Actions">
           <div class="space-y-2">
             <.link navigate={~p"/server/dns"} class="btn btn-outline w-full justify-start gap-2">
-              <.dm_mdi name="web" class="h-5 w-5" /> DNS Management
+              <.dm_icon name="ui:globe" class="h-5 w-5" /> DNS Management
             </.link>
 
             <.link
               navigate={~p"/server/dhcpv4"}
               class="btn btn-outline w-full justify-start gap-2"
             >
-              <.dm_mdi name="server-network" class="h-5 w-5" /> DHCPv4 Server
+              <.dm_icon name="ui:server-network" class="h-5 w-5" /> DHCPv4 Server
             </.link>
 
             <.link navigate={~p"/server/mdns"} class="btn btn-outline w-full justify-start gap-2">
-              <.dm_mdi name="wifi" class="h-5 w-5" /> mDNS Discovery
+              <.dm_icon name="ui:wifi" class="h-5 w-5" /> mDNS Discovery
             </.link>
 
             <.link
               navigate={~p"/server/netboot"}
               class="btn btn-outline w-full justify-start gap-2"
             >
-              <.dm_mdi name="flash" class="h-5 w-5" /> Netboot
+              <.dm_icon name="ui:bolt" class="h-5 w-5" /> Netboot
             </.link>
 
             <.link
               navigate={~p"/server/identity"}
               class="btn btn-outline w-full justify-start gap-2"
             >
-              <.dm_mdi name="key-variant" class="h-5 w-5" /> Identity
+              <.dm_icon name="ui:key" class="h-5 w-5" /> Identity
             </.link>
 
             <.link
               navigate={~p"/server/settings"}
               class="btn btn-outline w-full justify-start gap-2"
             >
-              <.dm_mdi name="cog" class="h-5 w-5" /> Configuration
+              <.dm_icon name="ui:settings" class="h-5 w-5" /> Configuration
             </.link>
           </div>
         </.card>

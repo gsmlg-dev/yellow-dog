@@ -27,7 +27,7 @@
           title="Export CSV"
           aria-label="Export CSV"
         >
-          <.dm_mdi name="download" class="w-4 h-4" /> Export CSV
+          <.dm_icon name="ui:download" class="w-4 h-4" /> Export CSV
         </.dm_btn>
         <%= if @zone_type == :auth do %>
           <.dm_btn
@@ -37,7 +37,7 @@
             title="Export BIND Zone File"
             aria-label="Export BIND Zone File"
           >
-            <.dm_mdi name="file-document-outline" class="w-4 h-4" /> Export BIND
+            <.dm_icon name="ui:file-text" class="w-4 h-4" /> Export BIND
           </.dm_btn>
         <% end %>
         <.dm_btn
@@ -47,20 +47,20 @@
           title="Refresh"
           aria-label="Refresh"
         >
-          <.dm_mdi name="refresh" class="h-5 w-5" /> Refresh
+          <.dm_icon name="ui:refresh" class="h-5 w-5" /> Refresh
         </.dm_btn>
         <.link
           patch={bulk_records_path(@zone_id)}
           class="btn btn-ghost btn-sm"
           title="Bulk Add"
         >
-          <.dm_mdi name="file-document-outline" class="w-4 h-4" /> Bulk Add
+          <.dm_icon name="ui:file-text" class="w-4 h-4" /> Bulk Add
         </.link>
         <.link
           patch={new_record_path(@zone_id)}
           class="btn btn-primary btn-sm"
         >
-          <.dm_mdi name="plus" class="w-4 h-4" /> Add Record
+          <.dm_icon name="ui:add" class="w-4 h-4" /> Add Record
         </.link>
       </div>
     </div>
@@ -132,7 +132,7 @@
                               title="Edit"
                               aria-label="Edit"
                             >
-                              <.dm_mdi name="pencil" class="w-4 h-4" />
+                              <.dm_icon name="ui:edit" class="w-4 h-4" />
                             </.link>
                             <.dm_btn
                               phx-click="confirm_delete"
@@ -143,7 +143,7 @@
                               title="Delete"
                               aria-label="Delete"
                             >
-                              <.dm_mdi name="delete" class="w-4 h-4" />
+                              <.dm_icon name="ui:trash" class="w-4 h-4" />
                             </.dm_btn>
                           </div>
                         </td>
@@ -158,8 +158,8 @@
             <% else %>
               <div class="text-center py-12">
                 <div class="text-6xl mb-4">
-                  <.dm_mdi
-                    name="file-document-outline"
+                  <.dm_icon
+                    name="ui:file-text"
                     class="w-16 h-16 mx-auto text-on-surface-variant"
                   />
                 </div>
@@ -232,7 +232,7 @@
               <%= case @bulk_preview.status do %>
                 <% :ok -> %>
                   <div class="alert alert-success">
-                    <.dm_mdi name="check-circle" class="w-6 h-6" />
+                    <.dm_icon name="ui:check-circle" class="w-6 h-6" />
                     <div>
                       <p class="font-semibold">
                         Preview: {@bulk_preview.count} record(s) to add
@@ -246,7 +246,7 @@
                   </div>
                 <% :error -> %>
                   <div class="alert alert-error">
-                    <.dm_mdi name="close-circle" class="w-6 h-6" />
+                    <.dm_icon name="ui:close-circle" class="w-6 h-6" />
                     <div>
                       <p class="font-semibold">Parse error</p>
                       <p class="text-sm">{@bulk_preview.message}</p>
@@ -256,7 +256,7 @@
             <% end %>
 
             <div class="alert alert-info">
-              <.dm_mdi name="information" class="w-6 h-6" />
+              <.dm_icon name="ui:info-circle" class="w-6 h-6" />
               <div>
                 <p class="font-semibold">Format: name ttl class type rdata</p>
                 <p class="text-sm">Lines starting with ; are treated as comments and ignored.</p>

@@ -1,16 +1,17 @@
 defmodule YellowDog.Console.Assets.IconFallbackTest do
   use ExUnit.Case, async: true
 
-  test "app CSS gives DuskMoon SVG icons intrinsic fallback dimensions" do
-    css_path = Path.expand("../../../../assets/css/app.css", __DIR__)
-    css = File.read!(css_path)
+  import Phoenix.LiveViewTest
 
-    assert css =~ "WORKAROUND(upstream): duskmoon-dev/phoenix-duskmoon-ui#29"
+  alias DuskmoonPhoenix.Component.Icon.Original
 
-    assert css =~
-             ~S|:where(svg[viewBox="0 0 24 24"][aria-hidden="true"]:not([width]):not([height]))|
+  test "original DuskMoon icons have intrinsic dimensions without utility CSS" do
+    html = render_component(&Original.dm_icon/1, name: "ui:save")
+    svg = LazyHTML.from_fragment(html) |> LazyHTML.query("svg")
 
-    assert css =~ "width: 1em;"
-    assert css =~ "height: 1em;"
+    assert LazyHTML.attribute(svg, "data-icon") == ["ui:save"]
+    assert LazyHTML.attribute(svg, "width") == ["1em"]
+    assert LazyHTML.attribute(svg, "height") == ["1em"]
+    assert LazyHTML.attribute(svg, "aria-hidden") == ["true"]
   end
 end

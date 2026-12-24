@@ -10,10 +10,20 @@ defmodule YellowDog.ManagementUI.Navigation do
   alias YellowDog.ManagementUI.ServicePaths
 
   @sections [
-    %{id: :nodes, label: "Node Management", path: "/management/servers", icon: "server-network"},
-    %{id: :data, label: "Data Configuration", path: "/management/dns/views", icon: "database"},
-    %{id: :monitoring, label: "Monitoring", path: "/management", icon: "monitor-dashboard"},
-    %{id: :system, label: "System Configuration", path: "/system/process-map", icon: "cog"}
+    %{
+      id: :nodes,
+      label: "Node Management",
+      path: "/management/servers",
+      icon: "ui:server-network"
+    },
+    %{id: :data, label: "Data Configuration", path: "/management/dns/views", icon: "ui:database"},
+    %{id: :monitoring, label: "Monitoring", path: "/management", icon: "ui:activity"},
+    %{
+      id: :system,
+      label: "System Configuration",
+      path: "/system/process-map",
+      icon: "ui:settings"
+    }
   ]
 
   @zone_suffixes [
@@ -108,17 +118,17 @@ defmodule YellowDog.ManagementUI.Navigation do
   def groups(:nodes, selection, _current_path) do
     [
       group("Workers", [
-        available(:workers, "Workers", "server-network", "/management/servers"),
+        available(:workers, "Workers", "ui:server-network", "/management/servers"),
         available(
           :enrollment,
           "Enrollment policy",
-          "shield-lock",
+          "ui:shield-lock",
           "/management/servers/enrollment"
         ),
         scoped(
           :worker_services,
           "Selected Worker",
-          "cog",
+          "ui:settings",
           selection,
           :server,
           :dashboard,
@@ -127,7 +137,7 @@ defmodule YellowDog.ManagementUI.Navigation do
         available(
           :config_targets,
           "Configuration history",
-          "history",
+          "ui:history",
           "/management/config",
           "Prepared configuration targets and history; these do not establish applied runtime state."
         )
@@ -140,11 +150,11 @@ defmodule YellowDog.ManagementUI.Navigation do
 
     [
       group("DNS", [
-        available(:dns_views, "Views", "eye", "/management/dns/views"),
+        available(:dns_views, "Views", "ui:eye", "/management/dns/views"),
         contextual(
           :dns_acls,
           "ACLs / matching rules",
-          "shield-lock",
+          "ui:shield-lock",
           selection,
           acls_destination,
           "/management/dns/acl"
@@ -152,7 +162,7 @@ defmodule YellowDog.ManagementUI.Navigation do
         scoped(
           :dns_policy,
           "Resolution policy",
-          "cog",
+          "ui:settings",
           selection,
           :server,
           :dns_policy,
@@ -160,13 +170,13 @@ defmodule YellowDog.ManagementUI.Navigation do
         )
       ]),
       group("Service data", [
-        planned(:dhcpv4_data, "DHCPv4 data", "server-network"),
-        planned(:dhcpv6_data, "DHCPv6 data", "server-network"),
-        planned(:mdns_data, "mDNS data", "wifi")
+        planned(:dhcpv4_data, "DHCPv4 data", "ui:server-network"),
+        planned(:dhcpv6_data, "DHCPv6 data", "ui:server-network"),
+        planned(:mdns_data, "mDNS data", "ui:wifi")
       ]),
       group("Databases", [
-        available(:ip_database, "IP Database", "earth", "/system/ip-database"),
-        available(:mac_database, "MAC Database", "ethernet", "/system/mac-database")
+        available(:ip_database, "IP Database", "ui:globe", "/system/ip-database"),
+        available(:mac_database, "MAC Database", "ui:ethernet", "/system/mac-database")
       ])
     ]
   end
@@ -174,26 +184,26 @@ defmodule YellowDog.ManagementUI.Navigation do
   def groups(:monitoring, _selection, _current_path) do
     [
       group("Observed state", [
-        available(:overview, "Overview", "view-dashboard", "/management"),
-        planned(:node_status, "Node status", "server-network"),
-        planned(:service_status, "Service status", "monitor-eye"),
-        planned(:delivery_status, "Configuration delivery", "cloud-sync")
+        available(:overview, "Overview", "ui:dashboard", "/management"),
+        planned(:node_status, "Node status", "ui:server-network"),
+        planned(:service_status, "Service status", "ui:monitor-eye"),
+        planned(:delivery_status, "Configuration delivery", "ui:cloud-sync")
       ]),
       group("History", [
         available(
           :tasks,
           "Tasks & history",
-          "clipboard-list",
+          "ui:list-check",
           "/system/tasks",
           "Existing task pages include task settings and execution history."
         ),
-        available(:logs, "Logs", "text-box", "/system/logs"),
-        available(:events, "Events and audit", "timeline-text", "/management/events")
+        available(:logs, "Logs", "ui:logs", "/system/logs"),
+        available(:events, "Events and audit", "ui:timeline", "/management/events")
       ]),
       group("Network tools", [
-        available(:tool_mac, "MAC lookup", "ethernet", "/tool/mac"),
-        available(:tool_whois, "Whois", "magnify", "/tool/whois"),
-        available(:tool_geoip, "GeoIP", "earth", "/tool/geoip")
+        available(:tool_mac, "MAC lookup", "ui:ethernet", "/tool/mac"),
+        available(:tool_whois, "Whois", "ui:search", "/tool/whois"),
+        available(:tool_geoip, "GeoIP", "ui:globe", "/tool/geoip")
       ])
     ]
   end
@@ -201,23 +211,33 @@ defmodule YellowDog.ManagementUI.Navigation do
   def groups(:system, _selection, _current_path) do
     [
       group("Management platform", [
-        planned(:platform_settings, "Platform settings", "cog"),
-        available(:api_mcp, "API & MCP integration", "api", "/system/integrations"),
-        available(:certificates, "Certificate management", "shield-lock", "/system/certificates"),
-        available(:cloud_providers, "Cloud Providers", "cloud-sync", "/system/cloud-providers"),
+        planned(:platform_settings, "Platform settings", "ui:settings"),
+        available(:api_mcp, "API & MCP integration", "ui:api", "/system/integrations"),
+        available(
+          :certificates,
+          "Certificate management",
+          "ui:shield-lock",
+          "/system/certificates"
+        ),
+        available(
+          :cloud_providers,
+          "Cloud Providers",
+          "ui:cloud-sync",
+          "/system/cloud-providers"
+        ),
         planned(
           :platform_access,
           "Access & authentication",
-          "shield-lock"
+          "ui:shield-lock"
         ),
-        planned(:storage_retention, "Storage & retention", "database")
+        planned(:storage_retention, "Storage & retention", "ui:database")
       ]),
       group("Maintenance", [
-        available(:backups, "Backups and restore", "backup-restore", "/system/backups"),
+        available(:backups, "Backups and restore", "ui:archive-restore", "/system/backups"),
         available(
           :process_map,
           "System diagnostics",
-          "graph",
+          "ui:process-tree",
           "/system/process-map"
         )
       ])

@@ -21,7 +21,7 @@ defmodule YellowDog.ManagementUI.Redesign.Current.FingerprintLive.FingerprintsLi
 
         <.card>
           <div class="flex items-start gap-3">
-            <.dm_mdi name="information-outline" class="h-6 w-6 text-primary" />
+            <.dm_icon name="ui:info-circle" class="h-6 w-6 text-primary" />
             <div>
               <h2 class="card-title">Management operation unavailable</h2>
               <p class="mt-2 text-on-surface-variant">

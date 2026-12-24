@@ -37,6 +37,7 @@ Pi is a terminal-based agent that thrives on concise context. When initiated:
 ### Restrictions & Safety Rules
 *   **CRITICAL**: NEVER use `:gen_udp` directly in product code (except inside `ex_dns`/`ex_dhcp` protocol libraries, or the `DhcpSocket.UdpFallback` dev/test fallback in `yellow_dog_dhcp_client`). All UDP servers must use the Hex `:abyss` abstraction.
 *   **CRITICAL**: NEVER override UI design tokens or replicate component internals of `@duskmoon-dev/core` or `duskmoon_phoenix`. Adhere strictly to the Upstream Issue Protocol when bugs are found in these components.
+*   Use DuskMoon original icons through `<.dm_icon name="ui:search" />` and canonical `ui:` IDs in menus. Request missing artwork in `duskmoon-dev/design` through the upstream issue workflow. Do not use third-party icon sets.
 *   **CRITICAL**: Avoid raw Tailwind CSS utility classes in Phoenix LiveView templates if they are not provided by `@duskmoon-dev/core` tokens.
 
 ### Preferred Workflow
@@ -181,7 +182,9 @@ end
 <!-- Good approach: Using only standard duskmoon_phoenix components and design tokens -->
 <.card class="bg-surface-container-low border border-outline-variant rounded-lg p-6">
   <div class="flex justify-between items-center mb-4">
-    <h2 class="text-title-large text-on-surface">DHCPv4 Active Leases</h2>
+    <h2 class="text-title-large text-on-surface">
+      <.dm_icon name="ui:network" /> DHCPv4 Active Leases
+    </h2>
     <.badge status={:info}>Active: <%= Enum.count(@leases) %></.badge>
   </div>
   

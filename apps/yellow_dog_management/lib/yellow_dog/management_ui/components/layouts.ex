@@ -84,7 +84,7 @@ defmodule YellowDog.ManagementUI.Layouts do
             )
           }
         >
-          <.dm_mdi name="menu" width="24" height="24" />
+          <.dm_icon name="ui:menu" width="24" height="24" />
         </button>
         <.link
           navigate="/management/servers"
@@ -126,7 +126,7 @@ defmodule YellowDog.ManagementUI.Layouts do
                 ]}
                 aria-current={nav_active?(@current_path, section.id) && "page"}
               >
-                <.dm_mdi name={section.icon} width="20" height="20" />
+                <.dm_icon name={section.icon} width="20" height="20" />
                 <span>{section.label}</span>
               </.link>
             </li>
@@ -138,7 +138,7 @@ defmodule YellowDog.ManagementUI.Layouts do
         <.dm_dropdown id="notifications-dropdown">
           <:trigger class="btn btn-ghost btn-circle">
             <span class="sr-only">Notifications</span>
-            <.dm_mdi name="bell-outline" width="24" height="24" />
+            <.dm_icon name="ui:bell" width="24" height="24" />
           </:trigger>
           <:content>
             <div class="card bg-surface-container shadow-sm p-4 min-w-64">
@@ -223,8 +223,8 @@ defmodule YellowDog.ManagementUI.Layouts do
       class={["alert", @kind == :info && "alert-success", @kind == :error && "alert-error"]}
       {@rest}
     >
-      <.dm_mdi :if={@kind == :info} name="check-circle-outline" width="24" height="24" />
-      <.dm_mdi :if={@kind == :error} name="close-circle-outline" width="24" height="24" />
+      <.dm_icon :if={@kind == :info} name="ui:check-circle" width="24" height="24" />
+      <.dm_icon :if={@kind == :error} name="ui:close-circle" width="24" height="24" />
       <div>
         <h3 :if={@title}>{@title}</h3>
         <div>{msg}</div>

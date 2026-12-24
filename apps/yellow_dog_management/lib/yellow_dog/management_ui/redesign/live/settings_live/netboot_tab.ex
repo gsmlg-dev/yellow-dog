@@ -133,7 +133,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.NetbootTab do
                 phx-disable-with="Applying..."
                 class="btn btn-success gap-2"
               >
-                <.dm_mdi name="refresh" class="h-5 w-5" /> Apply Changes
+                <.dm_icon name="ui:refresh" class="h-5 w-5" /> Apply Changes
               </button>
             <% end %>
 
@@ -146,7 +146,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.NetbootTab do
               ]}
               disabled={!@changeset.valid?}
             >
-              <.dm_mdi name="content-save" class="h-5 w-5" /> Save Configuration
+              <.dm_icon name="ui:save" class="h-5 w-5" /> Save Configuration
             </button>
           </div>
         </.form>

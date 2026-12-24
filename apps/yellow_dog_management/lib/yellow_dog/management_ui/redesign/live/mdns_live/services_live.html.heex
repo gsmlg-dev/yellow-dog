@@ -15,13 +15,13 @@
           class="btn btn-outline btn-sm"
           aria-label="Export CSV"
         >
-          <.dm_mdi name="download" class="h-5 w-5" /> Export CSV
+          <.dm_icon name="ui:download" class="h-5 w-5" /> Export CSV
         </button>
         <.dm_btn
           variant="primary"
           phx-click="show_new_form"
         >
-          <:prefix><.dm_mdi name="plus" class="w-5 h-5" /></:prefix>
+          <:prefix><.dm_icon name="ui:add" class="w-5 h-5" /></:prefix>
           Register Service
         </.dm_btn>
       </div>
@@ -56,14 +56,14 @@
     <!-- Services List -->
     <%= if Enum.empty?(@services) do %>
       <.card class="text-center py-12">
-        <.dm_mdi name="file-document-outline" class="mx-auto h-16 w-16 text-on-surface-variant" />
+        <.dm_icon name="ui:file-text" class="mx-auto h-16 w-16 text-on-surface-variant" />
         <h3 class="mt-4 text-lg font-medium">No services found</h3>
         <p class="mt-2 text-on-surface-variant">
           Get started by registering your first mDNS service.
         </p>
         <div class="mt-6">
           <.dm_btn variant="outline" phx-click="show_new_form">
-            <:prefix><.dm_mdi name="plus" class="w-5 h-5" /></:prefix>
+            <:prefix><.dm_icon name="ui:add" class="w-5 h-5" /></:prefix>
             Register Service
           </.dm_btn>
         </div>
@@ -109,9 +109,9 @@
                 aria-label={if service.enabled, do: "Disable", else: "Enable"}
               >
                 <%= if service.enabled do %>
-                  <.dm_mdi name="pause-circle-outline" class="w-4 h-4" />
+                  <.dm_icon name="ui:pause" class="w-4 h-4" />
                 <% else %>
-                  <.dm_mdi name="play-circle-outline" class="w-4 h-4" />
+                  <.dm_icon name="ui:play" class="w-4 h-4" />
                 <% end %>
               </.dm_btn>
               <.dm_btn
@@ -122,7 +122,7 @@
                 title="Edit"
                 aria-label="Edit"
               >
-                <.dm_mdi name="pencil" class="w-4 h-4" />
+                <.dm_icon name="ui:edit" class="w-4 h-4" />
               </.dm_btn>
               <.dm_btn
                 variant="ghost"
@@ -135,7 +135,7 @@
                 title="Delete"
                 aria-label="Delete"
               >
-                <.dm_mdi name="delete" class="w-4 h-4" />
+                <.dm_icon name="ui:trash" class="w-4 h-4" />
               </.dm_btn>
             </div>
           </:action>

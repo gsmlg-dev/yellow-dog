@@ -116,6 +116,9 @@ async function runSmoke() {
       .filter(table => !table.closest('.data-grid[data-grid-id] > .data-grid-viewport'))
       .map(table => table.id || table.getAttribute('aria-label') || '(unnamed table)')`);
     assert.deepEqual(plainTables, [], `Tables must use the DataGrid layout: ${path}`);
+    const invalidIcons = await evaluate(`[...document.querySelectorAll('svg[data-icon-missing], svg[data-icon-provider]')]
+      .map(svg => svg.dataset.iconMissing ?? svg.dataset.iconProvider)`);
+    assert.deepEqual(invalidIcons, [], `Unresolved or third-party icons on ${path}`);
   }
   async function submit(selector, values) {
     await evaluate(`(() => {

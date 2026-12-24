@@ -77,7 +77,7 @@ defmodule YellowDog.ManagementUI.Redesign.NetbootLive.ProfilesLive do
         <.card>
           <div class="flex-1">
             <label class="input flex items-center gap-2">
-              <.dm_mdi name="magnify" class="h-4 w-4 opacity-70" />
+              <.dm_icon name="ui:search" class="h-4 w-4 opacity-70" />
               <input
                 type="text"
                 class="grow"

@@ -92,7 +92,7 @@ lib/yellow_dog/console/
 
 **Themes:** `sunshine` (light) / `moonlight` (dark), set via `data-theme` attribute on `<body>`.
 
-**Icons:** Use `<.dm_mdi name="icon-name" class="w-N h-N" />` (Material Design Icons). Never use inline SVGs.
+**Icons:** Use DuskMoon originals through `<.dm_icon name="ui:home" />` and canonical `ui:` IDs in menus. Request missing icons in `duskmoon-dev/design` through the upstream issue workflow. Do not copy SVGs or use third-party icon sets.
 
 **Color tokens:**
 - Surfaces: `bg-surface`, `bg-surface-container`, `bg-surface-container-high`
@@ -104,7 +104,7 @@ lib/yellow_dog/console/
 ```heex
 <.dm_btn variant="primary" size="md">Save</.dm_btn>
 <.dm_card variant="bordered"><:title>Title</:title>Content</.dm_card>
-<.dm_mdi name="home" class="w-6 h-6" />
+<.dm_icon name="ui:home" class="w-6 h-6" />
 <.dm_navbar><:start>...</:start><:end>...</:end></.dm_navbar>
 <.dm_theme_switcher id="theme-toggle" />
 <.dm_modal id="my-modal"><:trigger>...</:trigger><:body>...</:body></.dm_modal>
@@ -194,6 +194,11 @@ Uses DuskmoonBundler for JavaScript and CSS bundling:
 - CSS entry: `assets/css/app.css`
 - Output: `priv/static/assets/`
 
+On x86-64 GNU/Linux, the precompiled Vize library in Bundler 10.1.18 needs
+[glibc 2.43 or newer](https://github.com/duskmoon-dev/duskmoon-bundler/issues/9#issuecomment-6396025627).
+Check the libc used by Erlang in the build shell. In Nix it can differ from
+the host's libc. Run `mix assets.build` to verify native CSS compilation.
+
 ```bash
 # Development build
 mix assets.build
@@ -205,10 +210,10 @@ mix npm.install
 
 ## Key Dependencies
 
-- `phoenix` ~> 1.8.1, `phoenix_live_view` ~> 1.0
-- `gaoxy_http` ~> 0.5.5 (HTTP server), with `Gaoxy.PhoenixAdapter`
-- `websock_adapter` ~> 0.5.5 from Hex `gaoxy_websock_adapter` (`override: true`)
-- `duskmoon_phoenix` 2.0.0-rc.3
-- `duskmoon_bundler_runtime` ~> 9.7, `duskmoon_bundler` ~> 9.7 (dev only)
+- `phoenix` ~> 1.8, `phoenix_live_view` ~> 1.0
+- `gaoxy_http` ~> 0.16 (HTTP server), with `Gaoxy.PhoenixAdapter`
+- `websock_adapter` ~> 0.16 from Hex `gaoxy_websock_adapter` (`override: true`)
+- `duskmoon_phoenix` ~> 2.8 with `duskmoon_icons`
+- `duskmoon_bundler_runtime` ~> 10.1, `duskmoon_bundler` ~> 10.1 (runtime in dev and test)
 - `@duskmoon-dev/core`, `@duskmoon-dev/elements`, `@duskmoon-dev/css-art`, `@duskmoon-dev/art-elements` (npm)
 - In-umbrella: `yellow_dog`, `yellow_dog_mdns`, `yellow_dog_dhcpv4`, `yellow_dog_dhcpv6`, `yellow_dog_dns`

@@ -22,7 +22,7 @@ defmodule YellowDog.Console.FingerprintLive.DeviceDetailLive do
             class="btn btn-ghost btn-sm btn-circle"
             aria-label="Back"
           >
-            <.dm_mdi name="arrow-left" class="h-5 w-5" />
+            <.dm_icon name="ui:arrow-left" class="h-5 w-5" />
           </.link>
           <div>
             <h1 class="text-4xl font-bold">Fingerprint Device</h1>

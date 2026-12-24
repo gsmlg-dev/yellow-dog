@@ -33,7 +33,7 @@ defmodule YellowDog.ManagementUI.Redesign.DiagnosticsLive.Dhcpv6Tab do
         <h2 class="card-title">DHCPv6 Message Testing</h2>
 
         <div class="alert alert-warning mb-4">
-          <.dm_mdi name="alert" class="stroke-current shrink-0 h-6 w-6" />
+          <.dm_icon name="ui:warning-triangle" class="stroke-current shrink-0 h-6 w-6" />
           <span>Port 546 requires root/administrator privileges. Messages sent to ff02::1:2:547</span>
         </div>
 
@@ -138,8 +138,7 @@ defmodule YellowDog.ManagementUI.Redesign.DiagnosticsLive.Dhcpv6Tab do
                 <span
                   class="inline-block animate-spin rounded-full border-2 border-current border-t-transparent w-5 h-5"
                   role="status"
-                ></span>
-                Sending...
+                ></span> Sending...
               <% else %>
                 Send Message
               <% end %>

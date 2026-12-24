@@ -49,10 +49,14 @@
         [
           "phoenix_duskmoon/lib/phoenix_duskmoon",
           "duskmoon_phoenix/lib/duskmoon_phoenix"
+        ],
+        [
+          "/* WORKAROUND(upstream): duskmoon-dev/phoenix-duskmoon-ui#29\n   dm_mdi SVGs need intrinsic dimensions so missed utility sizing cannot stretch controls. */\n:where(svg[viewBox=\"0 0 24 24\"][aria-hidden=\"true\"]:not([width]):not([height])) {\n  width: 1em;\n  height: 1em;\n  flex-shrink: 0;\n}\n\n",
+          ""
         ]
       ],
       "source_sha256": "ecc36fb2197ad5f74d869ca1a0b3556426a327146399d99c1ca8fbc25c599a85",
-      "target_sha256": "3ceeae4343e3e7c000bd87a97d90b5b2f539e131831cd93c3034e0dd44179570"
+      "target_sha256": "3ca05f4dd724fe2e1fcba13e14d9be0235398690ff3df5c3bd61339f6c466ad6"
     },
     {
       "source": "apps/yellow_dog_console/assets/js/app.js",
@@ -259,7 +263,7 @@
         ]
       ],
       "source_sha256": "a3bb83a72ebd2785378ca65b27e81aba9f82505971cd1121c05b42547a8af65e",
-      "target_sha256": "2beca82f536a6fa3d71283cfd8ab1b9acdaf9c2cde21193f8f95c3ba9b556bf1"
+      "target_sha256": "85ff36edec84030399628dccad1160fcb38b8110d15aa21593d60807d1c6d3cf"
     },
     {
       "source": "apps/yellow_dog_console/lib/yellow_dog/console/components/sidebar.ex",
@@ -520,7 +524,7 @@
       "revision": "fa5ad9bd980ebf43d8e9c4e1c9650e5ba03404f9",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "56616b61392943d848f9325887f42132ce75ebda6667c658e94c3f6b2de915d4",
-      "target_sha256": "1f0cc7250a604b5f5782b71106c696e06a23c128784a819745443f269d24b168",
+      "target_sha256": "98b153c7e3b200e331bd5d6acd71de102f8c048af1cf7f100bb0ad4511694db4",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -567,7 +571,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls",
       "source_sha256": "dff90ac4c6b41b9271fe98130d40fd86d66fe6cb211e396fe6c1be612993532c",
-      "target_sha256": "39289b6256adf987b0cafb70cfda943ed7f9afc6cd7657089969c8424de80a48",
+      "target_sha256": "0d4d732a3fed80c39a2a5da61f2d5812b3dee212e0086f0106cd2c4888e09b03",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -664,7 +668,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "2acd58c1e0137f55c2e9ed7d26bc2f61a07fe4657688a53a14bd87e9eaf50023",
-      "target_sha256": "2acd58c1e0137f55c2e9ed7d26bc2f61a07fe4657688a53a14bd87e9eaf50023",
+      "target_sha256": "62c51af98c7bcb1efdd38bf161aaacb9ecbdbb5b681d7ea3160e45eebea99180",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -788,7 +792,7 @@
       "revision": "1764c945382c63db57693b0b46c74533386ddae1",
       "adaptation": "namespace-only-audited-format",
       "source_sha256": "3af1c0093a48d42b639d64b315c01dff7e7ff2f56edefbb41c7e2d182b704da5",
-      "target_sha256": "84bcf7afa91045819e85c2fb83858a4f6afb19d695c79842a0b2587e6545c49c",
+      "target_sha256": "e74160cf7f32522132b33a6b2852acf008ee6476121e6bb751db4280915140c2",
       "selection_reason": "new_current_source",
       "replacements": [
         [
@@ -952,7 +956,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "eeda659d0bb1856fc571578e1457f8d88a90d64b16da245955d6636b7c4dcd4f",
-      "target_sha256": "eeda659d0bb1856fc571578e1457f8d88a90d64b16da245955d6636b7c4dcd4f",
+      "target_sha256": "0f0decd264a70f9b17b518fa603b9ab7e1e079c7ac1c6f866b213f97aaf39031",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -1010,7 +1014,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "85d4dafc0d4ba96a66af76ced4be754496dfa85384cb84046465083f81b3095c",
-      "target_sha256": "85d4dafc0d4ba96a66af76ced4be754496dfa85384cb84046465083f81b3095c",
+      "target_sha256": "9f657f02136bb1017270e8b6cdccd4c45b053ced2c4721c5e18392faa220d8fd",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -1080,7 +1084,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "356c8058b7fec3ae4ea1c3742b5fdf6d39bd7afcd7d4a723d5b9fdfc91ccfdfc",
-      "target_sha256": "356c8058b7fec3ae4ea1c3742b5fdf6d39bd7afcd7d4a723d5b9fdfc91ccfdfc",
+      "target_sha256": "e3ee83e1e6fa92b57a077ee64e2659725284cdfd7ddc4770b1891a8de8d50c2c",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -1103,7 +1107,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "37710b59eacc0641223b01ef5c63fff416720ada98926f6fd787e340a1c9b542",
-      "target_sha256": "ad8198c0695ef2a953c46b566cdbeeedc5b463a9a01b03ad28573dbb10fbf208",
+      "target_sha256": "4f2a1361c7a1b2366c4aa495c4c723f23fff7f9de0e4404927b48f13af4d9e9d",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -1232,7 +1236,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "c9a90d751d0ab524cc4ada6a38bec79931eeb4d0b9e7a343c8d63dace46c2658",
-      "target_sha256": "c9a90d751d0ab524cc4ada6a38bec79931eeb4d0b9e7a343c8d63dace46c2658",
+      "target_sha256": "b8ac124a00b8918273142eaad1c248fa0f676490a56bc0384c1e057b51574d49",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -1294,7 +1298,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "cf75228a8423ee05abca9d1fc3d3fbd4f59e10f28e9300fdf2f6aacae5ab8e79",
-      "target_sha256": "cf75228a8423ee05abca9d1fc3d3fbd4f59e10f28e9300fdf2f6aacae5ab8e79",
+      "target_sha256": "c27e14249d6bc0b3b8086e12ee7b39418dba88127c2cdc15488b17dd5e753404",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -1352,7 +1356,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "9729e951d2c489130fa3b9912f92aa5d54e1e3777b80c0c6e5397e1c0209f008",
-      "target_sha256": "9729e951d2c489130fa3b9912f92aa5d54e1e3777b80c0c6e5397e1c0209f008",
+      "target_sha256": "1a919350047a3d7101b7834498b17da7eef7af02fedb7ef988fa366933b72f00",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -1375,7 +1379,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "123854facfe841fca46bd5b180db09cb0f4ad9df63df71f3743bcfe0660aa24b",
-      "target_sha256": "a1dad9a3b90e85dccb320aa63951e5c237380ce8cc5e7f7e1d318591f76d0300",
+      "target_sha256": "d4d32c15e9227163ef721ca2f85c3ac14b8db97b2ed7c5b842c55122d7619959",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -1476,7 +1480,7 @@
       "revision": "f779f1bc4d29689b468a67ae48612f08efe37172",
       "adaptation": "namespace-only-deferred-legacy-structs",
       "source_sha256": "055f8ea740d1d16c8e874c7135cc0e5ca92a8b00c7d349ce9ef1a608e51dc99c",
-      "target_sha256": "9421f43f34ae1d58e13c5cb8f66d1c648e6516642d64071fc11497a269d64026",
+      "target_sha256": "71c31d2027e02babba052a6443d54e6a5243ce37bc6a49d9626cac54dc6224f9",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -1511,7 +1515,7 @@
       "revision": "d97d01f3f629c08f2b564d07f693521eef0cc864",
       "adaptation": "namespace-only",
       "source_sha256": "18afedbca98d4c416f95b0d027826980b751f39e3eb30662955cd2504fd9d0ae",
-      "target_sha256": "dc7bb60b1524c486d83589cbce76446dd1839f82afea2aaa912abdc32d6ad704",
+      "target_sha256": "c28576d8f1b03250fd5cf6c9fc01d33c101ab7119af67768658e3dcea8caac2f",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -1529,6 +1533,10 @@
         [
           "PhoenixDuskmoon",
           "DuskmoonPhoenix"
+        ],
+        [
+          "></span>\n                Sending...",
+          "></span> Sending..."
         ]
       ]
     },
@@ -1538,7 +1546,7 @@
       "revision": "d97d01f3f629c08f2b564d07f693521eef0cc864",
       "adaptation": "namespace-only",
       "source_sha256": "0b3446451619b72330dd02ef8cc415fb79ad82f9b0e71874d71e9f2248a92361",
-      "target_sha256": "c1966f77235546c53121833d0d17dfc52cdd0943064cfae097fd4301c6f933b8",
+      "target_sha256": "aad0cc01339555f3ba18e42b20d69c68944f644005368782b451b1f700e5a0a1",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -1556,6 +1564,10 @@
         [
           "PhoenixDuskmoon",
           "DuskmoonPhoenix"
+        ],
+        [
+          "></span>\n                Sending...",
+          "></span> Sending..."
         ]
       ]
     },
@@ -1604,7 +1616,7 @@
       "revision": "d97d01f3f629c08f2b564d07f693521eef0cc864",
       "adaptation": "namespace-only",
       "source_sha256": "cbda4e40996d16e01c9fc0b6674c7b70ebc278bbb4544cc4992bf46123490238",
-      "target_sha256": "c5fe4dc21af5d275cfb6b2f0e72687124c664288cbf0d1eee1af89b0c8114a38",
+      "target_sha256": "c305d1ec1b308b9a9cab3a2b806c86deaa07fd0c7f3eca20afea6da2900704d3",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -1618,6 +1630,10 @@
         [
           "lib/yellow_dog/console",
           "lib/yellow_dog/management_ui/redesign"
+        ],
+        [
+          "></span>\n                Sending...",
+          "></span> Sending..."
         ]
       ]
     },
@@ -1627,7 +1643,7 @@
       "revision": "d97d01f3f629c08f2b564d07f693521eef0cc864",
       "adaptation": "namespace-only",
       "source_sha256": "5dca26b7fa264916441f4ea24e1c0f1c070244fcb6a8b2c3147ec383df416201",
-      "target_sha256": "00e1e0ed092128821a13fa577adb249190a7af12a45e5a84707e8f66d54669d8",
+      "target_sha256": "c7e5f3718c53cdf35f25f49126933c6014a71e2825a887f348f0fced29c855e8",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -1645,6 +1661,10 @@
         [
           "PhoenixDuskmoon",
           "DuskmoonPhoenix"
+        ],
+        [
+          "></span>\n                Discovering...",
+          "></span> Discovering..."
         ]
       ]
     },
@@ -1725,7 +1745,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "48f0ac644892d306cf4f04d86db19464bbdb3b03fa4188772b4a9b776389d3f1",
-      "target_sha256": "48f0ac644892d306cf4f04d86db19464bbdb3b03fa4188772b4a9b776389d3f1",
+      "target_sha256": "5a5f8eaeba6c0f2300a24051d45a6fa1c068bb2cc160ab8d38e763e32ebdd24b",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -1799,7 +1819,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "834704f0dcfcf8b846e46dd6e8a77389218f9c02e94de26edeee85e1cc240c4d",
-      "target_sha256": "834704f0dcfcf8b846e46dd6e8a77389218f9c02e94de26edeee85e1cc240c4d",
+      "target_sha256": "71bbf8ef46b2a15af99a880b002e5e9dd67d185ff234f9643d8582f13ebacbf1",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -1822,7 +1842,7 @@
       "revision": "1764c945382c63db57693b0b46c74533386ddae1",
       "adaptation": "namespace-and-runtime-result-patterns-late-bound-legacy-calls",
       "source_sha256": "b7c73bb14ce2ab64a736b670809e067c2e97e647418b550c9855b4d7e860e9ab",
-      "target_sha256": "51f3bf5b0ec3f73463087dc85edba542c101fde4b64ea576362ca8ef7a6bbb9a",
+      "target_sha256": "1aa3482d636abe76105403d0385775c781b9efab1c2202412f8cbf3d7fbd4f53",
       "selection_reason": "new_current_source",
       "replacements": [
         [
@@ -1873,7 +1893,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "456d88c84c3b9afadcd168e4a285f7d71e514f6dff8f62cd3f7a884f270ac472",
-      "target_sha256": "c52011c6d8924f6bc4003be988769ee72d2ef7ce369b22891ce4005e7278927d",
+      "target_sha256": "1cd8607cef4c5b7f47fc0e36c40031baab0e96524bab8db127b120e880d51bf6",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -1991,7 +2011,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "bcc042ce68080b2d6e73a19051f12dc496e57bb26a3dbd65e03a104eb7538374",
-      "target_sha256": "bcc042ce68080b2d6e73a19051f12dc496e57bb26a3dbd65e03a104eb7538374",
+      "target_sha256": "25b65a79e0313c322ffe1611076de2a82f6746644dfeb651b840e6759e945644",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -2081,7 +2101,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "68230a58e161a9c54c68d49d3b6c9b2afadff1547e73f11358cb47d8c5e3d3da",
-      "target_sha256": "68230a58e161a9c54c68d49d3b6c9b2afadff1547e73f11358cb47d8c5e3d3da",
+      "target_sha256": "9509b43889d86988267e9c08f2f43f7592202771c72a7b0a515108f868e0c9b4",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -2171,7 +2191,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "e3a5b3b4860baf0b9782067bac0e2b393abcaa8a25ccbb7f34c1adb4914135c9",
-      "target_sha256": "e3a5b3b4860baf0b9782067bac0e2b393abcaa8a25ccbb7f34c1adb4914135c9",
+      "target_sha256": "9b8a87d812ff865ca109f8090a558386a184a21a4eb6a8247a1c7437a4d34cf6",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -2194,7 +2214,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "c3837c9cdb44f737406dc671f2abea0f55370b9e99eb04c965ca895d9a02c2cd",
-      "target_sha256": "9979ec436b0c1ac033865444c9b6506cddb03c45348695d20e0f5515b88f624b",
+      "target_sha256": "68b64296e24dd1aaf7ca0345ff05d3378c27d06191b86757e6aeb7ffb64e6084",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -2360,7 +2380,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "32b0d466c40eae7f04394dd3e67200746986db29b604baa4f3f2b13ec55613cc",
-      "target_sha256": "2c594387c8360154f08f7f9a3a942d79e70e9d5e23b9bbbb6772de45151a2f82",
+      "target_sha256": "4dbfb1db4789a5b22653789edab1c2a8d17890f8a0623db63562f04224577a6c",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -2467,8 +2487,8 @@
           "          stats = Function.capture(View, :stats, 1).(pid)\n"
         ],
         [
-          "  # Private Helpers \u2014 TOML Persistence\n  # ============================================================================\n\n  defp load_persisted_views do\n    views_path = Path.join(Function.capture(ConfigPersistence, :default_data_path, 0).(), \"views.toml\")\n    Function.capture(ViewStore, :load_views, 1).(views_path)\n  end\n\n  defp save_views_to_toml(views) do\n    views_path = Path.join(Function.capture(ConfigPersistence, :default_data_path, 0).(), \"views.toml\")\n\n    with :ok <- File.mkdir_p(Function.capture(ConfigPersistence, :default_data_path, 0).()) do\n      Function.capture(ViewStore, :save_views, 2).(views_path, views)\n    end\n",
-          "  # Private Helpers \u2014 TOML Persistence\n  # ============================================================================\n\n  defp load_persisted_views do\n    views_path =\n      Path.join(Function.capture(ConfigPersistence, :default_data_path, 0).(), \"views.toml\")\n\n    Function.capture(ViewStore, :load_views, 1).(views_path)\n  end\n\n  defp save_views_to_toml(views) do\n    views_path =\n      Path.join(Function.capture(ConfigPersistence, :default_data_path, 0).(), \"views.toml\")\n\n    with :ok <- File.mkdir_p(Function.capture(ConfigPersistence, :default_data_path, 0).()) do\n      Function.capture(ViewStore, :save_views, 2).(views_path, views)\n    end\n"
+          "  # Private Helpers — TOML Persistence\n  # ============================================================================\n\n  defp load_persisted_views do\n    views_path = Path.join(Function.capture(ConfigPersistence, :default_data_path, 0).(), \"views.toml\")\n    Function.capture(ViewStore, :load_views, 1).(views_path)\n  end\n\n  defp save_views_to_toml(views) do\n    views_path = Path.join(Function.capture(ConfigPersistence, :default_data_path, 0).(), \"views.toml\")\n\n    with :ok <- File.mkdir_p(Function.capture(ConfigPersistence, :default_data_path, 0).()) do\n      Function.capture(ViewStore, :save_views, 2).(views_path, views)\n    end\n",
+          "  # Private Helpers — TOML Persistence\n  # ============================================================================\n\n  defp load_persisted_views do\n    views_path =\n      Path.join(Function.capture(ConfigPersistence, :default_data_path, 0).(), \"views.toml\")\n\n    Function.capture(ViewStore, :load_views, 1).(views_path)\n  end\n\n  defp save_views_to_toml(views) do\n    views_path =\n      Path.join(Function.capture(ConfigPersistence, :default_data_path, 0).(), \"views.toml\")\n\n    with :ok <- File.mkdir_p(Function.capture(ConfigPersistence, :default_data_path, 0).()) do\n      Function.capture(ViewStore, :save_views, 2).(views_path, views)\n    end\n"
         ]
       ]
     },
@@ -2478,7 +2498,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "2d2283aebf87ab7617cec9c0b8fca0bdab31aba672c2f750758f4c7a62cfa792",
-      "target_sha256": "2d2283aebf87ab7617cec9c0b8fca0bdab31aba672c2f750758f4c7a62cfa792",
+      "target_sha256": "e54378b04364c5544bcb6fffd7dc1a2b04d94b3d8f8fe0e3480c99bd070e00a5",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -2633,8 +2653,8 @@
           "          {:ok, zone_pid} ->\n            # Register zone with view\n            try do\n              case Function.capture(ViewManager, :get_view, 1).(view_name) do\n                {:ok, view_pid} ->\n                  Function.capture(View, :register_zone, 3).(view_pid, :auth, zone_name)\n\n                :error ->\n                  :ok\n              end\n            catch\n              :exit, _ -> :ok\n            end\n\n            # Import the zone data\n            import_result =\n              try do\n                Function.capture(YellowDog.Dns.Zone.Auth, :import_zone_file, 2).(\n                  zone_pid,\n                  zone_data\n                )\n              catch\n                :exit, _ -> {:error, :service_unavailable}\n              end\n\n"
         ],
         [
-          "          {:error, {:already_started, existing_pid}} ->\n            # Zone already exists \u2014 import records into it\n            import_result =\n              try do\n                Function.capture(YellowDog.Dns.Zone.Auth, :import_zone_file, 2).(existing_pid, zone_data)\n              catch\n                :exit, _ -> {:error, :service_unavailable}\n              end\n\n",
-          "          {:error, {:already_started, existing_pid}} ->\n            # Zone already exists \u2014 import records into it\n            import_result =\n              try do\n                Function.capture(YellowDog.Dns.Zone.Auth, :import_zone_file, 2).(\n                  existing_pid,\n                  zone_data\n                )\n              catch\n                :exit, _ -> {:error, :service_unavailable}\n              end\n\n"
+          "          {:error, {:already_started, existing_pid}} ->\n            # Zone already exists — import records into it\n            import_result =\n              try do\n                Function.capture(YellowDog.Dns.Zone.Auth, :import_zone_file, 2).(existing_pid, zone_data)\n              catch\n                :exit, _ -> {:error, :service_unavailable}\n              end\n\n",
+          "          {:error, {:already_started, existing_pid}} ->\n            # Zone already exists — import records into it\n            import_result =\n              try do\n                Function.capture(YellowDog.Dns.Zone.Auth, :import_zone_file, 2).(\n                  existing_pid,\n                  zone_data\n                )\n              catch\n                :exit, _ -> {:error, :service_unavailable}\n              end\n\n"
         ],
         [
           "\n  defp maybe_enqueue_cloud_dns_sync(_view_name, _zone_name, _zone_type, _config), do: :ok\n\n  defp enqueue_all_cloud_zone_syncs(socket) do\n    cloud_zone_tasks = Enum.filter(Function.capture(Tasks, :list_tasks, 0).(), &cloud_zone_task?/1)\n\n    {queued, failed} =\n      Enum.reduce(cloud_zone_tasks, {0, []}, fn task, {queued, failed} ->\n        case Function.capture(Tasks, :enqueue, 1).(task.key) do\n",
@@ -2656,7 +2676,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "e12dfe7a08fcbdabe4452d2ce6571b6d8bdb33ff1103709be8f8fa76b2af65ec",
-      "target_sha256": "e12dfe7a08fcbdabe4452d2ce6571b6d8bdb33ff1103709be8f8fa76b2af65ec",
+      "target_sha256": "cecd34d904758d81519a6b6a238e14105c64b7ed68819dffd0057ad213c88b7f",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -2710,7 +2730,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "d3c2545a39e5ff83d7ee4bdb46e97a01f58fec18d5836ee84627dd58056605c2",
-      "target_sha256": "db35df60b557af948c1e35bf54ef8892da9ccd95cb19043aca010407ef9383a4",
+      "target_sha256": "78272730fc6dda0a49664091066939bedd07b2224fdd04b28c9bdf21cf853c8f",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -2741,7 +2761,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "f7c0ae57e7040f16d5359a2ae859f4ceb589b34fd94c0fe7b7206e787559441f",
-      "target_sha256": "6aadaf830f55dccdb66629b3f0dd1b1cc9bc5f665c03e5bb158c17b3ace3fc8a",
+      "target_sha256": "a0580dae5e173737fe8058b208ed3df1521916d6f8c1918a9e5ea840bff8f35e",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -3061,7 +3081,7 @@
       "revision": "df786be4de08dfe3e1b10cf7971f576013953172",
       "adaptation": "namespace-only-late-bound-legacy-calls",
       "source_sha256": "c199f319381761c2290e41c1a0a6befd6a4e44751eaa25b4ee3e318a5b162f5d",
-      "target_sha256": "97a140bd0d99e05b84380fc82ff8fb4f0ffc80520424af326844f4f0a99b5d66",
+      "target_sha256": "fd41e2fb2c943ade53cd4d99c6d8a24cf4dd3c6e2cdd037831a3a937992b484f",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -3108,7 +3128,7 @@
       "revision": "690db40ccfd5b9c4b48e52be1ff3b14b65de9b4d",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "d266f1944ca79201b975176e9ff254fa79bcb3da69fa6526ec3b2fa3daf94c44",
-      "target_sha256": "b9cc44b875a126ec3bd0ca9b05d8f77b05781d212588cee37717f5105271538f",
+      "target_sha256": "708030e3ebe498b928ad5b569cf66031d06e7b3820347cc9363df56cf88f0f7d",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -3151,7 +3171,7 @@
       "revision": "df786be4de08dfe3e1b10cf7971f576013953172",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "984ab26384d43a8e6c4ca73ed0d7fddaeb422020cfb8658693a6654ac0ade86d",
-      "target_sha256": "be1c8e9a210c45306a6a0f235f2d1aac82fa0311b8534c666387cba863aac766",
+      "target_sha256": "ef34b9800edb9a8523ea8a8a4880ecdaa6161c53fc9e49cc0bd5d0630f6a4111",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -3189,6 +3209,10 @@
         [
           "      nil ->\n        data_dir =\n          Application.get_env(:yellow_dog_fingerprint, :data_dir, \"data/fingerprint\")\n\n        case Function.capture(YellowDog.Fingerprint.OuiDatabase, :start_link, 1).(data_dir: data_dir) do\n          {:ok, _pid} -> :ok\n          {:error, {:already_started, _pid}} -> :ok\n          {:error, reason} -> {:error, reason}\n        end\n",
           "      nil ->\n        data_dir =\n          Application.get_env(:yellow_dog_fingerprint, :data_dir, \"data/fingerprint\")\n\n        case Function.capture(YellowDog.Fingerprint.OuiDatabase, :start_link, 1).(\n               data_dir: data_dir\n             ) do\n          {:ok, _pid} -> :ok\n          {:error, {:already_started, _pid}} -> :ok\n          {:error, reason} -> {:error, reason}\n        end\n"
+        ],
+        [
+          "gsmlg_mac",
+          "yellow_dog_mac"
         ]
       ]
     },
@@ -3283,7 +3307,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "2bcc3dc8d94864f3e31f3b8dbf760c6bf3dc70bb8ffde8e273d5a8afaedf8faf",
-      "target_sha256": "2bcc3dc8d94864f3e31f3b8dbf760c6bf3dc70bb8ffde8e273d5a8afaedf8faf",
+      "target_sha256": "4b63b1336ff96ca514bcdc0bafa2fcf5dde5743b4ecc5edae84f13a24592045b",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -3341,7 +3365,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "4f3967ff63a685511990e4cb4bf8985dbc7ec52691e00fdb6074d4ba2e946538",
-      "target_sha256": "4f3967ff63a685511990e4cb4bf8985dbc7ec52691e00fdb6074d4ba2e946538",
+      "target_sha256": "09f61a31d001a6217e2b038c3b6270d2c57fdf7378d2529a8563ac082eb954da",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -3434,7 +3458,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "19ff92d7c1c0ca5476c366da862452876adab862b1aba74ff7e2c61285554e2f",
-      "target_sha256": "19ff92d7c1c0ca5476c366da862452876adab862b1aba74ff7e2c61285554e2f",
+      "target_sha256": "e3daae665b8117b85921bfbe854e98716266fcf75e0d661e41940250579dace0",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -3520,7 +3544,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "1687d4cc5c8d9dcaf314af33ca15e9fbc334db7ec48c8e90d7565e76ddc931c5",
-      "target_sha256": "1687d4cc5c8d9dcaf314af33ca15e9fbc334db7ec48c8e90d7565e76ddc931c5",
+      "target_sha256": "62cdaf1c900da28332869ffd2002454ca82558ae1c3ec750ef9772edc7867080",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -3543,7 +3567,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "2aa35e14d2d39c0d84d235bf68dc2287f7d8d6e61e7a64bd3e253251c097d5dc",
-      "target_sha256": "fefa909131ea433f0b1af83c442a4860048237665780a5fa498c8be74d3eb3d1",
+      "target_sha256": "2f5717f0464db041a0b5d4c8fd28ffa7e617a870cb678032e54321d51743926e",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -3626,7 +3650,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "a1bce45365eb086f74a0985e0a32c7cb4a4235441f78cff0680eae2b4cf155ce",
-      "target_sha256": "56df41bae0a812bf910bd6db1a1205412b33578c7a8ac227e210472f455b73d3",
+      "target_sha256": "4b70ddb51990de2fcb6062d7e28a5bb6127a2a122978ebfb81768f4568c5ba4c",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -3740,7 +3764,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "529bca739ecfc6f4e1d9021458813eebcd48a6df3d6f186307a2f8dca916ebbd",
-      "target_sha256": "d4bc685ce1fdacaece19f9a4d5317014ae9d01618145370ec22d634202e5cf31",
+      "target_sha256": "f74dbd391013c38105ceeba2ff86e81ad90db956189b9dd522d1f7fde792b645",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -3763,7 +3787,7 @@
       "revision": "1764c945382c63db57693b0b46c74533386ddae1",
       "adaptation": "namespace-only-deferred-legacy-structs-late-bound-legacy-calls",
       "source_sha256": "8feeb4b971119af343c67e18d6cd9f6f828865ca6d61c4909cd1e66cd1edd01b",
-      "target_sha256": "cc840501f5b0921b94adc67b835cdf33012d5df8a301465f30835a84e39e5a30",
+      "target_sha256": "c19300f667da7dbbe10afdd739d100d312a1adfa5fa7d64c2b94ec9a54b51ac7",
       "selection_reason": "new_current_source",
       "replacements": [
         [
@@ -3877,7 +3901,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "63fccad099548d25547092de6a6f4e1803e1719587b6a46366ef2f9d8587a313",
-      "target_sha256": "757baba76cfd32b7608a2bce66a3f5a72067d6973bb643b29af5c69399c5054d",
+      "target_sha256": "5e24881241183ebdca222daa3aae554f907d93c3c8bf39b78fe24d87db91d3de",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -4181,7 +4205,7 @@
       "revision": "d97d01f3f629c08f2b564d07f693521eef0cc864",
       "adaptation": "namespace-only-late-bound-legacy-calls-audited-compile-format",
       "source_sha256": "7f0c26fe9fd5983a9143cf08dac90fb2e7f8a06c8aa8e65e9963d9cbc12e985b",
-      "target_sha256": "af48f3ce97b537609a4684ef5a2e34f9afd887e7974a11bb70ecebfa99e5621a",
+      "target_sha256": "12b945a0a7be627238021d7fe4d50ca71f8cc0f025f21667f9ee5a8421eaf243",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -4276,7 +4300,7 @@
       "revision": "1764c945382c63db57693b0b46c74533386ddae1",
       "adaptation": "namespace-only",
       "source_sha256": "75fe208c95d5bb2294fed735ec06369d461792b856ea1111d4882742b95fe378",
-      "target_sha256": "5b0917df04940fe360b56ae10e99f6053dbbb31f1f6521d6d28064ce0ca291d2",
+      "target_sha256": "62f0d9689c1326c64e6a4ef748e159446cfa506716f1d5a278b3ded52aace35a",
       "selection_reason": "new_current_source",
       "replacements": [
         [
@@ -4386,7 +4410,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "11a5b9b8e3d1527706ff0893d4ca58e2c9496d126e4f594f58d0577872bc55b2",
-      "target_sha256": "5141ac11cc7a1088e3e6c59a06abb56ef13c786d9a0f4a8f27ac444de32b902f",
+      "target_sha256": "bb4d92709e9c77af8ed91b2bc9629a8cbf424cdf9ecf565e7847da3384d812bb",
       "selection_reason": "richer_original_ui",
       "replacements": [
         [
@@ -4409,7 +4433,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "893c155d35b77afe381a51e3c689aa33e7ecf484aebfa32ef6a98728c2e3d4a4",
-      "target_sha256": "85e9d2ea7cd38437c105ab64e41e95896c31c145f30e67cf45a0663e0647af04",
+      "target_sha256": "80e406c141cf985fed377e0c690c2c75781e5921e86d472fb40c9eb89706dbde",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -4432,7 +4456,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "5ef9621a9f379c5a2d75f52ccbe267538b31c34cf9cacf3c46ffb9cceb634df5",
-      "target_sha256": "cf8990ea25c5535c4bf06c39ff4642794590da7826ed1627ae9f4c1fb5048848",
+      "target_sha256": "3307e93b22121285e530bef42af513b6fd626db1c0273080430c492d84306d6f",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -4455,7 +4479,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "bd456d793c9f94c8ed402200290d4166415793ac70e1fb61f0a9fe412dd28e25",
-      "target_sha256": "491d681cd8e374b0990f33ca8631d83a26a152e872ddef9acb93a4652f2b2f44",
+      "target_sha256": "2d993030b3c215f7a56d4422e378de785f0874c37ce340a29d72e7346d16b808",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -4478,7 +4502,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "cadd8c1d78ec4d2ca3a6f4922527931ff9d6d0b3da2fe86ad9a08bb2577a3c9d",
-      "target_sha256": "1fd2ef73c12bde0fc1979f322f29fd7cbd2a796f55bf54d174faab926807779d",
+      "target_sha256": "e0af3b213321995dbd763b511ded8ba323f040a3635ccca9c806fb8e0be930df",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -4501,7 +4525,7 @@
       "revision": "8550aa05388270c7c35c3115365d49ed058e48ad",
       "adaptation": "namespace-only",
       "source_sha256": "9a8c74b9dfc1c5b2202a1e4aef8050e53cb0915b897fc445e2523cbb12c85f19",
-      "target_sha256": "fba06b60d1d836d3990e2dd4f4f399b32ceb1424a3ce1eb6cd4008568664bdb4",
+      "target_sha256": "153458b139e1c6884935d4d2316a95138e94c35025a299aec904bd51c91d5177",
       "selection_reason": "historical_only_ui",
       "replacements": [
         [
@@ -4524,7 +4548,7 @@
       "revision": "8d53e3fba9cb6ef6004d5c9a0a0ab751fb14ec9a",
       "adaptation": "namespace-only-late-bound-legacy-calls",
       "source_sha256": "93e6515e3e7ee9fe3cb2164cdda0be33488ffc3e4dde9b82f66ca1e8953580dc",
-      "target_sha256": "a00127f8d4b9a9cd1f4ff48ed19a54dca1c12057b2b31a3cb5b64e142b6d0651",
+      "target_sha256": "5b4d9e3ab6a79277b341be081305f7afc76589f55540f88c39125ab278c0e22b",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -4575,7 +4599,7 @@
       "revision": "df786be4de08dfe3e1b10cf7971f576013953172",
       "adaptation": "namespace-only-late-bound-legacy-calls",
       "source_sha256": "dc638e36e75e05d07137d92818d85a2fc262250aebf00a673ae375ec00cbb9ff",
-      "target_sha256": "4e09881e51b8940e19070b2b81afe83c7a0ceb8c0cbc0058add50906f751c81b",
+      "target_sha256": "ca6f575f7588bfbaa77af245c9531ec17d64666c32abb03878c4216307bfa8f5",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -4641,7 +4665,7 @@
       "revision": "f779f1bc4d29689b468a67ae48612f08efe37172",
       "adaptation": "namespace-only",
       "source_sha256": "5b7547a0c62719026c79dd6ed755fa50e9fa1fcd7e13a2ee4fa5ae18fa3f4754",
-      "target_sha256": "f6dcc47a2de559b9e4998bc8af830b895ed946b29b3598c29d014feba956e3cb",
+      "target_sha256": "293d6c20ceafcd2c0eb99fd8d5a1ab56e7999d33164e94142dba017ce03f5acd",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -4655,6 +4679,14 @@
         [
           "lib/yellow_dog/console",
           "lib/yellow_dog/management_ui/redesign"
+        ],
+        [
+          "gsmlg_mac",
+          "yellow_dog_mac"
+        ],
+        [
+          "GSMLG.MAC",
+          "YellowDog.MAC"
         ]
       ]
     },
@@ -4664,7 +4696,7 @@
       "revision": "d97d01f3f629c08f2b564d07f693521eef0cc864",
       "adaptation": "namespace-only",
       "source_sha256": "284d7ed696a7be94f2d52c8607a44d0296043d376148e72c9e3e7379f6945ab9",
-      "target_sha256": "612bafb986c91b712eac443f1389d2bc3c7ea3ed77d209b694d45eaf12825b87",
+      "target_sha256": "317eed68ad860ee451185c7fb0bcd0b65fbb4af17f3c7e8d3e039fdd5f90779a",
       "selection_reason": "unchanged_ui_or_additive_current_source",
       "replacements": [
         [
@@ -4678,6 +4710,18 @@
         [
           "lib/yellow_dog/console",
           "lib/yellow_dog/management_ui/redesign"
+        ],
+        [
+          "></span>\n            Lookup",
+          "></span> Lookup"
+        ],
+        [
+          "gsmlg_whois",
+          "yellow_dog_whois"
+        ],
+        [
+          "GSMLG.Whois",
+          "YellowDog.Whois"
         ]
       ]
     },
@@ -4992,7 +5036,7 @@
         ]
       ],
       "source_sha256": "c2de3137e825fe073c81cefb06550110faf7564b76d90b28706be5fe7b540d22",
-      "target_sha256": "c2de3137e825fe073c81cefb06550110faf7564b76d90b28706be5fe7b540d22",
+      "target_sha256": "480de3c071cc8425cfb684b6db7115d525b94ed78d89999b39e3251d3987387d",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -5584,7 +5628,7 @@
         ]
       ],
       "source_sha256": "6677c85c7c84e2555b23cf44398ed3e53c0d825b6bcdfdaf1d4dafe909444bc5",
-      "target_sha256": "6677c85c7c84e2555b23cf44398ed3e53c0d825b6bcdfdaf1d4dafe909444bc5",
+      "target_sha256": "b8dff6e87c89d5d006b9fe573bfbb095b7a988ee48967dafafece8cf03c588e4",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -5733,7 +5777,7 @@
         ]
       ],
       "source_sha256": "00a4039cee5f6e87f3f52999ae709899fcee881c2ca4a6776b171aee9bafe6f9",
-      "target_sha256": "00a4039cee5f6e87f3f52999ae709899fcee881c2ca4a6776b171aee9bafe6f9",
+      "target_sha256": "fcf06e5397ae08587e81265f98933a497710debed50c02a70fdcd377f22bf6c7",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -5806,7 +5850,7 @@
         ]
       ],
       "source_sha256": "6e8efd30ff640b8254eb6d41807a7a98698d5df4e8ed383f3e74c5d7cfdf08c3",
-      "target_sha256": "6e8efd30ff640b8254eb6d41807a7a98698d5df4e8ed383f3e74c5d7cfdf08c3",
+      "target_sha256": "c3e403d9f862a907571a7731100f447e03190b20625a3e8dada2eaef8775a092",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -5835,8 +5879,8 @@
           "    result = Function.capture(ServerManagement, :dns_logs_list, 2).(server_id, %{\"view_name\" => socket.assigns.view_name})\n"
         ],
         [
-          "    \"\"\"\n  end\n\n  defp load_logs(socket, server_id) do\n    result = Function.capture(ServerManagement, :dns_logs_list, 2).(server_id, %{\"view_name\" => socket.assigns.view_name})\n\n    assign(socket,\n      page_title: \"#{socket.assigns.selected_server.name || server_id} \u2014 DNS Query Logs\",\n      logs: ManagementSupport.items(result),\n",
-          "    \"\"\"\n  end\n\n  defp load_logs(socket, server_id) do\n    result =\n      Function.capture(ServerManagement, :dns_logs_list, 2).(server_id, %{\n        \"view_name\" => socket.assigns.view_name\n      })\n\n    assign(socket,\n      page_title: \"#{socket.assigns.selected_server.name || server_id} \u2014 DNS Query Logs\",\n      logs: ManagementSupport.items(result),\n"
+          "    \"\"\"\n  end\n\n  defp load_logs(socket, server_id) do\n    result = Function.capture(ServerManagement, :dns_logs_list, 2).(server_id, %{\"view_name\" => socket.assigns.view_name})\n\n    assign(socket,\n      page_title: \"#{socket.assigns.selected_server.name || server_id} — DNS Query Logs\",\n      logs: ManagementSupport.items(result),\n",
+          "    \"\"\"\n  end\n\n  defp load_logs(socket, server_id) do\n    result =\n      Function.capture(ServerManagement, :dns_logs_list, 2).(server_id, %{\n        \"view_name\" => socket.assigns.view_name\n      })\n\n    assign(socket,\n      page_title: \"#{socket.assigns.selected_server.name || server_id} — DNS Query Logs\",\n      logs: ManagementSupport.items(result),\n"
         ]
       ],
       "source_sha256": "12809829fef8503da59b9e7cddf023380b68d9b1d32a07765b2df69829c7e4b4",
@@ -6098,7 +6142,7 @@
         ]
       ],
       "source_sha256": "afd1a3e74250a474dceaf5376cff86592cfee1213413de3565843ef3a8534fb3",
-      "target_sha256": "8525a1a10a462995b6c5714f54ee7445fc3ff4b1b6811e3efa7b731edacec99b",
+      "target_sha256": "b182ad3c3c6b370804145a583ed0bdaba34661984801b00abac34c05ef56aa83",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -6124,7 +6168,7 @@
         ]
       ],
       "source_sha256": "8d0e73b00cbe8fe93a8dbc6942bfa9ae7468df57c98a4e46b028ab3a08e6266a",
-      "target_sha256": "a09086a7755025f2ff0d3ebf30b5fd5b813631fefc4679ffb2d471bac28f36e0",
+      "target_sha256": "80587daf2d539d62cd3defff2d1773bcf720b9c995fb5bfdfce690e3481b9769",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -6150,7 +6194,7 @@
         ]
       ],
       "source_sha256": "d16ed1b2c5d87c1c1339c3a100d8a0534b1c4daf8cd13e3a64000155af074e4d",
-      "target_sha256": "db89df5e149e5e65237faf1b900ba5faf52d89d4359c2178ebce62ddec6ce3e7",
+      "target_sha256": "8be0afd6c7c241cba4a72f0152b80db347d102c8859b6ed8d8ed111acfd41dd8",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -6424,7 +6468,7 @@
         ]
       ],
       "source_sha256": "41642964896ef0c5eee9416289726bd849f0a03804c3dd09110b0a7d88c343a2",
-      "target_sha256": "3b248eff4dc686265288588c7d17537704cd39a94cdc03fea47dd3191d17c731",
+      "target_sha256": "27b6d5ec69874d696432525bf8e5a5f6d3fb5fe84e8fe00fc82639bd81f1906c",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58",
       "adaptation": "namespace-only-deferred-legacy-structs-late-bound-legacy-calls"
     },
@@ -6582,8 +6626,8 @@
           "%{__struct__: ManagementResult, "
         ],
         [
-          "    result = ServerManagement.mdns_discovery_list(socket.assigns.selected_server.id)\n\n    case result do\n      %{__struct__: ManagementResult, status: :ok, value: %{\"items\" => services}} when is_list(services) ->\n        assign(socket,\n          page_title:\n            \"#{socket.assigns.selected_server.name || socket.assigns.selected_server.id} \u2014 mDNS Discovery\",\n",
-          "    result = ServerManagement.mdns_discovery_list(socket.assigns.selected_server.id)\n\n    case result do\n      %{__struct__: ManagementResult, status: :ok, value: %{\"items\" => services}}\n      when is_list(services) ->\n        assign(socket,\n          page_title:\n            \"#{socket.assigns.selected_server.name || socket.assigns.selected_server.id} \u2014 mDNS Discovery\",\n"
+          "    result = ServerManagement.mdns_discovery_list(socket.assigns.selected_server.id)\n\n    case result do\n      %{__struct__: ManagementResult, status: :ok, value: %{\"items\" => services}} when is_list(services) ->\n        assign(socket,\n          page_title:\n            \"#{socket.assigns.selected_server.name || socket.assigns.selected_server.id} — mDNS Discovery\",\n",
+          "    result = ServerManagement.mdns_discovery_list(socket.assigns.selected_server.id)\n\n    case result do\n      %{__struct__: ManagementResult, status: :ok, value: %{\"items\" => services}}\n      when is_list(services) ->\n        assign(socket,\n          page_title:\n            \"#{socket.assigns.selected_server.name || socket.assigns.selected_server.id} — mDNS Discovery\",\n"
         ],
         [
           "    result = ServerManagement.mdns_discovery_list(socket.assigns.selected_server.id)\n",
@@ -6622,7 +6666,7 @@
         ]
       ],
       "source_sha256": "8b2b240dcbd5a6e72302c80738861e3b54b748211ebc968e9b7a8f249adabb28",
-      "target_sha256": "8b2b240dcbd5a6e72302c80738861e3b54b748211ebc968e9b7a8f249adabb28",
+      "target_sha256": "706bb69277a40e804570253eae949873a1155877cf95c1c508e1227a4d960021",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -6707,7 +6751,7 @@
         ]
       ],
       "source_sha256": "b85656b25082c1212955802ee8a47c7ee8b951771437f38d88de37e3bbb4a69c",
-      "target_sha256": "69891d9469f01b116d751ab2e12165d50db8d648d8cb8e38a6bdb06e8f0c40e0",
+      "target_sha256": "88bb2f25f4a7adc0c97b0209cdc18e200c4d4a8d751723ef163e57626b07c92f",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58",
       "adaptation": "namespace-only-audited-format"
     },
@@ -6785,7 +6829,7 @@
         ]
       ],
       "source_sha256": "6a099619af44d6392274632c53ed23a47941650d0248a724ab4e9df7475ba7db",
-      "target_sha256": "6a099619af44d6392274632c53ed23a47941650d0248a724ab4e9df7475ba7db",
+      "target_sha256": "ff6583ec8a2e29e0476c1bd531ab285197054ba4c05c6826deb0a09d06e569cf",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -6882,7 +6926,7 @@
         ]
       ],
       "source_sha256": "9cfc9e5331787fef56c3af8a6bdfe977fb24043fbd7ddd60e721b05102fd50ea",
-      "target_sha256": "9cfc9e5331787fef56c3af8a6bdfe977fb24043fbd7ddd60e721b05102fd50ea",
+      "target_sha256": "13becd4a459fbf347842ee0255f76ef87bd3201cdb0477b0cf14b59305905636",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -6983,7 +7027,7 @@
         ]
       ],
       "source_sha256": "4becd45a591f677b83744cae7566ea2886b7dc73c3848710a01a93b97ae052f7",
-      "target_sha256": "884304d59f47307ea51b83830c106fbf117642b9ac7edb039f4e236e30de117b",
+      "target_sha256": "b5cc0c8c92acbca53400ec65240fafe534fb99a905964e73c09a59aae1c1cc7f",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58",
       "adaptation": "namespace-only-deferred-legacy-structs-late-bound-legacy-calls"
     },
@@ -7057,7 +7101,7 @@
         ]
       ],
       "source_sha256": "867ed14d448879a7b299c0060159312cc0ceaf477ea7ba1d6aca72732a902cb7",
-      "target_sha256": "71d9b51addfd446281a599cb0f6e701b58cafaff3beb19ef4f6aefce7a1eba75",
+      "target_sha256": "7163dda9ce103d68000758255306f463854a08b302b28786766ca3bdd457cec4",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58",
       "adaptation": "namespace-only-late-bound-legacy-calls"
     },
@@ -7151,7 +7195,7 @@
         ]
       ],
       "source_sha256": "9d0add70b34b2ba537b705ca2640c028b4a37b1e8b5f35a01c95f7a07fd062db",
-      "target_sha256": "32a89e7a7e0804981760b4220d2a4a0f56e32085c51daae28f65dc4d52c574bb",
+      "target_sha256": "60cbc026de9930a42cc641e5e1050849a44557f55163f609613fa8866b5e1514",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58",
       "adaptation": "namespace-only-late-bound-legacy-calls"
     },
@@ -7186,7 +7230,7 @@
         ]
       ],
       "source_sha256": "f7c3b85ce45473348e4d15620222507adc92a0c68687e0c6d74d1160f8b0b766",
-      "target_sha256": "112684b61cd4d78042b714b24b5115cf5609831c1ef2c8fe0c30ba6088bb85ca",
+      "target_sha256": "ba825fda6d92483090339649e9bd9840a2c206af827ae4446ef4dfec6249f494",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58",
       "adaptation": "namespace-only-late-bound-legacy-calls"
     },
@@ -7729,7 +7773,7 @@
         ]
       ],
       "source_sha256": "10e6b742d53fad6cb5400ff340fbc9a6aebfd5ebccc7cc39752bf88e20a97d5d",
-      "target_sha256": "10e6b742d53fad6cb5400ff340fbc9a6aebfd5ebccc7cc39752bf88e20a97d5d",
+      "target_sha256": "e84e2dedb694840bff11f88f22b4d76737ba5c2209fa0946e95d2d5546ef0c84",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -7781,7 +7825,7 @@
         ]
       ],
       "source_sha256": "b5762cca0c0de18e4ee19333ef0f46cba5d7591e16eb8301b2266faffa70a211",
-      "target_sha256": "b5762cca0c0de18e4ee19333ef0f46cba5d7591e16eb8301b2266faffa70a211",
+      "target_sha256": "1c15ea6005d4880581f93c67a0d5063081e86cb5afdc20ead8a8faa608e7572d",
       "source_head": "d83442c0b12deb3173b9e96ca643061b070e6a58"
     },
     {
@@ -7845,30 +7889,134 @@
       "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/current/live/netman_live/resolved_live.ex"
     ],
     "retained_source_sha256": {
-      "apps/yellow_dog_console/lib/yellow_dog/console/controllers/page_html/home.html.heex": "09fec87533afede6cbaeca801d64fb745f1ab55e9ab590e3fbcd0958ef309e42",
+      "apps/yellow_dog_console/lib/yellow_dog/console/controllers/page_html/home.html.heex": "05e6518468bb983219b926873f9e22a2415f638c080ea555454e93a03b7021e8",
       "apps/yellow_dog_console/lib/yellow_dog/console/live/management_live/data.ex": "3f6e061afa72e8192aa664b833e082dc849e1015dda06fe5ac030d7797caf7db",
       "apps/yellow_dog_console/lib/yellow_dog/console/live/management_live/index.ex": "b61d91503f55a1d42d3f2c15e1ffd3d28de4c37044a341b7cad4bf33409e368a"
     },
     "retained_target_sha256": {
-      "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/components/layouts.ex": "aa3802e642ed42948d450df39c05070ec22c81790cebba3de5e03c4b39cc4f43",
-      "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/components/sidebar.ex": "cb6e0623c5fb5267958c69f637a667bde0cb7df1b5cb52e18d975c1732501e6e",
-      "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/controllers/page_html/home.html.heex": "09fec87533afede6cbaeca801d64fb745f1ab55e9ab590e3fbcd0958ef309e42",
+      "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/components/layouts.ex": "1844a88e19cf3f808a32c4fdc228296a2ee470d0389074269642fcf564c97ccc",
+      "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/components/sidebar.ex": "5cf841bea91e5baa0ba719cb8def7306ab3a502b95c3a2642011e3832ea34602",
+      "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/controllers/page_html/home.html.heex": "05e6518468bb983219b926873f9e22a2415f638c080ea555454e93a03b7021e8",
       "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/hooks/current_path.ex": "32702ca9bf699a7da9d6b9f68cbf32a28b1a5adf3227f296c6f23e284267476f",
       "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/hooks/service_scope.ex": "4c221214319b9cda30d1f46690279b6f7cdf54b78c62ebc7131d01a38d82d6fa",
       "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/live/management_live/data.ex": "03cfe3f425faa19124fa1ce4ed2634bb82c681c6dfc010f6627ef72728f79c8e",
       "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/live/management_live/index.ex": "c3e4a648a87b320ce2060f7dc22c0167c49326bcbfa98c98aa11e6dda8b3d280",
       "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/service_paths.ex": "ff0e82f860356129896ee5108cf6dd6f268399db3289e91dc438c1b146bcc622",
-      "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/components/original_sidebar.ex": "aae9dc077cb6bbaa8cf8c274e3819127c38071ef4d018b9bb76b2f72ce5a4a24",
+      "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/components/original_sidebar.ex": "e7e4918df588796f4b3501a46ab389920ac8c7493dd0ae9f699349f1e681c7dd",
       "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/original/live/management_live/data.ex": "b87227694e8be080107c9ec97b7a6393f883529e7839575ec360c9f60d424c37",
       "apps/yellow_dog_management/lib/yellow_dog/management_ui/redesign/original/live/management_live/index.ex": "5f5c2dc5312da8bb0e06dca6c1f7fcdfdc7d342acf0de73ee04857324de624a9"
     }
   },
   "duskmoon_web_migration": {
     "retained_source_sha256": {
-      "apps/yellow_dog_console/lib/yellow_dog/console/live/diagnostics_live/components/result_display.ex": "df93d9aac98b5b5cd0a0ce2a5263f4c4a59c33e6e0defd8aca129efd43da8ad6",
-      "apps/yellow_dog_console/lib/yellow_dog/console/live/diagnostics_live/dhcpv4_tab.ex": "5d9e48d7e2e5018a84112d2b6d87ec8b92a3cdb6d8121f199f162167c4dd6f79",
-      "apps/yellow_dog_console/lib/yellow_dog/console/live/diagnostics_live/dhcpv6_tab.ex": "f7ef8a7943d2513bee4175fc482221d580d55e8601b5baad466bcc173f34e140",
-      "apps/yellow_dog_console/lib/yellow_dog/console/live/diagnostics_live/mdns_tab.ex": "c334e7f72fbdc1e44f70add378c18a9d431f6c7bb487ebf2036390c662b3b257"
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/backups_live.ex": "55a011ce707b113900a516475e0838145c4fd23d742410fe7624da18f2222042",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/dashboard_live.html.heex": "480de3c071cc8425cfb684b6db7115d525b94ed78d89999b39e3251d3987387d",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/dhcp_live/management_components.ex": "f0b589d976f25436c4e573f6151d11e057bbb11ad9979f7c82ea6fe4a8bae5ea",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/diagnostics_live/components/result_display.ex": "138e8c31a10a92e07bad55b15c2ecaa4ef17ca71b710013df16ae3515a61111d",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/diagnostics_live/dhcpv4_tab.ex": "559613ab49080700786832c3bcd92977e44c71a59c4f76b4cf04e9c5358f01ce",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/diagnostics_live/dhcpv6_tab.ex": "8ef5aed44333b3397861e6bd2937cddf2d6a7e6f1a8683f253be642744f15f0f",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/diagnostics_live/mdns_tab.ex": "d58e242aad81749e5b04d11c442a8df1cb159a0cca644c13bdeef29e559e03f4",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/dns_live/index.html.heex": "b8dff6e87c89d5d006b9fe573bfbb095b7a988ee48967dafafece8cf03c588e4",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/dns_live/management_support.ex": "bea207c024994faa1baaf79c6b8eefdc80112b06b53303d0c5439dc5f83d49da",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/dns_live/provider_live/index.html.heex": "fcf06e5397ae08587e81265f98933a497710debed50c02a70fdcd377f22bf6c7",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/dns_live/provider_live/show.html.heex": "c3e403d9f862a907571a7731100f447e03190b20625a3e8dada2eaef8775a092",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/fingerprint_live/device_detail_live.ex": "1c7e1a59ccf7ee6c132adca8c76b6cd1af3a0678e75027c4d7c3641a25bd215e",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/fingerprint_live/devices_live.ex": "069000dcf34a539f3252224cff4d7d4a9d54bfb6aa4c6aaf094f26869c1f23f8",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/fingerprint_live/fingerprints_live.ex": "affd25a2a2c8453e2314264be742784aa10f7ebb056e7d09b5c149d90795fd59",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/identity/index.ex": "dc8c0068ea9e81af3ab8bdbcb90aa1b213fbdb2b592e006b4009b6090af44941",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/ip_database_live.ex": "d8eaedf0e232786770f4cfde207e50aece7a1e3136b97c5a0764bb71708e8072",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/logs_live.ex": "15b7c52937edc0011f0f76a46185e04daab1ed61af4d1d630ba4b7076a8fee41",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/mac_database_live.ex": "ab39b4bf8054c14101c6bcffc679792e0d796cb4fec49d5ff509744f2473aaf9",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/mdns_live/discovery_live.html.heex": "706bb69277a40e804570253eae949873a1155877cf95c1c508e1227a4d960021",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/mdns_live/index.html.heex": "d70f58606a51bd22c1ebbab6dc763d26191fd178ca6a013aee068e9a9c602771",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/mdns_live/monitor_live.html.heex": "ff6583ec8a2e29e0476c1bd531ab285197054ba4c05c6826deb0a09d06e569cf",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/mdns_live/services_live.html.heex": "13becd4a459fbf347842ee0255f76ef87bd3201cdb0477b0cf14b59305905636",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/netboot_live/devices_live.ex": "cd3e0fafc636c26dcbdeaf8709efdb798521e8ee8c86073b29b43e0d9403faa8",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/netboot_live/log_live.ex": "e0d0d5d504c47e96c5f7c3fb6bad8f96e1247f5fffaa5fbba88b13af035ee53c",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/netboot_live/management_support.ex": "0a478077fee9b28a90cde45f79a1dba4f3fcd181f3b12887a961df6e1aacca8c",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/netboot_live/profiles_live.ex": "ffb9b17bbb2f3cb7f461df782ff247d80065890736ee5074f4b1ba44f2df2d5f",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/netboot_live/tftp_live.ex": "ea2fe76d95a9192ec17f2b34095461eb7f21fc8d6f29e03f00a5ed64b91542a7",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/process_map_live.ex": "364b4b5c71438adf6ba3adfb46bfe265ec3fc235b84ab86eaa8bbeb788b62684",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/server_live/selector_live.ex": "a313433d92d63ba87a2d9c51b56e05da420cedb9b765aca508d905645cce787f",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/settings_live.html.heex": "e84e2dedb694840bff11f88f22b4d76737ba5c2209fa0946e95d2d5546ef0c84",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/tasks_live/index.ex": "01dc630e58dcf892875830488149ec940de1b588230739d4158abb3c1b965ff4",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/tasks_live/show.ex": "c2e888da13b1de71adbe5dadfca7bfe351e6e132aa356bdfd293dd765d6a0ec9",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/tools_live/mac_live.ex": "f33c93bb0f7f0419482fa549264f5ad5c8765296510697bbfdc1ed42d3210b47",
+      "apps/yellow_dog_console/lib/yellow_dog/console/live/tools_live/whois_live.ex": "ac1cb65401ad2e38e72f95abcf882952c437de093fef028097036422242d3cf2"
+    },
+    "icon_replacements": {
+      "<.dm_mdi\n                          name={if provider.enabled, do: \"pause\", else: \"play\"}": "<.dm_icon\n                          name={if provider.enabled, do: \"ui:pause\", else: \"ui:play\"}",
+      "<.dm_mdi\n                    name=\"file-document-outline\"": "<.dm_icon\n                    name=\"ui:file-text\"",
+      "<.dm_mdi\n              name=\"magnify\"": "<.dm_icon\n              name=\"ui:search\"",
+      "<.dm_mdi\n              name={if(@verify_result.valid, do: \"check-circle\", else: \"alert-circle\")}": "<.dm_icon\n              name={if(@verify_result.valid, do: \"ui:check-circle\", else: \"ui:error-circle\")}",
+      "<.dm_mdi name=\"alert\"": "<.dm_icon name=\"ui:warning-triangle\"",
+      "<.dm_mdi name=\"alert-circle\"": "<.dm_icon name=\"ui:error-circle\"",
+      "<.dm_mdi name=\"alert-circle-outline\"": "<.dm_icon name=\"ui:error-circle\"",
+      "<.dm_mdi name=\"arrow-left\"": "<.dm_icon name=\"ui:arrow-left\"",
+      "<.dm_mdi name=\"arrow-right\"": "<.dm_icon name=\"ui:arrow-right\"",
+      "<.dm_mdi name=\"backup-restore\"": "<.dm_icon name=\"ui:archive-restore\"",
+      "<.dm_mdi name=\"calendar-sync\"": "<.dm_icon name=\"ui:calendar-sync\"",
+      "<.dm_mdi name=\"chart-bar\"": "<.dm_icon name=\"ui:chart-bar\"",
+      "<.dm_mdi name=\"check-circle\"": "<.dm_icon name=\"ui:check-circle\"",
+      "<.dm_mdi name=\"check-circle-outline\"": "<.dm_icon name=\"ui:check-circle\"",
+      "<.dm_mdi name=\"chevron-right\"": "<.dm_icon name=\"ui:chevron-right\"",
+      "<.dm_mdi name=\"chip\"": "<.dm_icon name=\"ui:cpu\"",
+      "<.dm_mdi name=\"clock-outline\"": "<.dm_icon name=\"ui:clock\"",
+      "<.dm_mdi name=\"close\"": "<.dm_icon name=\"ui:close\"",
+      "<.dm_mdi name=\"close-circle\"": "<.dm_icon name=\"ui:close-circle\"",
+      "<.dm_mdi name=\"close-circle-outline\"": "<.dm_icon name=\"ui:close-circle\"",
+      "<.dm_mdi name=\"cloud\"": "<.dm_icon name=\"ui:cloud\"",
+      "<.dm_mdi name=\"cloud-off-outline\"": "<.dm_icon name=\"ui:cloud-off\"",
+      "<.dm_mdi name=\"cloud-sync\"": "<.dm_icon name=\"ui:cloud-sync\"",
+      "<.dm_mdi name=\"cog\"": "<.dm_icon name=\"ui:settings\"",
+      "<.dm_mdi name=\"content-copy\"": "<.dm_icon name=\"ui:copy\"",
+      "<.dm_mdi name=\"content-save\"": "<.dm_icon name=\"ui:save\"",
+      "<.dm_mdi name=\"database-clock\"": "<.dm_icon name=\"ui:database-clock\"",
+      "<.dm_mdi name=\"database-off\"": "<.dm_icon name=\"ui:database-off\"",
+      "<.dm_mdi name=\"delete\"": "<.dm_icon name=\"ui:trash\"",
+      "<.dm_mdi name=\"download\"": "<.dm_icon name=\"ui:download\"",
+      "<.dm_mdi name=\"earth\"": "<.dm_icon name=\"ui:globe\"",
+      "<.dm_mdi name=\"eye\"": "<.dm_icon name=\"ui:eye\"",
+      "<.dm_mdi name=\"file-document-outline\"": "<.dm_icon name=\"ui:file-text\"",
+      "<.dm_mdi name=\"flash\"": "<.dm_icon name=\"ui:bolt\"",
+      "<.dm_mdi name=\"folder\"": "<.dm_icon name=\"ui:folder\"",
+      "<.dm_mdi name=\"folder-outline\"": "<.dm_icon name=\"ui:folder\"",
+      "<.dm_mdi name=\"help-circle-outline\"": "<.dm_icon name=\"ui:help-circle\"",
+      "<.dm_mdi name=\"history\"": "<.dm_icon name=\"ui:history\"",
+      "<.dm_mdi name=\"home\"": "<.dm_icon name=\"ui:home\"",
+      "<.dm_mdi name=\"information\"": "<.dm_icon name=\"ui:info-circle\"",
+      "<.dm_mdi name=\"information-outline\"": "<.dm_icon name=\"ui:info-circle\"",
+      "<.dm_mdi name=\"key-variant\"": "<.dm_icon name=\"ui:key\"",
+      "<.dm_mdi name=\"lock\"": "<.dm_icon name=\"ui:lock\"",
+      "<.dm_mdi name=\"lock-outline\"": "<.dm_icon name=\"ui:lock\"",
+      "<.dm_mdi name=\"magnify\"": "<.dm_icon name=\"ui:search\"",
+      "<.dm_mdi name=\"pause-circle-outline\"": "<.dm_icon name=\"ui:pause\"",
+      "<.dm_mdi name=\"pencil\"": "<.dm_icon name=\"ui:edit\"",
+      "<.dm_mdi name=\"play\"": "<.dm_icon name=\"ui:play\"",
+      "<.dm_mdi name=\"play-circle-outline\"": "<.dm_icon name=\"ui:play\"",
+      "<.dm_mdi name=\"plus\"": "<.dm_icon name=\"ui:add\"",
+      "<.dm_mdi name=\"progress-clock\"": "<.dm_icon name=\"ui:timer\"",
+      "<.dm_mdi name=\"refresh\"": "<.dm_icon name=\"ui:refresh\"",
+      "<.dm_mdi name=\"reload\"": "<.dm_icon name=\"ui:refresh\"",
+      "<.dm_mdi name=\"server-network\"": "<.dm_icon name=\"ui:server-network\"",
+      "<.dm_mdi name=\"server-off\"": "<.dm_icon name=\"ui:server-off\"",
+      "<.dm_mdi name=\"shield-check\"": "<.dm_icon name=\"ui:shield-check\"",
+      "<.dm_mdi name=\"shield-check-outline\"": "<.dm_icon name=\"ui:shield-check\"",
+      "<.dm_mdi name=\"sitemap\"": "<.dm_icon name=\"ui:process-tree\"",
+      "<.dm_mdi name=\"stop-circle-outline\"": "<.dm_icon name=\"ui:stop-circle\"",
+      "<.dm_mdi name=\"sync\"": "<.dm_icon name=\"ui:sync\"",
+      "<.dm_mdi name=\"upload\"": "<.dm_icon name=\"ui:upload\"",
+      "<.dm_mdi name=\"view-dashboard\"": "<.dm_icon name=\"ui:dashboard\"",
+      "<.dm_mdi name=\"web\"": "<.dm_icon name=\"ui:globe\"",
+      "<.dm_mdi name=\"wifi\"": "<.dm_icon name=\"ui:wifi\"",
+      "<.dm_mdi name={if @config[:enabled], do: \"pause\", else: \"play\"}": "<.dm_icon name={if @config[:enabled], do: \"ui:pause\", else: \"ui:play\"}",
+      "<.dm_mdi name={page.icon}": "<.dm_icon name={page.icon}",
+      "icon: \"calendar-sync\"": "icon: \"ui:calendar-sync\"",
+      "icon: \"flash\"": "icon: \"ui:bolt\"",
+      "icon: \"key-variant\"": "icon: \"ui:key\"",
+      "icon: \"pulse\"": "icon: \"ui:activity\"",
+      "icon: \"server-network\"": "icon: \"ui:server-network\"",
+      "icon: \"web\"": "icon: \"ui:globe\""
     }
   }
 }

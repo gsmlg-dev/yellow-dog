@@ -225,7 +225,7 @@ defmodule YellowDog.ManagementUI.Redesign.DnsLive.MetricsLive do
               phx-hook="CsvDownload"
               class="btn btn-outline btn-sm"
             >
-              <.dm_mdi name="download" class="h-4 w-4" /> Export CSV
+              <.dm_icon name="ui:download" class="h-4 w-4" /> Export CSV
             </button>
             <button phx-click="reset" class="btn btn-sm btn-ghost" data-confirm="Reset all metrics?">
               Reset

@@ -66,7 +66,7 @@ defmodule YellowDog.ManagementUI.Redesign.NetbootLive.DeviceDetailLive do
                 class="btn btn-ghost btn-sm"
                 aria-label="Copy MAC address"
               >
-                <.dm_mdi name="content-copy" class="h-4 w-4" />
+                <.dm_icon name="ui:copy" class="h-4 w-4" />
               </button>
             </div>
             <p class="mt-1 text-on-surface-variant">Netboot device detail</p>

@@ -19,7 +19,7 @@
           phx-hook="CsvDownload"
           aria-label="Export CSV"
         >
-          <.dm_mdi name="download" class="h-5 w-5" /> Export CSV
+          <.dm_icon name="ui:download" class="h-5 w-5" /> Export CSV
         </.dm_btn>
         <.dm_btn
           variant="ghost"
@@ -28,17 +28,17 @@
           title="Refresh"
           aria-label="Refresh"
         >
-          <.dm_mdi name="refresh" class="h-5 w-5" /> Refresh
+          <.dm_icon name="ui:refresh" class="h-5 w-5" /> Refresh
         </.dm_btn>
         <.dm_btn variant="primary" size="sm" phx-click="show_create_form">
-          <.dm_mdi name="plus" class="w-4 h-4" /> Add ACL
+          <.dm_icon name="ui:add" class="w-4 h-4" /> Add ACL
         </.dm_btn>
       </div>
     </div>
 
     <!-- ACL Info -->
     <div class="alert alert-info">
-      <.dm_mdi name="information" class="w-6 h-6" />
+      <.dm_icon name="ui:info-circle" class="w-6 h-6" />
       <div>
         <h3 class="font-bold">Access Control Lists</h3>
         <div class="text-sm">
@@ -86,7 +86,7 @@
     <.card title="Named ACLs">
       <:actions>
         <.dm_btn variant="outline" size="sm" phx-click="show_create_form">
-          <.dm_mdi name="plus" class="w-4 h-4" /> Add ACL
+          <.dm_icon name="ui:add" class="w-4 h-4" /> Add ACL
         </.dm_btn>
       </:actions>
       <% filtered_acls = filtered_named_acls(@named_acls, @filter, @type_filter) %>
@@ -151,7 +151,7 @@
                         title="Edit"
                         aria-label="Edit"
                       >
-                        <.dm_mdi name="pencil" class="w-4 h-4" />
+                        <.dm_icon name="ui:edit" class="w-4 h-4" />
                       </.dm_btn>
                       <.dm_btn
                         variant="ghost"
@@ -162,7 +162,7 @@
                         title="Delete"
                         aria-label="Delete"
                       >
-                        <.dm_mdi name="delete" class="w-4 h-4" />
+                        <.dm_icon name="ui:trash" class="w-4 h-4" />
                       </.dm_btn>
                     </div>
                   </td>
@@ -180,7 +180,7 @@
         </div>
       <% else %>
         <div class="text-center py-8">
-          <.dm_mdi name="shield-check" class="mx-auto h-12 w-12 text-on-surface-variant" />
+          <.dm_icon name="ui:shield-check" class="mx-auto h-12 w-12 text-on-surface-variant" />
           <%= if @filter != "" do %>
             <h3 class="mt-2 text-sm font-semibold">No matching ACLs</h3>
             <p class="mt-1 text-sm text-on-surface-variant">
@@ -256,7 +256,7 @@
                     phx-click="edit_acl"
                     phx-value-view={view.name}
                   >
-                    <.dm_mdi name="pencil" class="w-4 h-4" /> Edit
+                    <.dm_icon name="ui:edit" class="w-4 h-4" /> Edit
                   </.dm_btn>
                 </td>
               </tr>
@@ -274,7 +274,7 @@
     <% else %>
       <div class="card bg-surface shadow-xl">
         <div class="card-body text-center py-12">
-          <.dm_mdi name="shield-check" class="mx-auto h-16 w-16 text-on-surface-variant" />
+          <.dm_icon name="ui:shield-check" class="mx-auto h-16 w-16 text-on-surface-variant" />
           <%= if @filter != "" or @type_filter != "all" do %>
             <h3 class="mt-4 text-xl font-semibold">No matching views</h3>
             <p class="mt-2 text-on-surface-variant">
@@ -396,7 +396,7 @@
                     <%= if country do %>
                       - {country.name}
                     <% end %>
-                    <.dm_mdi name="close" class="w-3 h-3" />
+                    <.dm_icon name="ui:close" class="w-3 h-3" />
                   </button>
                 <% end %>
               </div>
@@ -422,7 +422,7 @@
                   phx-click="clear_country_search"
                   aria-label="Clear search"
                 >
-                  <.dm_mdi name="close" class="w-4 h-4" />
+                  <.dm_icon name="ui:close" class="w-4 h-4" />
                 </button>
               <% end %>
             </div>
@@ -565,7 +565,7 @@
                     <%= if country do %>
                       - {country.name}
                     <% end %>
-                    <.dm_mdi name="close" class="w-3 h-3" />
+                    <.dm_icon name="ui:close" class="w-3 h-3" />
                   </button>
                 <% end %>
               </div>
@@ -589,7 +589,7 @@
                   phx-click="clear_country_search"
                   aria-label="Clear search"
                 >
-                  <.dm_mdi name="close" class="w-4 h-4" />
+                  <.dm_icon name="ui:close" class="w-4 h-4" />
                 </button>
               <% end %>
             </div>

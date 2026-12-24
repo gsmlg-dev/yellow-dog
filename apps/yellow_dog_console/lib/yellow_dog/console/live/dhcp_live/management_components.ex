@@ -12,13 +12,13 @@ defmodule YellowDog.Console.DhcpLive.ManagementComponents do
   def notice(assigns) do
     ~H"""
     <div :if={@cached_observed_at} class="alert alert-warning" role="status">
-      <.dm_mdi name="database-clock" class="h-5 w-5 shrink-0" />
+      <.dm_icon name="ui:database-clock" class="h-5 w-5 shrink-0" />
       <span>
         Offline cached snapshot · Observed {ManagementSupport.format_observed_at(@cached_observed_at)}
       </span>
     </div>
     <div :if={@management_error} class="alert alert-error" role="alert">
-      <.dm_mdi name="alert-circle-outline" class="h-5 w-5 shrink-0" />
+      <.dm_icon name="ui:error-circle" class="h-5 w-5 shrink-0" />
       <span>{@management_error.message}</span>
     </div>
     """
@@ -133,7 +133,7 @@ defmodule YellowDog.Console.DhcpLive.ManagementComponents do
             </p>
           </div>
           <.link navigate={@base_path} class="btn btn-ghost btn-sm">
-            <.dm_mdi name="arrow-left" class="h-4 w-4" /> Back to Overview
+            <.dm_icon name="ui:arrow-left" class="h-4 w-4" /> Back to Overview
           </.link>
         </div>
 
@@ -239,7 +239,7 @@ defmodule YellowDog.Console.DhcpLive.ManagementComponents do
             phx-click="show_new_form"
             disabled={not @commands_enabled?}
           >
-            <.dm_mdi name="plus" class="h-4 w-4" /> Add Pool
+            <.dm_icon name="ui:add" class="h-4 w-4" /> Add Pool
           </button>
         </div>
 
@@ -309,7 +309,7 @@ defmodule YellowDog.Console.DhcpLive.ManagementComponents do
         </.card>
 
         <div :if={@show_form} class="alert alert-info" role="status">
-          <.dm_mdi name="information-outline" class="h-5 w-5 shrink-0" />
+          <.dm_icon name="ui:info-circle" class="h-5 w-5 shrink-0" />
           <span>
             Server management stores subnet, range, and one lease duration for each pool.
             Gateway and DNS values are not part of this resource.<span :if={@family == :ipv6}>
@@ -357,7 +357,7 @@ defmodule YellowDog.Console.DhcpLive.ManagementComponents do
             </p>
           </div>
           <.link navigate={@pools_path} class="btn btn-ghost">
-            <.dm_mdi name="arrow-left" class="h-4 w-4" /> Back to Pools
+            <.dm_icon name="ui:arrow-left" class="h-4 w-4" /> Back to Pools
           </.link>
         </div>
 
@@ -424,7 +424,7 @@ defmodule YellowDog.Console.DhcpLive.ManagementComponents do
             </p>
           </div>
           <.link navigate={@base_path} class="btn btn-ghost btn-sm">
-            <.dm_mdi name="arrow-left" class="h-4 w-4" /> Back to Overview
+            <.dm_icon name="ui:arrow-left" class="h-4 w-4" /> Back to Overview
           </.link>
         </div>
 
