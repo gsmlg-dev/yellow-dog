@@ -196,8 +196,9 @@ Uses DuskmoonBundler for JavaScript and CSS bundling:
 
 On x86-64 GNU/Linux, the precompiled Vize library in Bundler 10.1.18 needs
 [glibc 2.43 or newer](https://github.com/duskmoon-dev/duskmoon-bundler/issues/9#issuecomment-6396025627).
-Check the libc used by Erlang in the build shell. In Nix it can differ from
-the host's libc. Run `mix assets.build` to verify native CSS compilation.
+The repository's `devenv shell` uses Erlang with glibc 2.44 from Nixpkgs 26.11.
+Check the libc used by Erlang when updating this input. It can differ from the
+host's libc. Run `mix assets.build` to verify native CSS compilation.
 
 ```bash
 # Development build
