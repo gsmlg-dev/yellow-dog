@@ -60,7 +60,7 @@ defmodule YellowDog.Management.OperationSchemas do
       ]
     }
 
-  # Normalized WorkerPlan DNS config always carries the policy keys.
+  # Normalized WorkerPlans always carry query policy. Logging remains optional.
   def plan_dns_config,
     do: %{
       "oneOf" => [
@@ -100,7 +100,7 @@ defmodule YellowDog.Management.OperationSchemas do
         "transports" => object(transports, if(normalized?, do: protocols, else: []))
       })
 
-    object(props, if(normalized?, do: Map.keys(props) -- ["views"], else: ["listen"]))
+    object(props, if(normalized?, do: Map.keys(props) -- ~w(views logging), else: ["listen"]))
   end
 
   defp doh_schema(schema) do
@@ -129,17 +129,47 @@ defmodule YellowDog.Management.OperationSchemas do
     }
   end
 
-  defp dns_config_props(port_required?) do
+  defp dns_logging(normalized?) do
+    categories = YellowDog.ConfigSpec.dns_logging_defaults()["categories"]
+    sample_ppm = integer(0, 1_000_000)
+
+    diagnostics =
+      object(
+        %{
+          "starts_at" => integer(0, 253_402_300_798),
+          "expires_at" => integer(1, 253_402_300_799),
+          "sample_ppm" => sample_ppm,
+          "details" => boolean(),
+          "reveal_names" => boolean(),
+          "reveal_clients" => boolean()
+        },
+        if(normalized?, do: nil, else: ~w(starts_at expires_at))
+      )
+      |> Map.put("description", "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.")
+
+    object(
+      %{
+        "categories" => Map.put(array(enum(categories), length(categories)), "uniqueItems", true),
+        "sample_ppm" => sample_ppm,
+        "slow_ms" => integer(0, 86_400_000),
+        "diagnostics" => diagnostics
+      },
+      if(normalized?, do: ~w(categories sample_ppm slow_ms), else: [])
+    )
+  end
+
+  defp dns_config_props(normalized?) do
     forwarder_props = %{"address" => text(45), "port" => integer(1, 65_535)}
-    forwarder = object(forwarder_props, if(port_required?, do: nil, else: ["address"]))
+    forwarder = object(forwarder_props, if(normalized?, do: nil, else: ["address"]))
     forward_zone = %{"name" => text(253), "forwarders" => array(forwarder, 8)}
 
     forward_zone =
-      if port_required?, do: Map.put(forward_zone, "view_id", identity()), else: forward_zone
+      if normalized?, do: Map.put(forward_zone, "view_id", identity()), else: forward_zone
 
     props = %{
       "listen_address" => ipv4(),
       "port" => integer(1, 65_535),
+      "logging" => dns_logging(normalized?),
       "recursion" => boolean(),
       "allow_query" => array(text(49), 128),
       "forward_zones" => array(object(forward_zone, ~w(name forwarders)), 64),
@@ -171,7 +201,7 @@ defmodule YellowDog.Management.OperationSchemas do
         )
     }
 
-    if port_required?, do: props, else: Map.delete(props, "views")
+    if normalized?, do: props, else: Map.delete(props, "views")
   end
 
   def ipv4,

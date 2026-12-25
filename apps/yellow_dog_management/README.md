@@ -443,6 +443,14 @@ target through its existing durable execution path. DNS (authoritative zones,
 forward zones and optional recursion) is the only currently implemented service;
 historical profiles do not establish other runtime support.
 
+Under **DNS logging**, select categories and set the sampling rate and slow
+query threshold. The editor shows any diagnostic window configured through
+the service API and can remove it from the draft. Saving other settings keeps
+the original expiry. See the [service logging policy](../yellow_dog_worker/README.md#service-logging-policy)
+for the `config.logging` fields and limits. After publishing, compare the
+Worker's reported revision and digest with the confirmed target. Only the
+Worker emits DNS events.
+
 The table and dashboard refresh connection and actual service reports. No contact
 for 45 seconds changes the connection to Offline; older service reports are
 labelled as the last report. Desired state, applied revision and actual state

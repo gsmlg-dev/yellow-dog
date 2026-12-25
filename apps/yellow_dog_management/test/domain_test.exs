@@ -120,6 +120,46 @@ defmodule YellowDog.Management.DomainTest do
     assert Domain.list_versions(zone["id"]) |> length() == 1
   end
 
+  test "logging changes stay in the draft until confirmation and round-trip in exported targets" do
+    id = "logging-worker"
+    worker = create_worker(id)
+    service = mutation("put_service", Fixtures.service(id, worker["revision"]))
+
+    confirm = fn revision ->
+      mutation("confirm_target", %{"worker_id" => id, "expected_revision" => revision})
+    end
+
+    first = confirm.(service["worker_revision"])
+
+    logging = %{
+      "categories" => ~w(response query),
+      "sample_ppm" => 25_000,
+      "diagnostics" => %{"starts_at" => 100, "expires_at" => 160, "details" => true}
+    }
+
+    request = Fixtures.service(id, first["worker_revision"])
+    draft = mutation("put_service", put_in(request, ["config", "logging"], logging))
+    assert {:ok, preview} = Domain.preview_target(id)
+    assert preview["diff"]["services"]["replaced"] == ["dns"]
+    assert preview["diff"]["services"]["lifecycle"] == []
+    assert {:ok, original} = ConfigCompiler.export_target(id)
+    assert original["plan"] == first["plan"]
+
+    published = confirm.(draft["worker_revision"])
+    assert published["actual_state"] == "unknown"
+    assert published["plan"] == preview["plan"]
+    assert {:ok, export} = ConfigCompiler.export_target(id)
+    assert {:ok, decoded} = YellowDog.ConfigSpec.decode(export["toml"])
+    assert decoded == published["plan"]
+    assert export["digest"] == published["digest"]
+    policy = hd(decoded["services"])["config"]["logging"]
+    assert policy["categories"] == ~w(query response)
+    assert policy["slow_ms"] == 500
+    assert policy["diagnostics"]["expires_at"] == 160
+    assert policy["diagnostics"]["details"]
+    refute policy["diagnostics"]["reveal_names"]
+  end
+
   test "unassigning one zone preserves another and a stopped DNS service" do
     zone_a = create_zone("a.example.test.")
     zone_b = create_zone("b.example.test.")

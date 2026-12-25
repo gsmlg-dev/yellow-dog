@@ -145,6 +145,41 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert ServiceManager.status(restored).origin == :snapshot
   end
 
+  test "a changed logging policy needs its own digest before it can replace the snapshot", ctx do
+    manager = manager(ctx.tmp_dir)
+    conn = connection(manager)
+    {channel, _, _} = join!()
+    plan = dns_plan()
+    deliver(conn, channel, target(plan))
+    assert_receive {:pushed, ^channel, "report", %{"applied_revision" => 1}}, 3000
+
+    next = Map.put(plan, "revision", 2)
+    path = ["services", Access.at(0), "config", "logging"]
+    changed = put_in(next, path, %{"sample_ppm" => 0, "categories" => ["response"]})
+    deliver(conn, channel, put_in(target(next), ["target", "plan"], changed))
+
+    assert_receive {:pushed, ^channel, "report",
+                    %{"applied_revision" => 1, "apply_error" => "invalid_target"}},
+                   3000
+
+    assert ServiceManager.status(manager).desired == plan
+    accepted = target(changed)
+    digest = accepted["target"]["digest"]
+    deliver(conn, channel, accepted)
+
+    assert_receive {:pushed, ^channel, "report",
+                    %{"applied_revision" => 2, "applied_digest" => ^digest, "apply_error" => nil}},
+                   3000
+
+    assert {:ok, normalized} = ConfigSpec.normalize_plan(changed)
+    assert ServiceManager.status(manager).desired == normalized
+    :ok = stop_supervised(Connection)
+    :ok = stop_supervised(ServiceManager)
+
+    assert %{origin: :snapshot, desired: ^normalized} =
+             ServiceManager.status(manager(ctx.tmp_dir))
+  end
+
   test "stale, invalid and conflicting targets report apply errors without changing snapshots",
        ctx do
     manager = manager(ctx.tmp_dir)
@@ -377,15 +412,9 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert_dns(get_in(plan, ["services", Access.at(0), "config", "port"]))
     assert %{connected: true} = Connection.status(conn)
 
-    # Oversized inbound messages are refused instead of buffered.
-    send_frame(:gen_tcp, socket, [
-      join_ref,
-      nil,
-      topic,
-      "target",
-      String.duplicate("a", 1_048_577)
-    ])
-
+    # The declared length alone must trigger rejection before buffering the body.
+    # Sending the body too can reset TCP with unread data and hide the Close frame.
+    :ok = :gen_tcp.send(socket, <<0x81, 127, 1_048_577::64>>)
     assert {8, <<1009::16, _::binary>>} = read_frame(:gen_tcp, socket)
     :gen_tcp.close(socket)
     assert_receive {:upgrade, _}, 5000

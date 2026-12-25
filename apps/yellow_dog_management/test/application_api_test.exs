@@ -85,6 +85,62 @@ defmodule YellowDog.Management.ApplicationAPITest do
     assert hd(plan["services"])["config"]["transports"]["doh"] == doh
   end
 
+  test "DNS logging accepts a partial draft and returns a normalized target", %{caller: caller} do
+    worker = raw("create_worker", %{"id" => "api-logging", "name" => "Logging"})
+    params = service_params(worker["id"], worker["revision"])
+    window = %{"starts_at" => 1_800_000_000, "expires_at" => 1_800_000_060}
+
+    for invalid <- [
+          %{"path" => "/tmp/dns.log"},
+          %{"categories" => ~w(query query)},
+          %{"sample_ppm" => 1_000_001},
+          %{"reveal_names" => true},
+          %{"diagnostics" => Map.delete(window, "expires_at")},
+          %{"diagnostics" => Map.put(window, "unknown", true)}
+        ] do
+      assert {:error, %{code: "invalid_request"}} =
+               ApplicationAPI.command(
+                 caller,
+                 "service_create",
+                 put_in(params, ["config", "logging"], invalid),
+                 Ecto.UUID.generate()
+               )
+    end
+
+    overlong = %{
+      "listen" => %{"mode" => "all_ipv4"},
+      "logging" => %{"diagnostics" => %{window | "expires_at" => 1_800_003_601}}
+    }
+
+    assert {:error, %{code: "invalid_config"}} =
+             ApplicationAPI.command(
+               caller,
+               "service_create",
+               %{params | "config" => overlong},
+               Ecto.UUID.generate()
+             )
+
+    logging = %{"categories" => ~w(response query), "diagnostics" => window}
+    service = c(caller, "service_create", put_in(params, ["config", "logging"], logging))
+    assert service["config"]["logging"] == logging
+
+    preview = q(%{caller | source: :mcp}, "worker_target_preview", %{"worker_id" => worker["id"]})
+    assert [dns] = preview["plan"]["services"]
+
+    assert dns["config"]["logging"] == %{
+             "categories" => ~w(query response),
+             "sample_ppm" => 10_000,
+             "slow_ms" => 500,
+             "diagnostics" =>
+               Map.merge(window, %{
+                 "sample_ppm" => 1_000_000,
+                 "details" => false,
+                 "reveal_names" => false,
+                 "reveal_clients" => false
+               })
+           }
+  end
+
   test "all 42 finite operations execute schema-valid canonical results", %{caller: caller} do
     {:ok, worker} =
       Domain.mutate(

@@ -20,7 +20,9 @@ defmodule YellowDog.ConfigSpec do
   @max_forwarders 8
   @max_listener_addresses 32
   @dns_transports ~w(udp tcp dot doq doh)
-  @dns_policy_fields ~w(recursion allow_query forward_zones views)
+  @dns_policy_fields ~w(recursion allow_query forward_zones views logging)
+  @log_categories ~w(general query response forward recursive)
+  @max_unix_second 253_402_300_799
   @max_id_bytes 64
   @max_domain_bytes 253
   @max_revision 2_147_483_647
@@ -31,6 +33,11 @@ defmodule YellowDog.ConfigSpec do
   @type error :: %{path: [String.t() | non_neg_integer()], code: atom(), message: String.t()}
 
   def record_types, do: @record_types
+
+  @doc "The default masked DNS logging policy for a service."
+  def dns_logging_defaults do
+    %{"categories" => @log_categories, "sample_ppm" => 10_000, "slow_ms" => 500}
+  end
 
   @spec normalize_resource(map()) :: {:ok, map()} | {:error, [error()]}
   def normalize_resource(resource) when is_map(resource) do
@@ -256,15 +263,79 @@ defmodule YellowDog.ConfigSpec do
          {:ok, zones} <-
            forward_zones(Map.get(config, "forward_zones", []), path ++ ["forward_zones"]),
          {:ok, views} <- optional_field(config, "views", &dns_views/2, path),
+         {:ok, logging} <- optional_field(config, "logging", &dns_logging/2, path),
          :ok <- view_references(zones, views, path ++ ["forward_zones"]) do
       {:ok,
-       Map.merge(views, %{
+       %{
          "recursion" => recursion,
          "allow_query" => allow_query,
          "forward_zones" => zones
-       })}
+       }
+       |> Map.merge(views)
+       |> Map.merge(logging)}
     end
   end
+
+  defp dns_logging(config, path) when is_map(config) do
+    config = Map.merge(dns_logging_defaults(), config)
+
+    with :ok <- shape(config, [], ~w(categories sample_ppm slow_ms diagnostics), path),
+         {:ok, categories} <- log_categories(config["categories"], path ++ ["categories"]),
+         {:ok, _} <- sample_ppm(config, path),
+         {:ok, _} <- integer(config["slow_ms"], 0, 86_400_000, path ++ ["slow_ms"]),
+         {:ok, diagnostics} <- optional_field(config, "diagnostics", &log_diagnostics/2, path) do
+      {:ok, Map.merge(%{config | "categories" => categories}, diagnostics)}
+    end
+  end
+
+  defp dns_logging(_, path), do: err(path, :invalid_type, "logging must be a map")
+
+  defp log_categories(value, path) do
+    with {:ok, categories} <- bounded_list(value, length(@log_categories), path),
+         {:ok, categories} <- map_indexed(categories, &log_category/2, path),
+         :ok <- unique_values(categories, path) do
+      {:ok, Enum.filter(@log_categories, &(&1 in categories))}
+    end
+  end
+
+  defp log_category(value, path) do
+    with :ok <- member(value, @log_categories, path), do: {:ok, value}
+  end
+
+  defp sample_ppm(config, path),
+    do: integer(config["sample_ppm"], 0, 1_000_000, path ++ ["sample_ppm"])
+
+  # Validate the absolute window without consulting a clock. Re-exporting or
+  # restoring a plan must neither renew the window nor change its digest.
+  defp log_diagnostics(config, path) when is_map(config) do
+    defaults = %{
+      "sample_ppm" => 1_000_000,
+      "details" => false,
+      "reveal_names" => false,
+      "reveal_clients" => false
+    }
+
+    config = Map.merge(defaults, config)
+
+    with :ok <- shape(config, ~w(starts_at expires_at), Map.keys(defaults), path),
+         {:ok, start} <-
+           integer(config["starts_at"], 0, @max_unix_second - 1, path ++ ["starts_at"]),
+         {:ok, _} <-
+           integer(
+             config["expires_at"],
+             start + 1,
+             min(start + 3600, @max_unix_second),
+             path ++ ["expires_at"]
+           ),
+         {:ok, _} <- sample_ppm(config, path),
+         {:ok, _} <- boolean(config["details"], path ++ ["details"]),
+         {:ok, _} <- boolean(config["reveal_names"], path ++ ["reveal_names"]),
+         {:ok, _} <- boolean(config["reveal_clients"], path ++ ["reveal_clients"]) do
+      {:ok, config}
+    end
+  end
+
+  defp log_diagnostics(_, path), do: err(path, :invalid_type, "diagnostics must be a map")
 
   defp dns_views(value, path) do
     with {:ok, views} <- bounded_list(value, @max_views + 1, path),
