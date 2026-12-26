@@ -63,6 +63,7 @@ defmodule YellowDog.ManagementUI.NavigationTest do
        "/server/:server_id/dns/acl",
        "/server/:server_id/dns/acl/:service_id"
      ]},
+    {:data, :proxy_rules, ["/proxy-rules"]},
     {:data, :ip_database, ["/system/ip-database"]},
     {:data, :mac_database, ["/system/mac-database"]},
     {:monitoring, :overview, ["/", "/management"]},

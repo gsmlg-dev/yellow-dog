@@ -80,6 +80,7 @@ defmodule YellowDog.ManagementUI.Navigation do
        ["server", :server_id, "dns"]
      ]},
     {:nodes, :config_targets, [["management", "config"]]},
+    {:data, :proxy_rules, [["proxy-rules"]]},
     {:data, :ip_database, [["system", "ip-database"]]},
     {:data, :mac_database, [["system", "mac-database"]]},
     {:monitoring, :overview, [[], ["management"]]},
@@ -169,11 +170,15 @@ defmodule YellowDog.ManagementUI.Navigation do
           "Select a Worker"
         )
       ]),
-      group("Service data", [
-        planned(:dhcpv4_data, "DHCPv4 data", "ui:server-network"),
-        planned(:dhcpv6_data, "DHCPv6 data", "ui:server-network"),
-        planned(:mdns_data, "mDNS data", "ui:wifi")
-      ]),
+      group(
+        "Service data",
+        proxy_rules_items() ++
+          [
+            planned(:dhcpv4_data, "DHCPv4 data", "ui:server-network"),
+            planned(:dhcpv6_data, "DHCPv6 data", "ui:server-network"),
+            planned(:mdns_data, "mDNS data", "ui:wifi")
+          ]
+      ),
       group("Databases", [
         available(:ip_database, "IP Database", "ui:globe", "/system/ip-database"),
         available(:mac_database, "MAC Database", "ui:ethernet", "/system/mac-database")
@@ -245,6 +250,14 @@ defmodule YellowDog.ManagementUI.Navigation do
   end
 
   def groups(_section, _selection, _current_path), do: []
+
+  defp proxy_rules_items do
+    if YellowDog.Management.ProxyRules.enabled?() do
+      [available(:proxy_rules, "Proxy Rules", "ui:list-check", "/proxy-rules")]
+    else
+      []
+    end
+  end
 
   defp owner_for_path(path) when is_binary(path) do
     segments = String.split(URI.parse(path).path || "/", "/", trim: true)

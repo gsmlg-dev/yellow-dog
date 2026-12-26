@@ -13,7 +13,8 @@ defmodule YellowDog.Umbrella.MixProject do
         :yellow_dog_worker,
         :ex_dns,
         :yellow_dog_whois,
-        :yellow_dog_mac
+        :yellow_dog_mac,
+        :yellow_dog_proxy_rules
       ],
       releases: [
         yellow_dog_management: [

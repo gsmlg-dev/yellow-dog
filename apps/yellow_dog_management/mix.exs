@@ -39,6 +39,7 @@ defmodule YellowDog.Management.MixProject do
         {:gettext, "~> 1.0"},
         {:yellow_dog_mac, in_umbrella: true},
         {:yellow_dog_whois, in_umbrella: true},
+        {:yellow_dog_proxy_rules, in_umbrella: true},
         {:mmdb2_decoder, "~> 3.0"},
         {:lazy_html, "~> 0.1", only: :test},
         {:credo, "~> 1.7", only: [:dev, :test], runtime: false}

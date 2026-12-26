@@ -7,6 +7,8 @@ Phase 1 has exactly two independent business releases:
 - `yellow_dog_management`: PostgreSQL-backed DNS data UI/API, reviewed
   [Route 53 and Cloudflare synchronization](docs/phase1/management-data-workflow.md#cloud-dns),
   logical Workers, immutable resource versions, target publication and TOML export.
+  Optional [proxy rule subscriptions](apps/yellow_dog_proxy_rules/README.md) compile
+  GFWList and local domains into raw, Squid, Clash, Switchy and PAC downloads.
 - `yellow_dog_worker`: local TOML or authenticated Management WebSocket target push, durable
   committed snapshots, explicit reload, and DNS over UDP/TCP (authoritative zones, forward
   zones and optional recursion).

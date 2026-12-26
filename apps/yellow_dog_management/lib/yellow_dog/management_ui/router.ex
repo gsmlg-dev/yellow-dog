@@ -18,6 +18,25 @@ defmodule YellowDog.ManagementUI.Router do
     }
   end
 
+  pipeline :rule_sources do
+    plug :fetch_query_params
+    plug :accepts, ["json"]
+    plug :fetch_session
+    plug YellowDog.ManagementUI.AccessPlug
+  end
+
+  scope "/", YellowDog.ManagementUI do
+    get "/api/proxy-rules/:list/:format", ProxyRulesController, :show
+    get "/rules/zeroomega/switchy", ProxyRulesController, :switchy
+    get "/rules/zeroomega/pac", ProxyRulesController, :pac
+  end
+
+  scope "/", YellowDog.ManagementUI do
+    pipe_through :rule_sources
+
+    get "/proxy-rules/sources/:source", ProxyRulesSourceController, :show
+  end
+
   scope "/", YellowDog.ManagementUI do
     pipe_through :browser
 
@@ -88,6 +107,7 @@ defmodule YellowDog.ManagementUI.Router do
       live "/server/:server_id/dns/zones/:zone_id/records/new", RecordsLive, :new
       live "/server/:server_id/dns/zones/:zone_id/records/bulk", RecordsLive, :bulk
       live "/server/:server_id/dns/zones/:zone_id/records/:rr_index/edit", RecordsLive, :edit
+      live "/proxy-rules", ProxyRulesLive, :index
       live "/tool/mac", ToolsLive.MacLive, :index
       live "/tool/whois", ToolsLive.WhoisLive, :index
       live "/tool/geoip", ToolsLive.GeoipLive, :index
