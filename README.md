@@ -321,9 +321,10 @@ pinning, SOPS, private CA/mTLS, Management prerequisites and actual DNS validati
 The scoped VM check is `nix build .#checks.x86_64-linux.worker`.
 
 `default` aliases Worker; it is not a third product. Both x86_64 and aarch64 Linux
-are supported. The Worker Nix wrapper supplies util-linux, GNU coreutils and Bash
-on `PATH`, including inside its Nix image. The images provide `/bin/sh`; neither
-contains a PostgreSQL server or baked database/operator credentials.
+are supported. The Management Nix wrapper supplies `inotifywait` for proxy rule
+updates. The Worker wrapper supplies util-linux, GNU coreutils and Bash.
+These tools are on each release's `PATH` inside its Nix image as well. Both
+images provide `/bin/sh` and omit PostgreSQL servers and deployment credentials.
 
 When running a package or image directly, set `RELEASE_COOKIE` to a deployment-specific secret before running either Nix
 package, including `setup` or `migrate`. The immutable Nix store cannot generate

@@ -40,7 +40,7 @@
         docker-worker = image worker;
       };
       devShells.default = pkgs.mkShell {
-        packages = [pkgs.beam28Packages.elixir pkgs.cargo pkgs.rustc pkgs.postgresql_16 pkgs.util-linux pkgs.coreutils];
+        packages = [pkgs.beam28Packages.elixir pkgs.cargo pkgs.rustc pkgs.postgresql_16 pkgs.util-linux pkgs.coreutils pkgs.inotify-tools];
       };
       checks = pkgs.lib.optionalAttrs (system == "x86_64-linux") {
         worker = import ./nix/tests/worker.nix {

@@ -6,6 +6,10 @@
   ...
 }: let
   supportedReleases = ["yellow_dog_management" "yellow_dog_worker"];
+  runtimeTools =
+    if releaseName == "yellow_dog_management"
+    then [pkgs.inotify-tools]
+    else [pkgs.util-linux pkgs.coreutils pkgs.bash];
   versionLines = lib.splitString "\n" (builtins.readFile ./mix.exs);
   versionLine = builtins.head (builtins.filter (line: builtins.match "[[:space:]]+version:.*" line != null) versionLines);
   version = builtins.elemAt (lib.splitString "\"" versionLine) 1;
@@ -25,7 +29,7 @@
   mixFodDeps = beam28Packages.fetchMixDeps {
     pname = "yellow-dog-phase1-mix-deps";
     inherit src version;
-    hash = "sha256-20ZZr+moULpRQk1SJxKpVDFwAzYrY1ZfsP+wZY2hl00=";
+    hash = "sha256-CWPNcvSO4TGKDS4lNzCmxED+iIMNr9bmaUq6+aOk8/k=";
     mixEnv = "prod";
   };
 
@@ -62,8 +66,8 @@ in
         platforms = lib.platforms.linux;
       };
     }).overrideAttrs (previous: {
-      postFixup = previous.postFixup + lib.optionalString (releaseName == "yellow_dog_worker") ''
-        wrapProgram "$out/bin/yellow_dog_worker" \
-          --prefix PATH : ${lib.makeBinPath [pkgs.util-linux pkgs.coreutils pkgs.bash]}
+      postFixup = previous.postFixup + ''
+        wrapProgram "$out/bin/${releaseName}" \
+          --prefix PATH : ${lib.makeBinPath runtimeTools}
       '';
     })
