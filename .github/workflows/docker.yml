@@ -60,6 +60,9 @@ jobs:
         run: |
           release=$(nix build --accept-flake-config --no-link --print-out-paths .#packages.${{ matrix.system }}.yellow_dog_${{ matrix.product }})
           if [[ "${{ matrix.product }}" == management ]]; then
+            # The immutable Nix release requires a cookie even for a local eval.
+            RELEASE_COOKIE=$(openssl rand -hex 32)
+            export RELEASE_COOKIE RELEASE_DISTRIBUTION=none
             "$release/bin/yellow_dog_management" eval '
               "/nix/store/" <> _ = System.find_executable("inotifywait")
             '
