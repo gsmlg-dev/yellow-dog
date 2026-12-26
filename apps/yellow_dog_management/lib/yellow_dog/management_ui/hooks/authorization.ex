@@ -56,6 +56,7 @@ defmodule YellowDog.ManagementUI.Hooks.Authorization do
       ["system", "tasks" | _] -> "ui:admin"
       ["management", "servers", "enrollment" | _] -> "ui:admin"
       ["server", _, "connection" | _] -> "ui:admin"
+      ["proxy-rules" | _] -> "ui:admin"
       ["tool" | _] -> "ui:admin"
       _ -> "config:read"
     end
@@ -68,7 +69,7 @@ defmodule YellowDog.ManagementUI.Hooks.Authorization do
       module == "EventsLive" ->
         "audit:read"
 
-      module in ~w(LogsLive BackupsLive CertificatesLive CloudDnsLive CloudProvidersLive ProcessMapLive MacDatabaseLive TasksLive MacLive WhoisLive GeoipLive) ->
+      module in ~w(LogsLive BackupsLive CertificatesLive CloudDnsLive CloudProvidersLive ProcessMapLive MacDatabaseLive TasksLive MacLive WhoisLive GeoipLive ProxyRulesLive) ->
         "ui:admin"
 
       module == "WorkersLive" and socket.assigns.live_action == :enrollment ->

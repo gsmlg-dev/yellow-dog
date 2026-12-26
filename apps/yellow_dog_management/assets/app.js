@@ -20,10 +20,12 @@ try {
 } catch (_err) {}
 
 import EditorGuard from "./editor_guard.js";
+import ProxyRulesSourceViewer from "./proxy_rules_source_viewer.js";
 import SchemaModal from "./schema_modal.jsx";
 
 let CustomHooks = {};
 CustomHooks.EditorGuard = EditorGuard;
+CustomHooks.ProxyRulesSourceViewer = ProxyRulesSourceViewer;
 CustomHooks.SchemaModal = SchemaModal;
 CustomHooks.DataGridLayout = {
   mounted() {

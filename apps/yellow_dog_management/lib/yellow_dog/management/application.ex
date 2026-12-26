@@ -1,6 +1,6 @@
 defmodule YellowDog.Management.Application do
   use Application
-  alias YellowDog.Management.{LogStream, MacDatabase, Repo, Settings}
+  alias YellowDog.Management.{LogStream, MacDatabase, ProxyRules, Repo, Settings}
 
   @impl true
   def start(_type, _args) do
@@ -13,9 +13,12 @@ defmodule YellowDog.Management.Application do
       LogStream,
       {MacDatabase, path: Settings.mac_database_path()},
       {Styx, Application.fetch_env!(:yellow_dog_management, Styx)},
-      {YellowDog.Management.TaskScheduler, []},
-      {YellowDog.ManagementUI.Endpoint, Settings.endpoint()}
+      {YellowDog.Management.TaskScheduler, []}
     ]
+
+    children =
+      children ++
+        ProxyRules.children() ++ [{YellowDog.ManagementUI.Endpoint, Settings.endpoint()}]
 
     children =
       if Application.get_env(:yellow_dog_management, :task_scheduler_enabled, true),

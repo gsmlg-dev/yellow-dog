@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import ProxyRulesSourceViewer from '../assets/proxy_rules_source_viewer.js';
 
 // Execute the current entry point with browser/package boundaries stubbed. CI's
 // Node-only job has no Hex dependencies or DOM, and needs no import loader flags.
@@ -38,6 +39,7 @@ function browser(overrides = {}) {
       connect() { this.connected = true; }
     },
     EditorGuard: { hasNewerInput: () => false },
+    ProxyRulesSourceViewer,
     SchemaModal: { mounted() {} },
     DuskmoonHooks: { PackageHook: {} },
     ...overrides,
@@ -78,6 +80,7 @@ test('entry point connects LiveView with CSRF and package/custom hooks', () => {
   assert.equal(socket.connected, true);
   assert.equal(socket.options.params._csrf_token, 'csrf-fixture');
   assert.ok(hooks.PackageHook);
+  assert.equal(hooks.ProxyRulesSourceViewer, ProxyRulesSourceViewer);
   assert.equal(typeof hooks.ResetForm.mounted, 'function');
   assert.equal(typeof hooks.SchemaModal.mounted, 'function');
 });

@@ -1,5 +1,5 @@
 defmodule YellowDog.ReleaseBoundary do
-  @management_library_apps [:yellow_dog_whois, :yellow_dog_mac]
+  @management_library_apps [:yellow_dog_whois, :yellow_dog_mac, :yellow_dog_proxy_rules]
   @optional_native_apps [:abyss_raw, :abyss_dhcp_socket, :rustler]
   @retired_http_apps [:bandit, :thousand_island]
   @http_apps [:gaoxy_http, :gaoxy, :hell, :websock_adapter, :websock, :plug]
@@ -8,8 +8,7 @@ defmodule YellowDog.ReleaseBoundary do
   def check!(root) do
     products = [:yellow_dog_management, :yellow_dog_worker]
 
-    expected_apps =
-      products ++ [:yellow_dog_config_spec, :ex_dns, :yellow_dog_whois, :yellow_dog_mac]
+    expected_apps = products ++ [:yellow_dog_config_spec, :ex_dns] ++ @management_library_apps
 
     config = Mix.Project.config()
 

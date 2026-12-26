@@ -43,7 +43,7 @@ RUN case "${MIX_RELEASE_NAME}" in \
     apt-get install -y --no-install-recommends \
       ca-certificates coreutils libatomic1 libncursesw6 libstdc++6 openssl util-linux && \
     if [ "${MIX_RELEASE_NAME}" = "yellow_dog_management" ]; then \
-      apt-get install -y --no-install-recommends postgresql-client; \
+      apt-get install -y --no-install-recommends postgresql-client inotify-tools; \
     fi && \
     rm -rf /var/lib/apt/lists/*
 
