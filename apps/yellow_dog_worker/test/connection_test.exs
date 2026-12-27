@@ -42,6 +42,7 @@ defmodule YellowDog.Worker.ConnectionTest do
   alias YellowDog.Worker.{Connection, ServiceManager}
   alias YellowDog.Worker.ConnectionTest.FakeSocket
   alias YellowDog.Worker.Dns.CertificateStore
+  alias YellowDog.Worker.Test.FakeDnsServer
   @moduletag :tmp_dir
   @token String.duplicate("a", 43)
   @tag_message YellowDog.Worker.Connection.Channel
@@ -149,11 +150,8 @@ defmodule YellowDog.Worker.ConnectionTest do
     manager = manager(ctx.tmp_dir)
     conn = connection(manager)
     {channel, _, _} = join!()
-    dns = dns_plan()
-    dns_port = get_in(dns, ["services", Access.at(0), "config", "port"])
-    {:ok, socket} = :gen_udp.open(0, ip: {127, 0, 0, 1}, active: false)
-    {:ok, {_, port}} = :inet.sockname(socket)
-    :gen_udp.close(socket)
+    {dns_port, port} = FakeDnsServer.available_ports({127, 0, 0, 1})
+    dns = dns_plan(dns_port)
 
     audit = %{
       "id" => "audit",
@@ -626,12 +624,13 @@ defmodule YellowDog.Worker.ConnectionTest do
     }
 
   defp dns_plan do
+    {port, _} = FakeDnsServer.available_ports({127, 0, 0, 1})
+    dns_plan(port)
+  end
+
+  defp dns_plan(port) do
     {:ok, plan} =
       ConfigSpec.decode(File.read!("../yellow_dog_config_spec/test/fixtures/complete_zone.toml"))
-
-    {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
-    {:ok, {_, port}} = :inet.sockname(listener)
-    :gen_tcp.close(listener)
 
     plan
     |> put_in(["services", Access.at(0), "config", "port"], port)

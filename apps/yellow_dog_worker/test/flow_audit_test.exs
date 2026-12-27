@@ -15,7 +15,7 @@ defmodule YellowDog.Worker.FlowAuditTest do
 
   setup %{tmp_dir: dir} do
     {:ok, plan} = ConfigSpec.decode(File.read!("examples/plan.toml"))
-    dns_port = free_port()
+    {dns_port, audit_port} = FakeDnsServer.available_ports(@loopback)
     plan = put_in(plan, ["services", Access.at(0), "config", "port"], dns_port)
 
     pid =
@@ -25,7 +25,7 @@ defmodule YellowDog.Worker.FlowAuditTest do
 
     {:ok, example} = ConfigSpec.decode(File.read!("examples/flow_audit.toml"))
     audit = Enum.find(example["services"], &(&1["type"] == "flow_audit"))
-    audit = put_in(audit, ["config", "port"], free_port())
+    audit = put_in(audit, ["config", "port"], audit_port)
     %{manager: pid, plan: plan, audit: audit, port: audit["config"]["port"], dns: dns_port}
   end
 
@@ -549,13 +549,6 @@ defmodule YellowDog.Worker.FlowAuditTest do
 
     <<9::16, length(pairs) * 2::16, 1000::32, System.system_time(:second)::32, 2::32, 0::32,
       256::16, byte_size(data) + padding + 4::16, data::binary, 0::size(padding)-unit(8)>>
-  end
-
-  defp free_port do
-    {:ok, sock} = :gen_udp.open(0, ip: @loopback, active: false)
-    {:ok, port} = :inet.port(sock)
-    :gen_udp.close(sock)
-    port
   end
 
   defp eventually(fun, left \\ 150)

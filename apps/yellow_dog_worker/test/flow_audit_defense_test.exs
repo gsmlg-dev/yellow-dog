@@ -3,6 +3,7 @@ defmodule YellowDog.Worker.FlowAudit.DefenseTest do
 
   alias YellowDog.{ConfigSpec, Worker}
   alias YellowDog.Worker.ServiceManager
+  alias YellowDog.Worker.Test.FakeDnsServer
 
   @moduletag :tmp_dir
   @dns_id "cccccccc-aaaa-4000-8000-000000000001"
@@ -12,7 +13,7 @@ defmodule YellowDog.Worker.FlowAudit.DefenseTest do
     {:ok, plan} = ConfigSpec.decode(File.read!("examples/flow_audit.toml"))
     dns = Enum.find(plan["services"], &(&1["type"] == "dns"))
     audit = Enum.find(plan["services"], &(&1["type"] == "flow_audit"))
-    [dns_port, audit_port] = ports()
+    {dns_port, audit_port} = FakeDnsServer.available_ports({127, 0, 0, 1})
     dns = put_in(dns, ["config", "port"], dns_port)
 
     audit =
@@ -156,20 +157,6 @@ defmodule YellowDog.Worker.FlowAudit.DefenseTest do
 
   defp start_manager(dir, plan) do
     start_supervised!({ServiceManager, worker_id: plan["worker_id"], source: nil, data_dir: dir})
-  end
-
-  defp ports do
-    sockets =
-      for _ <- 1..2 do
-        {:ok, socket} = :gen_udp.open(0, ip: {127, 0, 0, 1}, active: false)
-        socket
-      end
-
-    for socket <- sockets do
-      {:ok, port} = :inet.port(socket)
-      :gen_udp.close(socket)
-      port
-    end
   end
 
   defp eventually(fun, left \\ 150)

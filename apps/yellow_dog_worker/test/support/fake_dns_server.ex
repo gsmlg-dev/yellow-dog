@@ -13,6 +13,21 @@ defmodule YellowDog.Worker.Test.FakeDnsServer do
 
   def port(pid), do: GenServer.call(pid, :port)
 
+  # DNS needs the same number on both transports. Keep both bound while
+  # selecting the collector's UDP port so the OS cannot return it twice.
+  def available_ports(ip) do
+    {:ok, dns} = start(ip, 0, fn _ -> :drop end)
+
+    try do
+      {:ok, udp} = :gen_udp.open(0, ip: ip, active: false)
+      {:ok, audit_port} = :inet.port(udp)
+      :gen_udp.close(udp)
+      {port(dns), audit_port}
+    after
+      GenServer.stop(dns)
+    end
+  end
+
   @impl true
   def init({ip, port, handler}), do: bind(ip, port, handler, 10)
 
