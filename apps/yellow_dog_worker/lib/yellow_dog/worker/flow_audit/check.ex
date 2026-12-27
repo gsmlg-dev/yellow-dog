@@ -11,7 +11,7 @@ defmodule YellowDog.Worker.FlowAudit.Check do
   @gateway_ms 8_000
   @counters ~w(datagrams records dns missing_template invalid_packet unsupported_template
                future_packet stale_packet unauthorized_exporter sequence_gap window_dropped
-               overload transport_dropped excluded)a
+               overload pending transport_received transport_dropped duplicate_packet capacity excluded)a
 
   def run(pid, options) do
     with true <- Keyword.keyword?(options),

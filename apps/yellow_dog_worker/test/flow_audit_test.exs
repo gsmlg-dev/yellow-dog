@@ -115,7 +115,13 @@ defmodule YellowDog.Worker.FlowAuditTest do
              templates: 2,
              probe: :matched_static,
              alias: :unavailable,
-             counters: %{records: 2, missing_template: 1}
+             counters: %{
+               transport_received: 3,
+               transport_dropped: 0,
+               pending: 0,
+               records: 2,
+               missing_template: 1
+             }
            } =
              result = Worker.flow_audit_check([probe: probe, gateway: true], ctx.manager)
 

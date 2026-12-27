@@ -246,10 +246,10 @@ defmodule YellowDog.Worker.FlowAudit do
   end
 
   defp counters(state, info) do
-    dropped =
+    {received, dropped} =
       case info do
-        {:ok, %{dropped: n}} -> n
-        _ -> 0
+        {:ok, %{received: n, dropped: lost}} -> {n, lost}
+        _ -> {0, 0}
       end
 
     {_, ref} = state.target
@@ -260,6 +260,7 @@ defmodule YellowDog.Worker.FlowAudit do
       excluded: state.window.excluded,
       overload: :atomics.get(ref, 2),
       unauthorized_exporter: :atomics.get(ref, 3),
+      transport_received: received,
       transport_dropped: dropped
     })
   end

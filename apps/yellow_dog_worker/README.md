@@ -215,7 +215,9 @@ up to 32 device/peer pairs and three names each. Upload and download sum the
 one-way byte counters in each direction. A long flow contributes its entire
 count when exported. This view can miss late, sampled or dropped traffic.
 
-The Worker keeps at most 512 pending inputs, 16,384 flow keys and 8,192
+The listener requests a 1 MiB UDP buffer (subject to OS limits) and uses
+one ordered Abyss endpoint with a 128-item queue. The Worker keeps at most
+512 pending inputs, 16,384 flow keys and 8,192
 client/peer DNS histories of eight answers each. At capacity, a strictly newer
 flow end or DNS observation displaces the oldest key. Ties retain the existing
 key. Either displacement or rejection counts as a drop and degrades coverage.
@@ -225,6 +227,9 @@ without extending validity. Cleanup runs every 15 seconds. Inspect the active
 service counters in `YellowDog.Worker.status/0` for source rejections,
 missing templates and overload. The displayed drop count combines discarded
 inputs, sets and evictions. It cannot measure packets lost before receipt.
+The local check separates `transport_received` and `transport_dropped` for
+the current socket generation from Worker `pending` and `overload` (including
+DNS observations). Compare deltas only while the listener stays up.
 
 #### Reproduce the collector load test
 

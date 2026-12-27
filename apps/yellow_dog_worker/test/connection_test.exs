@@ -446,15 +446,10 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert_dns(get_in(plan, ["services", Access.at(0), "config", "port"]))
     assert %{connected: true} = Connection.status(conn)
 
-    # Oversized inbound messages are refused instead of buffered.
-    send_frame(:gen_tcp, socket, [
-      join_ref,
-      nil,
-      topic,
-      "target",
-      String.duplicate("a", 1_048_577)
-    ])
-
+    # The declared size alone must trigger Close before the body is buffered.
+    # Racing a megabyte of unread payload against Close can reset the TCP
+    # connection and hide the code the client actually sent.
+    :ok = :gen_tcp.send(socket, <<0x81, 127, 1_048_577::64>>)
     assert {8, <<1009::16, _::binary>>} = read_frame(:gen_tcp, socket)
     :gen_tcp.close(socket)
     assert_receive {:upgrade, _}, 5000

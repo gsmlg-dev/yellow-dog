@@ -6,12 +6,16 @@ defmodule YellowDog.Worker.FlowAudit.Ingress do
     opts = [ip: ip, reuseaddr: false, reuseport: false]
     opts = if tuple_size(ip) == 8, do: [:inet6, {:ipv6_v6only, true} | opts], else: opts
 
-    # Persistent execution preserves receive order (including template changes).
+    # A single exporter can deliver many full datagrams at the same instant.
+    # Request headroom for bursts and let this endpoint use the full 128-item
+    # runtime queue. Keep the existing byte limits and ordered execution.
     case Abyss.Endpoint.start_link(
            transport_module: Abyss.Transport.UDP.Unicast,
            datagram_handler: __MODULE__,
            handler_options: [exporter: exporter, target: target],
            execution: :endpoint,
+           udp_buffer_size: 1_048_576,
+           runtime_options: [max_key_queue: 128],
            port: port,
            transport_options: opts,
            num_listeners: 1,
