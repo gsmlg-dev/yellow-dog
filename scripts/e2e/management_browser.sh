@@ -84,6 +84,18 @@ start_server() {
                %{id: String.duplicate("d", 32), name: "other-data-workflow.test."}
              ]}
           end
+
+          def fetch("cccccccccccccccccccccccccccccccc", %{"api_token" => "browser-test-token"}) do
+            {:ok,
+             %{
+               name: "renamed-data-workflow.test.",
+               name_servers: ["ns.fixture.test."],
+               rrsets: %{
+                 {"www.renamed-data-workflow.test.", "A"} =>
+                   %{ttl: 600, values: ["192.0.2.51"], protected: false}
+               }
+             }}
+          end
         end
 
         Application.put_env(:yellow_dog_management, :cloud_dns_adapters, %{"cloudflare" => BrowserCloudflareFixture})

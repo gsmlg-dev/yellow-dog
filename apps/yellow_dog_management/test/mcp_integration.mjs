@@ -114,12 +114,13 @@ try {
       });
       await submit('#zone-form', fields);
       await until(async () => { const row = (await http('/zones')).items[0]; zone = row && await http(`/zones/${row.id}`); return !!zone; }, 'UI Zone draft');
-      await navigate(`/management/zones/${zone.id}/edit`);
+      const ordinal = zone.records.findIndex(row => row.type === 'A');
+      assert.ok(ordinal >= 0);
+      await navigate(`/management/zones/${zone.id}/records/${ordinal}/edit`);
       const remoteRecords = structuredClone(zone.records);
       remoteRecords.find(row => row.type === 'A').data.address = '192.0.2.11';
       zone = await http(`/zones/${zone.id}`, { method: 'PATCH', body: { expected_revision: zone.revision, name, records: remoteRecords } });
-      const addressField = await evaluate("document.querySelector('#zone-form [name$=\"[address]\"]').name");
-      await submit('#zone-form', { [addressField]: '192.0.2.12' });
+      await submit('#record-form', { 'record[data][address]': '192.0.2.12' });
       await until(() => evaluate("document.body.textContent.includes('Expected revision does not match current revision')"), 'Stale UI conflict');
       assert.equal((await http(`/zones/${zone.id}`)).revision, zone.revision);
     });

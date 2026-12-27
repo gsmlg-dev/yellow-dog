@@ -2,13 +2,14 @@ defmodule YellowDog.ManagementUI.RecordsLive do
   use YellowDog.ManagementUI, :live_view
 
   alias YellowDog.ConfigSpec
-  alias YellowDog.Management.{DnsRecordText, Domain}
+  alias YellowDog.Management.{DnsRecordText, Domain, ZoneSettings}
   alias YellowDog.ManagementUI.{DnsRecordExports, DnsRecordFields, Submission}
   alias YellowDog.ManagementUI.Hooks.CurrentPath
 
   @max_bulk_bytes 1_048_576
   @record_types ConfigSpec.record_types()
   @record_type_filter ["all" | @record_types]
+  @page_size 20
 
   @impl true
   def mount(_params, _session, socket) do
@@ -24,6 +25,9 @@ defmodule YellowDog.ManagementUI.RecordsLive do
        rr_index: nil,
        filter: "",
        type_filter: "all",
+       record_page: 1,
+       sort_field: nil,
+       sort_order: :asc,
        stale_editor: false,
        scope_error: nil,
        error: nil,
@@ -35,6 +39,7 @@ defmodule YellowDog.ManagementUI.RecordsLive do
 
   @impl true
   def handle_params(_params, uri, socket) do
+    previous = socket.assigns.zone
     path_params = CurrentPath.route_path_params(socket, uri)
     server_id = path_params["server_id"]
     zone_id = path_params["zone_id"]
@@ -62,6 +67,7 @@ defmodule YellowDog.ManagementUI.RecordsLive do
         zone: nil,
         rr_index: nil,
         stale_editor: false,
+        validation_errors: [],
         scope_error: nil,
         error: nil,
         form: to_form(new_record("A"), as: "record"),
@@ -72,17 +78,49 @@ defmodule YellowDog.ManagementUI.RecordsLive do
     with :ok <- worker_scope(server_id),
          {:ok, zone} <- Domain.get_zone(zone_id),
          :ok <- view_scope(view_id, zone),
+         :ok <- check_row_revision(socket.assigns.live_action, previous, zone),
          {:ok, index} <- route_index(socket.assigns.live_action, path_params, zone) do
+      default_ttl = ZoneSettings.default_ttl(zone_id)
+
       form_record =
-        if is_integer(index), do: Enum.at(zone["records"], index), else: new_record("A")
+        if is_integer(index),
+          do: Enum.at(zone["records"], index),
+          else: new_record("A", default_ttl)
 
       {:noreply,
-       assign(socket, zone: zone, rr_index: index, form: to_form(form_record, as: "record"))}
+       assign(socket,
+         zone: zone,
+         default_ttl: default_ttl,
+         rr_index: index,
+         form: record_form(form_record)
+       )}
     else
-      {:error, %{message: message}} -> {:noreply, assign(socket, :scope_error, message)}
-      {:error, message} -> {:noreply, assign(socket, :scope_error, message)}
+      :stale_row ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :error,
+           "Zone draft changed. Select the record again in the refreshed list."
+         )
+         |> push_patch(to: socket.assigns.records_path, replace: true)}
+
+      {:error, %{message: message}} ->
+        {:noreply, assign(socket, :scope_error, message)}
+
+      {:error, message} ->
+        {:noreply, assign(socket, :scope_error, message)}
     end
   end
+
+  # A pull or another edit can move a different record into the clicked row's ordinal.
+  defp check_row_revision(:edit, %{"id" => id, "revision" => old}, %{
+         "id" => id,
+         "revision" => new
+       })
+       when old != new,
+       do: :stale_row
+
+  defp check_row_revision(_, _, _), do: :ok
 
   defp view_scope(nil, zone), do: view_scope("fallback", zone)
   defp view_scope(view_id, %{"view_id" => view_id}), do: :ok
@@ -110,7 +148,7 @@ defmodule YellowDog.ManagementUI.RecordsLive do
   def handle_event("filter", %{"filter" => filter, "type" => type}, socket)
       when is_binary(filter) and byte_size(filter) <= 512 and type in @record_type_filter do
     if String.valid?(filter) do
-      {:noreply, assign(socket, filter: filter, type_filter: type, error: nil)}
+      {:noreply, assign(socket, filter: filter, type_filter: type, record_page: 1, error: nil)}
     else
       {:noreply, assign(socket, :error, "Invalid record filter.")}
     end
@@ -118,6 +156,23 @@ defmodule YellowDog.ManagementUI.RecordsLive do
 
   def handle_event("filter", _params, socket),
     do: {:noreply, assign(socket, :error, "Invalid record filter.")}
+
+  def handle_event("sort_records", %{"field" => field}, socket) when field in ~w(name type ttl) do
+    order =
+      if socket.assigns.sort_field == field and socket.assigns.sort_order == :asc,
+        do: :desc,
+        else: :asc
+
+    {:noreply, assign(socket, sort_field: field, sort_order: order, record_page: 1)}
+  end
+
+  def handle_event("page_records", %{"page" => page}, socket)
+      when is_binary(page) and byte_size(page) <= 10 do
+    case Integer.parse(page) do
+      {n, ""} when n > 0 -> {:noreply, assign(socket, record_page: n)}
+      _ -> {:noreply, socket}
+    end
+  end
 
   def handle_event("refresh", _params, socket) do
     with :ok <- worker_scope(socket.assigns.server_id),
@@ -143,10 +198,7 @@ defmodule YellowDog.ManagementUI.RecordsLive do
   def handle_event("export_csv", _params, socket) do
     with :ok <- mutation_scope(socket),
          :ok <- action_allowed(socket, [:index]) do
-      records =
-        socket.assigns.zone
-        |> visible_records(socket.assigns.filter, socket.assigns.type_filter)
-        |> Enum.map(fn {record, _ordinal} -> record end)
+      records = Enum.map(matching_records(socket.assigns), &elem(&1, 0))
 
       {:noreply,
        push_event(socket, "download_csv", %{
@@ -171,7 +223,12 @@ defmodule YellowDog.ManagementUI.RecordsLive do
     end
   end
 
-  def handle_event("validate", %{"record" => params}, socket) when is_map(params) do
+  def handle_event(
+        "validate",
+        %{"record" => params},
+        %{assigns: %{zone: %{}, live_action: action}} = socket
+      )
+      when is_map(params) and action in [:new, :edit] do
     if params["type"] in @record_types do
       defaults = new_record(params["type"])
       data = if is_map(params["data"]), do: params["data"], else: %{}
@@ -186,6 +243,8 @@ defmodule YellowDog.ManagementUI.RecordsLive do
       {:noreply,
        assign(socket,
          form: form,
+         validation_errors: validate_record(socket.assigns, form.params),
+         error: if(socket.assigns.stale_editor, do: stale_message()),
          dirty: socket.assigns.dirty || form.params != socket.assigns.form.params
        )}
     else
@@ -209,7 +268,7 @@ defmodule YellowDog.ManagementUI.RecordsLive do
 
     with :ok <- mutation_scope(socket),
          :ok <- action_allowed(socket, [:bulk]),
-         {:ok, preview} <- bulk_preview(socket.assigns.zone, input) do
+         {:ok, preview} <- bulk_preview(socket.assigns.zone, input, socket.assigns.default_ttl) do
       {:noreply, assign(socket, bulk_preview: preview, error: nil)}
     else
       {:error, message} -> {:noreply, assign(socket, :error, message)}
@@ -230,15 +289,7 @@ defmodule YellowDog.ManagementUI.RecordsLive do
     with :ok <- mutation_scope(socket),
          :ok <- action_allowed(socket, [:new, :edit]),
          {:ok, record} <- single_record(params, socket.assigns.zone["name"]) do
-      records = socket.assigns.zone["records"]
-
-      records =
-        case socket.assigns.live_action do
-          :new -> records ++ [record]
-          :edit -> List.replace_at(records, socket.assigns.rr_index, record)
-        end
-
-      persist(socket, records, payload["_submission"])
+      persist(socket, candidate_records(socket.assigns, record), payload["_submission"])
     else
       {:error, message} -> {:noreply, assign(socket, :error, message)}
     end
@@ -331,17 +382,24 @@ defmodule YellowDog.ManagementUI.RecordsLive do
   defp stale_message,
     do: "Zone draft changed. Return to Records and reopen the editor before saving."
 
-  defp visible_records(nil, _filter, _type), do: []
+  defp matching_records(%{zone: nil}), do: []
+  defp matching_records(%{live_action: action}) when action != :index, do: []
 
-  defp visible_records(zone, filter, type) do
-    owner_filter = String.downcase(filter)
+  defp matching_records(assigns) do
+    owner_filter = String.downcase(assigns.filter)
 
-    zone["records"]
-    |> Enum.with_index()
-    |> Enum.filter(fn {record, _ordinal} ->
-      String.contains?(String.downcase(record["name"]), owner_filter) and
-        (type == "all" or record["type"] == type)
-    end)
+    rows =
+      assigns.zone["records"]
+      |> Enum.with_index()
+      |> Enum.filter(fn {record, _ordinal} ->
+        String.contains?(String.downcase(record["name"]), owner_filter) and
+          (assigns.type_filter == "all" or record["type"] == assigns.type_filter)
+      end)
+
+    if assigns.sort_field,
+      do:
+        Enum.sort_by(rows, fn {record, _} -> record[assigns.sort_field] end, assigns.sort_order),
+      else: rows
   end
 
   defp worker_scope(nil), do: :ok
@@ -429,16 +487,35 @@ defmodule YellowDog.ManagementUI.RecordsLive do
 
   defp bulk_records(_input), do: {:error, "Bulk JSON must not exceed 1 MiB (1048576 bytes)."}
 
-  defp bulk_preview(zone, input) do
+  defp candidate_records(%{live_action: :new, zone: zone}, record),
+    do: zone["records"] ++ [record]
+
+  defp candidate_records(%{live_action: :edit, zone: zone, rr_index: index}, record),
+    do: List.replace_at(zone["records"], index, record)
+
+  defp validate_record(assigns, params) do
+    {:ok, record} = single_record(params, assigns.zone["name"])
+
+    case normalize_records(assigns.zone, candidate_records(assigns, record)) do
+      {:ok, _} -> []
+      {:error, errors} -> errors
+    end
+  end
+
+  defp normalize_records(zone, records) do
+    ConfigSpec.normalize_resource(%{
+      "id" => zone["id"],
+      "type" => "dns_zone",
+      "schema_version" => 1,
+      "version" => 1,
+      "content" => %{"name" => zone["name"], "records" => records}
+    })
+  end
+
+  defp bulk_preview(zone, input, default_ttl) do
     with {:ok, records} <- bulk_records(input),
-         {:ok, resource} <-
-           ConfigSpec.normalize_resource(%{
-             "id" => zone["id"],
-             "type" => "dns_zone",
-             "schema_version" => 1,
-             "version" => 1,
-             "content" => %{"name" => zone["name"], "records" => zone["records"] ++ records}
-           }) do
+         records = Enum.map(records, &Map.put_new(&1, "ttl", default_ttl)),
+         {:ok, resource} <- normalize_records(zone, zone["records"] ++ records) do
       existing = MapSet.new(zone["records"])
       appended = Enum.reject(resource["content"]["records"], &MapSet.member?(existing, &1))
 
@@ -465,8 +542,8 @@ defmodule YellowDog.ManagementUI.RecordsLive do
     end
   end
 
-  defp new_record(type) do
-    %{"name" => "@", "type" => type, "ttl" => 300, "data" => DnsRecordFields.defaults(type)}
+  defp new_record(type, ttl \\ 300) do
+    %{"name" => "@", "type" => type, "ttl" => ttl, "data" => DnsRecordFields.defaults(type)}
   end
 
   defp record_form(params) do
@@ -490,11 +567,19 @@ defmodule YellowDog.ManagementUI.RecordsLive do
 
   @impl true
   def render(assigns) do
+    matching = matching_records(assigns)
+    count = length(matching)
+    pages = max(1, div(count + @page_size - 1, @page_size))
+    page = min(assigns.record_page, pages)
+    offset = (page - 1) * @page_size
+
     assigns =
-      assign(
-        assigns,
-        :visible_records,
-        visible_records(assigns.zone, assigns.filter, assigns.type_filter)
+      assign(assigns,
+        page: page,
+        pages: pages,
+        offset: offset,
+        match_count: count,
+        visible_records: Enum.slice(matching, offset, @page_size)
       )
 
     ~H"""
@@ -517,10 +602,12 @@ defmodule YellowDog.ManagementUI.RecordsLive do
             Draft revision {@zone["revision"]}. Confirmed immutable versions are unchanged by record edits.
           </p>
           <div class="management-actions">
+            <.link navigate={Path.dirname(@zone_path)} class="btn btn-ghost">Zones</.link>
             <.link patch={@records_path} class="btn btn-ghost">Records</.link>
             <.link patch={@records_path <> "/new"} class="btn btn-primary">New Record</.link>
             <.link patch={@records_path <> "/bulk"} class="btn btn-ghost">Bulk Add</.link>
-            <.link navigate={@zone_path <> "/edit"} class="btn btn-ghost">Zone Draft</.link>
+            <.link navigate={@zone_path <> "/edit"} class="btn btn-ghost">Zone settings</.link>
+            <.link navigate={@zone_path <> "/versions"} class="btn btn-ghost">Versions</.link>
             <button
               :if={@live_action != :index}
               id="record-refresh"
@@ -539,22 +626,22 @@ defmodule YellowDog.ManagementUI.RecordsLive do
             pin_actions
           >
             <:toolbar>
-              <div class="data-grid-toolbar-query">
-                <.form
-                  for={to_form(%{"filter" => @filter, "type" => @type_filter})}
-                  id="record-filter-form"
-                  class="data-grid-toolbar-extra"
-                  role="search"
-                  phx-change="filter"
-                  phx-submit="filter"
-                >
-                  <.data_grid_search_input
-                    id="record-owner-filter"
-                    name="filter"
-                    value={@filter}
-                    label="Filter owner"
-                    maxlength={512}
-                  />
+              <.form
+                for={to_form(%{"filter" => @filter, "type" => @type_filter})}
+                id="record-filter-form"
+                class="data-grid-toolbar-query"
+                role="search"
+                phx-change="filter"
+                phx-submit="filter"
+              >
+                <.data_grid_search_input
+                  id="record-owner-filter"
+                  name="filter"
+                  value={@filter}
+                  label="Owner"
+                  maxlength={512}
+                />
+                <div class="data-grid-toolbar-settings">
                   <select
                     id="record-type-filter"
                     name="type"
@@ -569,9 +656,9 @@ defmodule YellowDog.ManagementUI.RecordsLive do
                       {if type == "all", do: "All types", else: type}
                     </option>
                   </select>
-                  <button type="submit" class="btn btn-sm btn-ghost">Filter</button>
-                </.form>
-              </div>
+                </div>
+                <button type="submit" class="btn btn-sm btn-ghost">Filter</button>
+              </.form>
               <div class="data-grid-toolbar-extra">
                 <button
                   id="record-export-csv"
@@ -591,9 +678,34 @@ defmodule YellowDog.ManagementUI.RecordsLive do
             </:toolbar>
             <thead>
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Type</th>
-                <th scope="col" class="table-numeric">TTL</th>
+                <th
+                  :for={{field, label} <- [{"name", "Name"}, {"type", "Type"}, {"ttl", "TTL"}]}
+                  scope="col"
+                  class={field == "ttl" && "table-numeric"}
+                  aria-sort={
+                    if @sort_field == field,
+                      do: if(@sort_order == :asc, do: "ascending", else: "descending")
+                  }
+                >
+                  <button
+                    type="button"
+                    class="table-sort"
+                    phx-click="sort_records"
+                    phx-value-field={field}
+                  >
+                    {label}
+                    <.dm_icon
+                      class="table-sort-icon"
+                      name={
+                        cond do
+                          @sort_field != field -> "ui:sort"
+                          @sort_order == :asc -> "ui:sort-ascending"
+                          true -> "ui:sort-descending"
+                        end
+                      }
+                    />
+                  </button>
+                </th>
                 <th scope="col">RDATA</th>
                 <th scope="col" class="data-grid-actions-cell table-pin-right" data-pin-edge>
                   Actions
@@ -644,15 +756,38 @@ defmodule YellowDog.ManagementUI.RecordsLive do
             </:empty>
             <:summary>
               <p id="record-count" class="data-grid-pagination-summary" role="status">
-                Showing {length(@visible_records)} of {length(@zone["records"])} records.
+                <span :if={@pages == 1}>Showing {@match_count} of {length(@zone["records"])} records.</span>
+                <span :if={@pages > 1} data-grid-page-range>
+                  {@offset + 1}–{@offset + length(@visible_records)} of {@match_count}
+                  <span :if={@match_count < length(@zone["records"])}> · {length(@zone["records"])} total</span>
+                </span>
               </p>
-              <div class="pagination pagination-outlined">
+              <nav class="pagination pagination-outlined" aria-label="DNS record pages">
+                <button
+                  :if={@page > 1}
+                  type="button"
+                  id="record-prev"
+                  class="pagination-prev"
+                  aria-label="Previous page"
+                  phx-click="page_records"
+                  phx-value-page={@page - 1}
+                ><.dm_icon name="ui:chevron-left" /></button>
+                <span :if={@pages > 1} class="pagination-item" aria-current="page">{@page}</span>
+                <button
+                  :if={@page < @pages}
+                  type="button"
+                  id="record-next"
+                  class="pagination-next"
+                  aria-label="Next page"
+                  phx-click="page_records"
+                  phx-value-page={@page + 1}
+                ><.dm_icon name="ui:chevron-right" /></button>
                 <.data_grid_refresh id="record-refresh" />
-              </div>
+              </nav>
             </:summary>
           </.data_grid>
           <p :if={@live_action == :index} class="management-help">
-            CSV includes the displayed records. BIND includes the full Zone draft.
+            CSV includes all matching records across pages. BIND includes the full Zone draft.
           </p>
           <.card
             :if={@live_action in [:new, :edit]}
@@ -704,11 +839,22 @@ defmodule YellowDog.ManagementUI.RecordsLive do
                   required
                 />
               </label>
+              <ul
+                :if={@validation_errors != []}
+                id="record-validation-errors"
+                role="alert"
+                class="alert alert-error"
+              >
+                <li :for={error <- @validation_errors}>
+                  {Enum.map_join(error.path, ".", &to_string/1)}: {error.message}
+                </li>
+              </ul>
               <div class="management-actions">
                 <button
+                  id="record-save"
                   class="btn btn-primary"
                   type="submit"
-                  disabled={@stale_editor}
+                  disabled={@stale_editor or @validation_errors != []}
                   phx-disable-with="Saving…"
                 >Save Record</button><.link
                   patch={@records_path}
@@ -719,9 +865,9 @@ defmodule YellowDog.ManagementUI.RecordsLive do
           </.card>
           <.card :if={@live_action == :bulk} title="Bulk Add Records">
             <p class="management-help">
-              Preview and append a nonempty JSON array of canonical record objects, at most 1 MiB. Use fully qualified names and numeric TTL/SOA values. The complete candidate Zone is validated without writes; confirm only the reviewed input. BIND bulk import remains unavailable.
+              Preview and append a nonempty JSON array of canonical record objects, at most 1 MiB. Use fully qualified names and numeric TTL/SOA values. Omitted TTLs default to {@default_ttl} seconds. The complete candidate Zone is validated without writes; confirm only the reviewed input. BIND bulk import remains unavailable.
             </p>
-            <pre id="bulk-record-example"><code>{Jason.encode!([%{"name" => "www." <> @zone["name"], "type" => "A", "ttl" => 300, "data" => %{"address" => "192.0.2.20"}}], pretty: true)}</code></pre>
+            <pre id="bulk-record-example"><code>{Jason.encode!([%{"name" => "www." <> @zone["name"], "type" => "A", "ttl" => @default_ttl, "data" => %{"address" => "192.0.2.20"}}], pretty: true)}</code></pre>
             <.form
               for={@bulk_form}
               id="bulk-record-form"

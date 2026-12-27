@@ -9,11 +9,19 @@ defmodule YellowDog.ManagementUI.ZonesLive do
     DnsViews,
     Domain,
     ForwardZones,
-    ZoneAssignmentChoices
+    ZoneAssignmentChoices,
+    ZoneSettings
   }
 
   alias YellowDog.ManagementUI.Hooks.CurrentPath
-  alias YellowDog.ManagementUI.{CloudDnsForms, DnsRecordFields, Submission}
+
+  alias YellowDog.ManagementUI.{
+    CloudDnsForms,
+    DnsRecordFields,
+    Submission,
+    ZoneSettingsForm,
+    ZoneSyncDialog
+  }
 
   @impl true
   def mount(_params, _session, socket) do
@@ -24,6 +32,8 @@ defmodule YellowDog.ManagementUI.ZonesLive do
        assignment_candidates: nil,
        assignment_candidate_options: %{},
        zones: [],
+       selected_ids: [],
+       bulk: nil,
        catalog: %{},
        catalog_options: %{},
        catalog_route: nil,
@@ -126,7 +136,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
           )
 
         action when action in [:edit, :versions, :application] ->
-          if socket.assigns.zone && socket.assigns.zone["id"] == params["zone_id"] do
+          if same_route? && socket.assigns.zone && socket.assigns.zone["id"] == params["zone_id"] do
             socket
           else
             case get_zone(socket, params["zone_id"]) do
@@ -150,7 +160,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
   defp get_zone(socket, id) do
     view_id = current_view_id(socket)
 
-    case Domain.get_zone(id) do
+    case ZoneSettings.get(id) do
       {:ok, %{"view_id" => ^view_id}} = result -> result
       {:ok, _zone} -> {:error, %{message: "Zone not found in this View"}}
       error -> error
@@ -182,12 +192,56 @@ defmodule YellowDog.ManagementUI.ZonesLive do
       catalog: catalog,
       forward_zones: forward_zones,
       catalog_options: options,
-      zones: catalog["zones"],
+      zones: ZoneSettings.catalog(socket.assigns.caller, catalog["zones"]),
+      selected_ids: [],
+      bulk: nil,
       filter: catalog["search"]
     )
   end
 
   @impl true
+  def handle_event(
+        "select_zone",
+        %{"id" => id},
+        %{assigns: %{live_action: :index, bulk: nil}} = socket
+      ) do
+    ids = socket.assigns.selected_ids
+
+    if Enum.any?(socket.assigns.zones, &(&1["id"] == id)) do
+      selected = if id in ids, do: List.delete(ids, id), else: [id | ids]
+      {:noreply, assign(socket, :selected_ids, selected)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("select_page", _, %{assigns: %{live_action: :index, bulk: nil}} = socket) do
+    ids = Enum.map(socket.assigns.zones, & &1["id"])
+    selected = if length(ids) == length(socket.assigns.selected_ids), do: [], else: ids
+    {:noreply, assign(socket, :selected_ids, selected)}
+  end
+
+  def handle_event(
+        "open_bulk",
+        %{"action" => action},
+        %{assigns: %{live_action: :index, selected_ids: [_ | _], bulk: nil}} = socket
+      )
+      when action in ["assign", "sync"] do
+    zones = selected_zones(socket.assigns)
+
+    if action == "assign" or Enum.any?(zones, &syncable?/1) do
+      {:noreply,
+       assign(socket,
+         bulk: %{action: action, id: Ecto.UUID.generate(), zones: zones},
+         deleting: nil
+       )}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("cancel_bulk", _, socket), do: {:noreply, assign(socket, :bulk, nil)}
+
   def handle_event("new_zone", _, %{assigns: %{dns_view: %{} = view}} = socket) do
     case DnsViews.get_resource(view["id"]) do
       {:ok, parent} ->
@@ -275,10 +329,18 @@ defmodule YellowDog.ManagementUI.ZonesLive do
            (match?({^token, _}, socket.assigns.assignment_submission_previous) and
               submitted_editor(socket, "save_assignments", params) == "set_zone_assignments"))
 
-    if current?,
+    if current? and socket.assigns.live_action == :application,
       do: handle_submission("save_assignments", params, socket),
       else: {:noreply, socket}
   end
+
+  def handle_event(event, _, %{assigns: %{live_action: action}} = socket)
+      when event in ~w(validate save add_record remove_record) and action != :new,
+      do: {:noreply, socket}
+
+  def handle_event("confirm_zone", _, %{assigns: %{live_action: action}} = socket)
+      when action not in [:index, :versions],
+      do: {:noreply, socket}
 
   def handle_event(event, params, socket)
       when event in ~w(save confirm_delete confirm_zone) do
@@ -309,8 +371,8 @@ defmodule YellowDog.ManagementUI.ZonesLive do
       if socket.assigns.zone do
         id = socket.assigns.zone["id"]
 
-        if match?({:ok, _}, Domain.get_zone(id)) do
-          assign(socket, :versions, Domain.list_versions(id))
+        if match?({:ok, _}, get_zone(socket, id)) do
+          assign(socket, :versions, versions(socket.assigns.live_action, id))
         else
           socket
           |> assign(zone: nil, rows: [], versions: [], form: to_form(%{"name" => ""}, as: "zone"))
@@ -354,7 +416,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
 
     socket =
       if params != socket.assigns.form.params or rows != socket.assigns.rows,
-        do: Submission.edit(socket, ~w(create_zone update_zone)),
+        do: Submission.edit(socket, ["create_zone"]),
         else: socket
 
     {:noreply, socket |> assign_form(params, rows) |> assign(:content_dirty, true)}
@@ -460,23 +522,12 @@ defmodule YellowDog.ManagementUI.ZonesLive do
     end
   end
 
-  def handle_event("discard_content", _params, socket) do
-    case Domain.get_zone(socket.assigns.zone["id"]) do
-      {:ok, zone} ->
-        {:noreply,
-         load_zone(Submission.edit(socket, ~w(create_zone update_zone confirm_zone)), zone)}
-
-      {:error, error} ->
-        {:noreply, put_flash(socket, :error, error.message)}
-    end
-  end
-
   def handle_event("add_record", _params, socket) do
     rows = socket.assigns.rows ++ [new_record("A")]
 
     {:noreply,
      assign_form(
-       socket |> Submission.edit(~w(create_zone update_zone)) |> assign(:content_dirty, true),
+       socket |> Submission.edit(["create_zone"]) |> assign(:content_dirty, true),
        socket.assigns.form.params,
        rows
      )}
@@ -491,7 +542,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
 
     {:noreply,
      assign_form(
-       socket |> Submission.edit(~w(create_zone update_zone)) |> assign(:content_dirty, true),
+       socket |> Submission.edit(["create_zone"]) |> assign(:content_dirty, true),
        socket.assigns.form.params,
        rows
      )}
@@ -509,6 +560,74 @@ defmodule YellowDog.ManagementUI.ZonesLive do
 
   def handle_event("cancel_delete", _params, socket) do
     {:noreply, assign(socket, :deleting, nil)}
+  end
+
+  def handle_event(_, _, socket), do: {:noreply, socket}
+
+  @impl true
+  def handle_info({:zone_settings_saved, ids, bulk}, socket) do
+    socket = load_catalog(socket)
+
+    socket =
+      if socket.assigns.zone && socket.assigns.zone["id"] in ids do
+        assign(socket,
+          cloud_synced?: CloudDns.synced_zone?(socket.assigns.caller, socket.assigns.zone["id"])
+        )
+      else
+        socket
+      end
+
+    message =
+      cond do
+        not bulk -> "Zone settings saved."
+        length(ids) == 1 -> "Worker assignments saved for 1 zone."
+        true -> "Worker assignments saved for #{length(ids)} zones."
+      end
+
+    {:noreply, put_flash(socket, :info, message <> " No Worker target was published.")}
+  end
+
+  def handle_info({:zone_sync_finished, results}, socket) do
+    errors = for {name, {:error, message}} <- results, do: "#{name} · #{message}"
+    count = length(results) - length(errors)
+    drafts = if count == 1, do: "draft", else: "drafts"
+    socket = load_catalog(socket)
+
+    socket =
+      if count > 0,
+        do:
+          put_flash(
+            socket,
+            :info,
+            "Updated #{count} local zone #{drafts} from the cloud. Worker targets are unchanged."
+          ),
+        else: socket
+
+    socket =
+      if errors == [], do: socket, else: put_flash(socket, :error, Enum.join(errors, " · "))
+
+    {:noreply, socket}
+  end
+
+  defp selected_zones(assigns),
+    do: Enum.filter(assigns.zones, &(&1["id"] in assigns.selected_ids))
+
+  defp syncable?(zone),
+    do: not zone["cloud_sync_paused"] and Enum.any?(zone["sources"], & &1.remote_id)
+
+  defp cloud_label(%{"cloud_linked" => false}), do: "Local"
+  defp cloud_label(%{"cloud_sync_paused" => true}), do: "Sync paused"
+  defp cloud_label(%{"sources" => []}), do: "Cloud"
+
+  defp cloud_label(zone) do
+    if syncable?(zone),
+      do:
+        "Cloud · " <>
+          (zone["sources"]
+           |> Enum.map(&CloudDns.Provider.label(&1.kind))
+           |> Enum.uniq()
+           |> Enum.join(", ")),
+      else: "Cloud · Pending setup"
   end
 
   defp cached_zone(socket, id) do
@@ -554,7 +673,7 @@ defmodule YellowDog.ManagementUI.ZonesLive do
          end) and
          params["name"] == socket.assigns.form.params["name"] and
          record_rows(params) == socket.assigns.rows,
-       do: if(socket.assigns.zone, do: "update_zone", else: "create_zone")
+       do: "create_zone"
   end
 
   defp submitted_editor(socket, "save_assignments", %{"assignments" => params})
@@ -614,28 +733,20 @@ defmodule YellowDog.ManagementUI.ZonesLive do
   defp handle_submission("save", %{"zone" => params} = event, socket) do
     rows = record_rows(params)
     payload = %{"name" => params["name"], "records" => Enum.map(rows, &normalize_record/1)}
-    zone = socket.assigns.zone
-    operation = if zone, do: "update_zone", else: "create_zone"
+    {socket, key} = Submission.prepare(socket, "create_zone", payload, event["_submission"])
 
-    payload =
-      if zone,
-        do: Map.merge(payload, %{"id" => zone["id"], "expected_revision" => zone["revision"]}),
-        else: payload
-
-    {socket, key} = Submission.prepare(socket, operation, payload, event["_submission"])
-
-    case YellowDog.ManagementUI.Commands.command(socket, operation, payload, key) do
+    case YellowDog.ManagementUI.Commands.command(socket, "create_zone", payload, key) do
       {:ok, saved} ->
         read =
           Database.read(fn ->
-            with {:ok, zone} <- Domain.get_zone(saved["id"]), do: {:ok, load_zone(socket, zone)}
+            get_zone(socket, saved["id"])
           end)
 
         case read do
-          {:ok, {:ok, loaded}} ->
+          {:ok, {:ok, _saved}} ->
             {:noreply,
-             loaded
-             |> Submission.edit(~w(create_zone update_zone))
+             socket
+             |> Submission.edit(["create_zone"])
              |> put_flash(
                :info,
                "Zone draft saved. Confirm a version before assigning it to a service."
@@ -749,28 +860,27 @@ defmodule YellowDog.ManagementUI.ZonesLive do
 
   defp load_zone(socket, zone) do
     socket =
-      if socket.assigns.assignment_zone_id != zone["id"],
-        do: reset_assignments(socket),
-        else: socket
-
-    preserve_assignments =
-      socket.assigns.assignment_zone_id == zone["id"] &&
-        (socket.assigns.assignments_dirty || not is_nil(socket.assigns.assignment_request))
-
-    socket =
       socket
+      |> reset_assignments()
       |> assign(
-        page_title: "Edit DNS Zone",
+        page_title: "DNS Zone · #{zone["name"]}",
         zone: zone,
+        rows: [],
+        form: to_form(%{"name" => ""}, as: "zone"),
         cloud_synced?: CloudDns.synced_zone?(socket.assigns.caller, zone["id"]),
-        versions: Domain.list_versions(zone["id"]),
+        versions: versions(socket.assigns.live_action, zone["id"]),
         content_dirty: false,
-        content_reset: Ecto.UUID.generate()
+        deleting: nil,
+        create_modal: nil
       )
-      |> assign_form(%{"name" => zone["name"]}, zone["records"])
 
-    if preserve_assignments, do: socket, else: load_assignments(socket, zone["id"])
+    if socket.assigns.live_action == :application,
+      do: load_assignments(socket, zone["id"]),
+      else: socket
   end
+
+  defp versions(:edit, _id), do: []
+  defp versions(_, id), do: Domain.list_versions(id)
 
   defp load_assignments(socket, zone_id) do
     case Domain.get_zone_assignments(zone_id) do
@@ -988,27 +1098,6 @@ defmodule YellowDog.ManagementUI.ZonesLive do
     %{"name" => "", "type" => type, "ttl" => 300, "data" => DnsRecordFields.defaults(type)}
   end
 
-  attr :new?, :boolean, required: true
-  slot :inner_block, required: true
-
-  defp zone_draft_panel(assigns) do
-    ~H"""
-    <.dm_modal
-      :if={@new?}
-      id="new-zone-dialog"
-      size="xl"
-      hide_close
-      phx-hook="NewZoneDialog"
-    >
-      <:title>New Zone</:title>
-      <:body>{render_slot(@inner_block)}</:body>
-    </.dm_modal>
-    <.card :if={!@new?} title="Zone Draft">
-      {render_slot(@inner_block)}
-    </.card>
-    """
-  end
-
   defp zone_catalog_actions(assigns) do
     ~H"""
     <button
@@ -1081,7 +1170,13 @@ defmodule YellowDog.ManagementUI.ZonesLive do
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, :visible_zones, assigns.zones)
+    assigns =
+      assign(assigns,
+        visible_zones: assigns.zones,
+        selected_count: length(assigns.selected_ids),
+        sync_count: Enum.count(selected_zones(assigns), &syncable?/1),
+        view_id: (assigns.dns_view && assigns.dns_view["id"]) || "fallback"
+      )
 
     ~H"""
     <Layouts.app
@@ -1126,29 +1221,16 @@ defmodule YellowDog.ManagementUI.ZonesLive do
           >New Zone</.link>
           <.link :if={@dns_view} navigate={@base_path <> "/forwarding"} class="btn btn-ghost">Forwarding Zones</.link>
           <.link navigate={@base_path <> "/import"} class="btn btn-ghost">Import Zone</.link>
-          <.zone_catalog_actions :if={@live_action not in [:index, :new]} />
-        </div>
-        <div :if={@live_action not in [:index, :new]}>
-          <.zone_catalog_search filter={@filter} />
-          <.zone_catalog_footer catalog={@catalog} base_path={@base_path} displayed={length(@zones)} />
-          <nav aria-label="Zone catalog sorting" class="management-actions">
-            <.link patch={catalog_path(@base_path, Map.put(@catalog, "sort", "name"), 1)}>Sort by name</.link>
-            <.link patch={catalog_path(@base_path, Map.put(@catalog, "sort", "revision"), 1)}>Sort by revision</.link>
-          </nav>
+          <.data_grid_refresh :if={@zone} id="zone-refresh" />
         </div>
         <nav :if={@zone} aria-label="Zone detail" class="management-actions">
+          <.link navigate={"#{@base_path}/#{@zone["id"]}/records"}>Records</.link>
           <.link
-            data-editor-preserve="true"
             patch={query_path("#{@base_path}/#{@zone["id"]}/edit", @catalog_options)}
-          >Content</.link>
-          <.link
-            data-editor-preserve="true"
-            patch={query_path("#{@base_path}/#{@zone["id"]}/versions", @catalog_options)}
-          >Versions</.link>
-          <.link
-            data-editor-preserve="true"
-            patch={query_path("#{@base_path}/#{@zone["id"]}/application", @catalog_options)}
-          >Application scope</.link>
+            aria-current={if @live_action == :edit, do: "page"}
+          >Zone settings</.link>
+          <.link patch={query_path("#{@base_path}/#{@zone["id"]}/versions", @catalog_options)}>Versions</.link>
+          <.link patch={query_path("#{@base_path}/#{@zone["id"]}/application", @catalog_options)}>Application scope</.link>
           <.link
             :if={@cloud_synced?}
             navigate={"#{if @dns_view, do: @base_path, else: "/management/zones"}/#{@zone["id"]}/sync"}
@@ -1169,11 +1251,47 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                 <.zone_catalog_search filter={@filter} />
               </div>
               <div class="data-grid-toolbar-extra">
+                <span :if={@selected_count > 0} id="zone-selected-count" role="status">{@selected_count} selected</span>
+                <button
+                  id="zone-bulk-assign"
+                  type="button"
+                  class="btn btn-sm btn-outline"
+                  phx-click="open_bulk"
+                  phx-value-action="assign"
+                  disabled={@selected_count == 0}
+                >
+                  Assign Workers
+                </button>
+                <button
+                  id="zone-bulk-sync"
+                  type="button"
+                  class="btn btn-sm btn-outline"
+                  phx-click="open_bulk"
+                  phx-value-action="sync"
+                  disabled={@sync_count == 0}
+                >
+                  Sync from cloud<span :if={@sync_count > 0}> ({@sync_count})</span>
+                </button>
                 <.zone_catalog_actions />
               </div>
             </:toolbar>
             <thead>
               <tr>
+                <th scope="col">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm"
+                    id="zone-select-all"
+                    phx-hook="ZoneSelection"
+                    phx-click="select_page"
+                    aria-label="Select all zones on this page"
+                    aria-checked={
+                      if @selected_count > 0 and @selected_count < length(@zones), do: "mixed"
+                    }
+                    disabled={@zones == [] || @live_action != :index}
+                    checked={@selected_count > 0 and @selected_count == length(@zones)}
+                  />
+                </th>
                 <th scope="col" aria-sort={if @catalog["sort"] == "name", do: "ascending"}>
                   <.link
                     class="table-sort"
@@ -1187,13 +1305,15 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                     />
                   </.link>
                 </th>
+                <th scope="col">Cloud sync</th>
+                <th scope="col">Default TTL</th>
                 <th scope="col" aria-sort={if @catalog["sort"] == "revision", do: "descending"}>
                   <.link
                     class="table-sort"
                     aria-label="Sort by revision"
                     patch={catalog_path(@base_path, Map.put(@catalog, "sort", "revision"), 1)}
                   >
-                    Draft revision
+                    Draft
                     <.dm_icon
                       class="table-sort-icon"
                       name={
@@ -1202,11 +1322,10 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                     />
                   </.link>
                 </th>
-                <th scope="col">
-                  Records
-                </th><th scope="col">
-                  Latest confirmed
-                </th><th scope="col">Usage</th><th
+                <th scope="col">Records</th>
+                <th scope="col" title="Latest confirmed version">Confirmed</th>
+                <th scope="col">Workers</th>
+                <th
                   scope="col"
                   class="data-grid-actions-cell table-pin-right"
                   data-pin-edge
@@ -1216,16 +1335,41 @@ defmodule YellowDog.ManagementUI.ZonesLive do
               </tr>
             </thead>
             <tbody>
-              <tr :for={zone <- @visible_zones} id={"zone-#{zone["id"]}"}>
+              <tr
+                :for={zone <- @visible_zones}
+                id={"zone-#{zone["id"]}"}
+                aria-selected={to_string(zone["id"] in @selected_ids)}
+              >
+                <td>
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm"
+                    id={"zone-select-#{zone["id"]}"}
+                    phx-click="select_zone"
+                    phx-value-id={zone["id"]}
+                    checked={zone["id"] in @selected_ids}
+                    aria-label={"Select #{zone["name"]}"}
+                    disabled={@live_action != :index}
+                  />
+                </td>
                 <td>
                   <.link navigate={"#{@base_path}/#{zone["id"]}/records"} class="link">
                     {zone["name"]}
                   </.link>
-                </td><td>{zone["revision"]}</td><td>
-                  {zone["record_count"]}
                 </td>
-                <td>{zone["latest_version"] || "No confirmed version"}</td>
-                <td>{zone["worker_count"]} Workers / {zone["service_count"]} services</td>
+                <td>
+                  <span
+                    class={["badge", syncable?(zone) && "badge-primary"]}
+                    title={Enum.map_join(zone["sources"], ", ", & &1.name)}
+                  >
+                    {cloud_label(zone)}
+                  </span>
+                </td>
+                <td>{zone["default_ttl"]} s</td>
+                <td>{zone["revision"]}</td>
+                <td>{zone["record_count"]}</td>
+                <td>{if zone["latest_version"], do: "v#{zone["latest_version"]}", else: "None"}</td>
+                <td title={"#{zone["service_count"]} DNS services"}>{zone["worker_count"]}</td>
                 <td class="data-grid-actions-cell table-pin-right" data-pin-edge>
                   <div class="data-grid-row-actions">
                     <.link
@@ -1299,8 +1443,60 @@ defmodule YellowDog.ManagementUI.ZonesLive do
           </.data_grid>
         </.card>
         <CloudDnsForms.modal form={@create_modal} />
-        <div :if={@live_action != :index} hidden={@live_action not in [:new, :edit]}>
-          <.zone_draft_panel new?={@live_action == :new}>
+        <.dm_modal
+          :if={@bulk && @bulk.action == "assign"}
+          id="zone-workers-dialog"
+          size="lg"
+          hide_close
+          phx-hook="ZoneDialog"
+        >
+          <:title>Assign Workers</:title>
+          <:body>
+            <.live_component
+              module={ZoneSettingsForm}
+              id={"bulk-#{@bulk.id}"}
+              bulk={true}
+              caller={@caller}
+              zone_ids={Enum.map(@bulk.zones, & &1["id"])}
+              view_id={@view_id}
+              back={@base_path}
+            />
+          </:body>
+        </.dm_modal>
+        <.live_component
+          :if={@bulk && @bulk.action == "sync"}
+          module={ZoneSyncDialog}
+          id={"sync-#{@bulk.id}"}
+          caller={@caller}
+          zones={Enum.filter(@bulk.zones, &syncable?/1)}
+          skipped={Enum.reject(@bulk.zones, &syncable?/1)}
+        />
+        <.card :if={@live_action == :edit && @zone} title={"Zone settings · #{@zone["name"]}"}>
+          <.live_component
+            module={ZoneSettingsForm}
+            id={"settings-#{@zone["id"]}"}
+            bulk={false}
+            caller={@caller}
+            zone_ids={[@zone["id"]]}
+            view_id={@view_id}
+            back={query_path(@base_path, @catalog_options)}
+          />
+          <button
+            type="button"
+            class="btn btn-ghost btn-error"
+            phx-click="delete_zone"
+            phx-value-id={@zone["id"]}
+          >Delete zone</button>
+        </.card>
+        <.dm_modal
+          :if={@live_action == :new}
+          id="new-zone-dialog"
+          size="xl"
+          hide_close
+          phx-hook="ZoneDialog"
+        >
+          <:title>New Zone</:title>
+          <:body>
             <CloudDnsForms.zone_type_links
               :if={@live_action == :new && @base_path == "/management/zones"}
               cloud?={false}
@@ -1323,7 +1519,6 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                 autofocus={@live_action == :new}
                 required
               /></label>
-              <p :if={@zone}>Draft revision {@zone["revision"]}</p>
               <div
                 :if={@validation_errors != []}
                 id="zone-validation-errors"
@@ -1390,34 +1585,15 @@ defmodule YellowDog.ManagementUI.ZonesLive do
                 >Save Draft</button>
                 <.link
                   id="zone-cancel"
+                  data-zone-cancel
                   patch={query_path(@base_path, @catalog_options)}
                   class="btn btn-ghost"
                 >Cancel</.link>
               </div>
             </.form>
-            <div :if={@zone} class="management-actions">
-              <.link navigate={"#{@base_path}/#{@zone["id"]}/records"} class="btn btn-ghost">Records</.link>
-              <.link
-                data-editor-preserve="true"
-                patch={query_path("#{@base_path}/#{@zone["id"]}/versions", @catalog_options)}
-                class="btn btn-primary"
-              >Review saved versions</.link>
-              <button
-                :if={@zone}
-                type="button"
-                class="btn btn-ghost"
-                phx-click="discard_content"
-                data-editor-discard="zone-form"
-              >Discard content edits</button>
-              <button
-                class="btn btn-error"
-                phx-click="delete_zone"
-                phx-value-id={@zone["id"]}
-              >Delete</button>
-            </div>
-          </.zone_draft_panel>
-        </div>
-        <div :if={@zone} hidden={@live_action != :application}>
+          </:body>
+        </.dm_modal>
+        <div :if={@zone && @live_action == :application}>
           <.card title="Application scope">
             <p>
               All DNS services on one Worker must pin the same version of this Zone. Saving does not publish a target.
@@ -1597,14 +1773,13 @@ defmodule YellowDog.ManagementUI.ZonesLive do
             </div>
           </div>
         </.card>
-        <div :if={@zone} hidden={@live_action != :versions}>
+        <div :if={@zone && @live_action == :versions}>
           <.card title="Immutable Versions">
             <p>
-              Confirm saved draft revision {@zone["revision"]}. Save or explicitly discard content edits first.
+              Confirm saved draft revision {@zone["revision"]} of {@zone["name"]}.
             </p>
             <button
               id="zone-confirm-version"
-              data-editor-confirm="zone-form"
               phx-click="confirm_zone"
               phx-value-id={@zone["id"]}
               phx-value-_submission={@submission_id}

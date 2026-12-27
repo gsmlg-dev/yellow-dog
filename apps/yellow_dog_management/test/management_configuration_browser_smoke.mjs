@@ -25,6 +25,7 @@ let sequence = 0;
 let socket;
 let browser;
 let closed;
+let discardChanges = null;
 
 async function until(check, message, timeout = 20000) {
   const deadline = Date.now() + timeout;
@@ -95,7 +96,13 @@ async function submit(form, button, event) {
   await action(event, `document.querySelector(${JSON.stringify(form)}).requestSubmit(document.querySelector(${JSON.stringify(button)}))`);
 }
 
-const zonePath = id => `/management/zones/${id}/edit`;
+const zonePath = (id, area) => `/management/zones/${id}/${area}`;
+async function openAddress(zone) {
+  const index = zone.records.findIndex(record => record.type === 'A');
+  assert.ok(index >= 0, 'Missing A record');
+  await navigate(zonePath(zone.id, `records/${index}/edit`), '#record-form');
+  return 'record[data][address]';
+}
 const assignments = id => api(`/zones/${id}/assignments`);
 
 function submissionCounts(operation = 'update_zone') {
@@ -110,18 +117,19 @@ async function verifyAssignments(saved, workers) {
   const snapshot = await assignments(saved.zone_id);
   assert.deepEqual(snapshot.assignments.map(row => row.worker_id), workers);
   assert.ok(snapshot.assignments.every(row => row.resource_version_id === saved.version_id));
-  await navigate(zonePath(saved.zone_id), '#zone-assignments-form');
+  await navigate(zonePath(saved.zone_id, 'application'), '#zone-assignments-form');
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#zone-assignments-form fieldset')).map(row => row.dataset.workerId)`), workers);
   for (const worker of saved.workers) {
-    await navigate(`/server/${worker}/dashboard`, '#resource-assignments');
+    await navigate(`/server/${worker}/dns/policy`, '#service-references');
+    assert.equal(await evaluate(`document.querySelector('#service-references').textContent.includes(${JSON.stringify(saved.zone_id)})`), workers.includes(worker));
     if (!p1Only) {
+      await navigate(`/server/${worker}/targets`, '#target-export-scope');
       assert.equal(await evaluate(`document.querySelector('#target-export-scope').textContent.includes('Named ACLs and IP database artifacts are excluded')`), true);
     }
     const data = await api(`/workers/${worker}`);
     assert.equal(data.actual_state, 'unknown');
     assert.equal(data.status, 'not_yet_connected');
     assert.equal(data.assignments.length, workers.includes(worker) ? 1 : 0);
-    assert.equal(await evaluate(`document.querySelector('#resource-assignments').textContent.includes(${JSON.stringify(saved.zone_id)})`), workers.includes(worker));
   }
 }
 
@@ -165,6 +173,14 @@ try {
   socket = new WebSocket(page.webSocketDebuggerUrl);
   socket.addEventListener('message', event => {
     const message = JSON.parse(event.data);
+    if (message.method === 'Page.javascriptDialogOpening') {
+      const expected = discardChanges !== null && message.params.type === 'confirm' &&
+        message.params.message === 'Discard unsaved data changes?';
+      if (!expected) errors.push({ unexpectedDialog: message.params.message });
+      cdp('Page.handleJavaScriptDialog', { accept: expected && discardChanges })
+        .catch(error => errors.push(error.message));
+      discardChanges = null;
+    }
     if (message.method === 'Runtime.exceptionThrown') errors.push(message.params);
     if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') errors.push(message.params);
     if (['Network.webSocketFrameSent', 'Network.webSocketFrameReceived'].includes(message.method)) {
@@ -250,16 +266,24 @@ try {
     await writeFile(join(dirname(evidencePath), 'view-recreation.json'), JSON.stringify({ original_id: originalView.id, recreated_id: view.id, before: beforeRecreation, after: receiptCounts() }, null, 2));
     const viewsAfterRecreation = await api(viewPath);
     await change('#dns-view-form', { 'view[name]': 'unsaved' });
-    await change('#dns-view-worker-selector', { 'scope[worker_id]': workers[1] }, 'select_worker');
-    assert.equal(await evaluate(`!!document.querySelector('#dns-view-unsaved-scope')`), true);
-    await click('[phx-click="cancel_scope"]', 'cancel_scope');
+    discardChanges = false;
+    await evaluate(`(() => {
+      const worker = document.querySelector('#dns-view-worker-selector select');
+      worker.value = ${JSON.stringify(workers[1])};
+      worker.dispatchEvent(new Event('change', {bubbles: true}));
+    })()`);
+    assert.equal(discardChanges, null);
+    assert.equal(await evaluate(`document.querySelector('#dns-view-worker-selector select').value`), workers[0]);
     assert.equal(await evaluate(`document.querySelector('[name="view[name]"]').value`), 'unsaved');
+    discardChanges = true;
     await change('#dns-view-worker-selector', { 'scope[worker_id]': workers[1] }, 'select_worker');
-    await click('[phx-click="confirm_scope"]', 'confirm_scope');
+    assert.equal(discardChanges, null);
+    await until(() => evaluate(`document.querySelector('#dns-view-worker-selector select').value === ${JSON.stringify(workers[1])} && document.querySelector('#dns-view-form').dataset.editorDirty === 'false'`), 'Discard did not switch Worker');
     assert.deepEqual(await api(viewPath), viewsAfterRecreation);
-    await navigate(zonePath(zone.id), '#zone-form');
+    await navigate(zonePath(zone.id, 'versions'), '#zone-confirm-version');
     await click(`[phx-click="confirm_zone"][phx-value-id="${zone.id}"]`, 'confirm_zone');
     const version = (await api(`/zones/${zone.id}/versions`))[0];
+    await navigate(zonePath(zone.id, 'application'), '#zone-assignments-form');
     for (const worker of workers) await click(`[phx-click="add_assignment_worker"][phx-value-id="${worker}"]`, 'add_assignment_worker');
     await submit('#zone-assignments-form', '#zone-save-assignments', 'save_assignments');
     await until(async () => (await assignments(zone.id)).assignments.length === 2, 'Both assignments did not persist');
@@ -286,38 +310,41 @@ try {
       }
     } else if (phase === 'editor-failures') {
       const original = await api(`/zones/${saved.zone_id}`);
-      await navigate(zonePath(saved.zone_id), '#zone-form');
-      const addressName = await evaluate(`Array.from(document.querySelectorAll('#zone-form [name$="[address]"]')).map(input => input.name)[0]`);
-      assert.ok(addressName);
+      const addressName = await openAddress(original);
       const before = submissionCounts();
-      await change('#zone-form', { [addressName]: 'not-an-ip' });
+      await change('#record-form', { [addressName]: 'not-an-ip' });
       assert.equal(await evaluate(`document.querySelector('[name=${JSON.stringify(addressName)}]').value`), 'not-an-ip');
-      assert.equal(await evaluate(`document.querySelector('#zone-save').disabled`), true);
+      assert.equal(await evaluate(`document.querySelector('#record-save').disabled`), true);
+      assert.match(await evaluate(`document.querySelector('#record-validation-errors').textContent`), /address/);
       assert.deepEqual(await api(`/zones/${saved.zone_id}`), original);
       assert.deepEqual(submissionCounts(), before);
-      await change('#zone-form', { [addressName]: '192.0.2.99' });
-      await submit('#zone-form', '#zone-save', 'save');
+      await change('#record-form', { [addressName]: '192.0.2.99' });
+      await submit('#record-form', '#record-save', 'save');
       assert.equal(await evaluate(`document.querySelector('[name=${JSON.stringify(addressName)}]').value`), '192.0.2.99');
       assert.equal(await evaluate(`document.body.textContent.includes('Database constraint')`), true);
-      assert.equal(await evaluate(`document.body.textContent.includes('Zone draft saved')`), false);
+      assert.equal(await evaluate(`document.body.textContent.includes('Zone draft records saved')`), false);
       assert.deepEqual(await api(`/zones/${saved.zone_id}`), original);
       const failed = submissionCounts();
       assert.deepEqual(failed, before.map(count => count + 1));
-      await submit('#zone-form', '#zone-save', 'save');
+      await submit('#record-form', '#record-save', 'save');
       assert.deepEqual(submissionCounts(), failed);
       // A real user can submit an edit before the preceding change reply patches the form.
       await action('save', `(() => {
-        const form = document.querySelector('#zone-form');
+        const form = document.querySelector('#record-form');
         const field = form.elements.namedItem(${JSON.stringify(addressName)});
         field.value = '192.0.2.100';
         field.dispatchEvent(new Event('change', { bubbles: true }));
-        form.requestSubmit(document.querySelector('#zone-save'));
+        form.requestSubmit(document.querySelector('#record-save'));
       })()`);
       assert.equal(await evaluate(`document.querySelector('[name=${JSON.stringify(addressName)}]').value`), '192.0.2.100');
-      assert.equal(await evaluate(`document.body.textContent.includes('Zone draft saved')`), false);
+      assert.equal(await evaluate(`document.body.textContent.includes('Zone draft records saved')`), false);
       const edited = submissionCounts();
       assert.deepEqual(edited, failed.map(count => count + 1));
       assert.deepEqual(await api(`/zones/${saved.zone_id}`), original);
+      discardChanges = true;
+      await evaluate(`document.querySelector('#record-form a').click()`);
+      await until(() => evaluate(`!!document.querySelector('#records-table')`), 'Record cancellation did not restore the grid');
+      assert.equal(discardChanges, null);
       const viewPath = `/workers/${saved.workers[0]}/dns-services/${saved.service_ids[0]}/views`;
       const originalViews = await api(viewPath);
       await navigate(`/server/${saved.workers[0]}/dns/views/${saved.service_ids[0]}`, '#dns-views-table');
@@ -343,15 +370,15 @@ try {
       await writeFile(join(dirname(evidencePath), 'editor-failures.json'), JSON.stringify({ before, failed, retry: failed, edited, unchanged_zone: original, view_before: viewBefore, view_failed: viewFailed, view_edited: viewEdited, unchanged_views: originalViews }, null, 2));
     } else if (phase === 'advance') {
       const before = await assignments(saved.zone_id);
-      await navigate(zonePath(saved.zone_id), '#zone-form');
-      const addressName = await evaluate(`Array.from(document.querySelectorAll('#zone-form [name$="[address]"]')).map(input => input.name)[0]`);
-      assert.ok(addressName);
-      await change('#zone-form', { [addressName]: '192.0.2.20' });
-      await submit('#zone-form', '#zone-save', 'save');
+      const addressName = await openAddress(await api(`/zones/${saved.zone_id}`));
+      await change('#record-form', { [addressName]: '192.0.2.20' });
+      await submit('#record-form', '#record-save', 'save');
       await until(async () => (await api(`/zones/${saved.zone_id}`)).revision === 2, 'Edited draft did not persist');
+      await navigate(zonePath(saved.zone_id, 'versions'), '#zone-confirm-version');
       await click(`[phx-click="confirm_zone"][phx-value-id="${saved.zone_id}"]`, 'confirm_zone');
       await until(async () => (await api(`/zones/${saved.zone_id}/versions`)).length === 2, 'Second immutable version did not persist');
       assert.deepEqual((await assignments(saved.zone_id)).assignments, before.assignments);
+      await navigate(zonePath(saved.zone_id, 'application'), '#zone-assignments-form');
       const workerSelector = `#zone-assignments-form fieldset[data-worker-id="${saved.workers[0]}"]`;
       await click(`${workerSelector} [phx-click="remove_assignment_row"]`, 'remove_assignment_row');
       await submit('#zone-assignments-form', '#zone-save-assignments', 'save_assignments');

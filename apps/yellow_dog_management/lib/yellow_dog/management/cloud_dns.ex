@@ -3,6 +3,7 @@ defmodule YellowDog.Management.CloudDns do
   import Ecto.Changeset
   import Ecto.Query
 
+  alias YellowDog.ConfigSpec
   alias YellowDog.Management.{Access, Caller, DnsViews, Domain, Repo, Zone}
   alias YellowDog.Management.CloudDns.{Binding, Cloudflare, Provider, Records, Route53}
 
@@ -42,7 +43,13 @@ defmodule YellowDog.Management.CloudDns do
 
   def synced_zone?(caller, zone_id) do
     Access.ui_admin(caller) == :ok and
-      Repo.exists?(from(b in Binding, where: b.zone_id == ^zone_id))
+      Repo.exists?(
+        from(b in Binding,
+          join: z in Zone,
+          on: z.id == b.zone_id,
+          where: b.zone_id == ^zone_id and not z.cloud_sync_paused and is_nil(z.deleted_at)
+        )
+      )
   end
 
   def zones(caller, view_id \\ "fallback") do
@@ -137,30 +144,34 @@ defmodule YellowDog.Management.CloudDns do
   def add(caller, %{"provider_id" => provider_id} = params) do
     with :ok <- Access.ui_admin(caller),
          {:ok, id} <- parse_id(provider_id) do
-      Repo.transact(fn ->
-        with %Provider{} = provider <-
-               Repo.one(from(p in Provider, where: p.id == ^id, lock: "FOR SHARE")),
-             {:ok, attrs} <- binding_attrs(provider, params),
-             {:ok, binding} <-
-               %Binding{}
-               |> change(attrs)
-               |> put_assoc(:provider, provider)
-               |> foreign_key_constraint(:dns_view_id)
-               |> unique_constraint([:provider_id, :remote_id])
-               |> unique_constraint([:provider_id, :zone_id],
-                 name: :management_cloud_dns_pending_zone
-               )
-               |> Repo.insert() do
-          {:ok, binding}
-        else
-          nil -> {:error, :provider_not_found}
-          error -> error
-        end
-      end)
+      if Repo.in_transaction?(),
+        do: insert_binding(id, params),
+        else: Repo.transact(fn -> insert_binding(id, params) end)
     end
   end
 
   def add(_caller, _params), do: {:error, :provider_not_found}
+
+  defp insert_binding(id, params) do
+    with %Provider{} = provider <-
+           Repo.one(from(p in Provider, where: p.id == ^id, lock: "FOR SHARE")),
+         {:ok, attrs} <- binding_attrs(provider, params),
+         {:ok, binding} <-
+           %Binding{}
+           |> change(attrs)
+           |> put_assoc(:provider, provider)
+           |> foreign_key_constraint(:dns_view_id)
+           |> unique_constraint([:provider_id, :remote_id])
+           |> unique_constraint([:provider_id, :zone_id],
+             name: :management_cloud_dns_pending_zone
+           )
+           |> Repo.insert() do
+      {:ok, binding}
+    else
+      nil -> {:error, :provider_not_found}
+      error -> error
+    end
+  end
 
   def unlink(caller, id) do
     locked(caller, id, fn binding ->
@@ -189,7 +200,7 @@ defmodule YellowDog.Management.CloudDns do
     end)
   end
 
-  def preview(caller, id, direction) when direction in [:pull, :push] do
+  def preview(caller, id, direction) when direction in [:pull, :push, :overwrite] do
     with :ok <- Access.ui_admin(caller),
          {:ok, binding} <- get_binding(id),
          {:ok, context} <- snapshot(binding, direction, false) do
@@ -197,7 +208,8 @@ defmodule YellowDog.Management.CloudDns do
     end
   end
 
-  def confirm(caller, id, direction, stamp, choices \\ %{}) when direction in [:pull, :push] do
+  def confirm(caller, id, direction, stamp, choices \\ %{})
+      when direction in [:pull, :push, :overwrite] do
     locked(caller, id, fn binding ->
       with {:ok, context} <- snapshot(binding, direction, true),
            {:ok, %{stamp: ^stamp} = review} <- review(context, direction),
@@ -327,12 +339,15 @@ defmodule YellowDog.Management.CloudDns do
 
   defp zone_by_id(id, lock?) do
     with {:ok, id} <- parse_id(id),
-         %Zone{} <- zone_row(from(z in Zone, where: z.id == ^id), lock?) do
-      Domain.get_zone(id)
+         %Zone{} = zone <- zone_row(from(z in Zone, where: z.id == ^id), lock?) do
+      active_zone(zone)
     else
       _ -> {:error, :local_zone_not_found}
     end
   end
+
+  defp active_zone(%Zone{cloud_sync_paused: true}), do: {:error, :sync_paused}
+  defp active_zone(%Zone{id: id}), do: Domain.get_zone(id)
 
   defp zone_row(query, true),
     do: Repo.one(from(z in query, where: is_nil(z.deleted_at), lock: "FOR UPDATE"))
@@ -343,7 +358,7 @@ defmodule YellowDog.Management.CloudDns do
     query = from(z in Zone, where: z.name == ^name) |> in_view(DnsViews.zone_view_id(parent_id))
 
     case zone_row(query, lock?) do
-      %Zone{id: id} -> Domain.get_zone(id)
+      %Zone{} = zone -> active_zone(zone)
       nil -> {:ok, nil}
     end
   end
@@ -356,10 +371,12 @@ defmodule YellowDog.Management.CloudDns do
     end
   end
 
+  defp snapshot(%Binding{zone_id: nil}, :overwrite, _lock?), do: {:error, :local_zone_not_found}
   defp snapshot(%Binding{remote_id: nil}, _direction, _lock?), do: {:error, :create_remote_first}
 
   defp snapshot(binding, direction, lock?) do
-    with {:ok, credentials} <- credentials(binding),
+    with :ok <- sync_enabled(binding.zone_id),
+         {:ok, credentials} <- credentials(binding),
          {:ok, remote} <- adapter(binding).fetch(binding.remote_id, credentials),
          {:ok, remote_records} <- Records.remote(remote),
          {:ok, zone} <- local_zone(binding, remote.name, lock?),
@@ -380,8 +397,19 @@ defmodule YellowDog.Management.CloudDns do
     end
   end
 
+  defp sync_enabled(nil), do: :ok
+
+  defp sync_enabled(id) do
+    if Repo.exists?(from(z in Zone, where: z.id == ^id and z.cloud_sync_paused)),
+      do: {:error, :sync_paused},
+      else: :ok
+  end
+
   defp source(:pull, _binding, nil), do: {:ok, []}
-  defp source(:pull, _binding, zone), do: {:ok, zone["records"]}
+
+  defp source(direction, _binding, zone) when direction in [:pull, :overwrite],
+    do: {:ok, zone["records"]}
+
   defp source(:push, %Binding{baseline: nil}, _zone), do: {:error, :pull_first}
   defp source(:push, _binding, nil), do: {:error, :local_zone_not_found}
 
@@ -394,6 +422,7 @@ defmodule YellowDog.Management.CloudDns do
 
   defp apex(:push, _binding, _remote, _zone), do: {:ok, []}
 
+  defp apex(:overwrite, _binding, remote, _zone), do: Records.apex(remote)
   defp apex(:pull, %Binding{baseline: nil}, remote, _zone), do: Records.apex(remote)
 
   defp apex(:pull, _binding, _remote, zone) do
@@ -402,6 +431,35 @@ defmodule YellowDog.Management.CloudDns do
        zone["records"],
        &(not Records.editable?(zone["name"], {&1["name"], &1["type"]}))
      )}
+  end
+
+  defp review_stamp(%{binding: binding} = context, direction) do
+    {binding.id, binding.remote_id, binding.baseline, binding.provider.updated_at, context.zone,
+     context.remote, direction}
+    |> :erlang.term_to_binary([:deterministic])
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
+  end
+
+  defp review(context, :overwrite) do
+    with {:ok, records} <- overwrite_records(context) do
+      local = context.zone["records"]
+      keys = MapSet.new(records, &{&1["name"], &1["type"]})
+
+      {:ok,
+       %{
+         stamp: review_stamp(context, :overwrite),
+         name: context.zone["name"],
+         zone_id: context.zone["id"],
+         view_id: context.zone["view_id"],
+         revision: context.zone["revision"],
+         local_count: length(local),
+         cloud_count: length(records),
+         removed: length(local -- records),
+         added: length(records -- local),
+         omitted: context.protected |> MapSet.difference(keys) |> Enum.sort()
+       }}
+    end
   end
 
   defp review(context, direction) do
@@ -431,16 +489,9 @@ defmodule YellowDog.Management.CloudDns do
         if state == :same, do: [], else: [%{key: key, local: here, remote: there, state: state}]
       end)
 
-    stamp =
-      {binding.id, binding.remote_id, binding.baseline, binding.provider.updated_at, context.zone,
-       context.remote, direction}
-      |> :erlang.term_to_binary([:deterministic])
-      |> then(&:crypto.hash(:sha256, &1))
-      |> Base.encode16(case: :lower)
-
     {:ok,
      %{
-       stamp: stamp,
+       stamp: review_stamp(context, direction),
        rows: rows,
        name: context.remote.name,
        zone_id: context.zone && context.zone["id"],
@@ -450,6 +501,31 @@ defmodule YellowDog.Management.CloudDns do
          direction == :push and
            Enum.any?(rows, &(&1.state in [:cloud_change, :conflict, :mirror]))
      }}
+  end
+
+  # A reviewed replacement never merges local changes or reuses the old apex.
+  defp overwrite_records(context) do
+    with {:ok, records} <- Records.to_records(context.remote_records),
+         {:ok, resource} <-
+           ConfigSpec.normalize_resource(%{
+             "schema_version" => 1,
+             "id" => context.zone["id"],
+             "type" => "dns_zone",
+             "version" => 1,
+             "content" => %{"name" => context.zone["name"], "records" => records ++ context.apex}
+           }) do
+      {:ok, resource["content"]["records"]}
+    else
+      {:error, errors} when is_list(errors) -> {:error, :invalid_cloud_zone}
+      error -> error
+    end
+  end
+
+  defp execute(:overwrite, caller, context, _review, _selections) do
+    with {:ok, records} <- overwrite_records(context),
+         {:ok, _zone} <- save_zone(caller, context, records) do
+      save_baseline(context.binding, context.remote_records, [])
+    end
   end
 
   defp execute(:pull, caller, context, review, selections) do

@@ -35,11 +35,19 @@ CustomHooks.DataGridLayout = {
     this.detachStickyHeader();
   },
 };
-CustomHooks.NewZoneDialog = {
+CustomHooks.ZoneSelection = {
+  mounted() {
+    this.el.indeterminate = this.el.getAttribute("aria-checked") === "mixed";
+  },
+  updated() {
+    this.el.indeterminate = this.el.getAttribute("aria-checked") === "mixed";
+  },
+};
+CustomHooks.ZoneDialog = {
   mounted() {
     this.cancel = (event) => {
       event.preventDefault();
-      this.el.querySelector("#zone-cancel").click();
+      this.el.querySelector("[data-zone-cancel]").click();
     };
     this.el.addEventListener("cancel", this.cancel);
     this.el.showModal();

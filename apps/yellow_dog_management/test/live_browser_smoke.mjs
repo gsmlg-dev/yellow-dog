@@ -152,10 +152,10 @@ async function runSmoke() {
         confirmNext: decision => { nextDialogDecision = decision; }, dialogHandled: () => nextDialogDecision === null});
     } catch (error) {
       console.error('Data diagnostic', await evaluate(`({path:location.pathname,
-        errors:Array.from(document.querySelectorAll('#zone-assignment-error, #dns-view-error, #dns-acl-error, #ip-database-error, #flash-error')).map(element=>element.textContent),
-        contentDirty:document.querySelector('#zone-form')?.dataset.editorDirty,
+        errors:Array.from(document.querySelectorAll('#zone-settings-error, #record-error, #record-validation-errors, #zone-sync-preview [role=alert], #zone-assignment-error, #dns-view-error, #dns-acl-error, #ip-database-error, #flash-error')).map(element=>element.textContent),
+        contentDirty:document.querySelector('#zone-settings-form, #record-form, #zone-form')?.dataset.editorDirty,
         assignmentDirty:document.querySelector('#zone-assignments-form')?.dataset.editorDirty,
-        address:document.querySelector('#zone-form [name$="[address]"]')?.value})`));
+        address:document.querySelector('#record-form [name$="[address]"]')?.value})`));
       if (process.env.MANAGEMENT_SCREENSHOT_PREFIX && !await evaluate(`!!document.querySelector('#worker-bootstrap')`)) {
         const screenshot=await cdp('Page.captureScreenshot',{format:'png'});
         await writeFile(`${process.env.MANAGEMENT_SCREENSHOT_PREFIX}-data-failure.png`,Buffer.from(screenshot.data,'base64'));
@@ -298,7 +298,8 @@ async function runSmoke() {
   await navigate('/management/zones');
   assert.match(await evaluate('document.body.innerText'), /live\.test\./);
   await navigate(`/management/zones/${zone.id}/edit`);
-  assert.equal(await evaluate('document.querySelector("#zone-name").value'), 'live.test.');
+  assert.equal(await evaluate('!!document.querySelector("#zone-settings-form") && !document.querySelector("#zone-form")'), true);
+  assert.match(await evaluate('document.querySelector("#zone-workflow").innerText'), /Zone settings · live\.test\./);
   await evaluate(`document.querySelector('a[href="/management/zones/new"]').click()`);
   await until(() => evaluate('location.pathname === "/management/zones/new" && document.querySelector("#zone-name").value === ""'), 'Phoenix New Zone navigation did not reset the edited identity');
   assert.equal((await api('/zones')).length, 1, 'New navigation must not mutate the draft');

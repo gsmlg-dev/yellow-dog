@@ -151,7 +151,7 @@ defmodule YellowDog.Management.ZonesLiveTest do
     assert render(view) =~ "Zone draft saved"
     assert [zone] = Domain.list_zones()
     {:ok, fresh, _} = live(build_conn(), "/management/zones/#{zone["id"]}/edit")
-    assert has_element?(fresh, "#zone-name[value='accepted.test.']")
+    assert has_element?(fresh, "h2", "accepted.test.")
   end
 
   test "pipelined Zone edits accept changed fields without replaying a retired draft", %{
@@ -232,11 +232,10 @@ defmodule YellowDog.Management.ZonesLiveTest do
              )
     end
 
-    changed = fields(zone)
-    soa_index = Enum.find_index(zone["records"], &(&1["type"] == "SOA")) |> to_string()
-    changed = put_in(changed, ["records", soa_index, "data", "serial"], 2)
-    view |> form("#zone-form", zone: changed) |> render_submit()
-    click_event(view, "confirm_zone", %{"id" => zone["id"]})
+    {:ok, records, _} = live(conn, record_path(zone, "SOA"))
+    records |> form("#record-form", record: %{data: %{serial: "2"}}) |> render_submit()
+    {:ok, versions, _} = live(conn, "/management/zones/#{zone["id"]}/versions")
+    click_event(versions, "confirm_zone", %{"id" => zone["id"]})
     assert length(Domain.list_versions(zone["id"])) == 2
 
     assert Enum.all?(
@@ -250,8 +249,8 @@ defmodule YellowDog.Management.ZonesLiveTest do
     assert Domain.list_assignments(a["worker_id"]) == []
     assert length(Domain.list_assignments(b["worker_id"])) == 1
     {:ok, fresh, _} = live(build_conn(), "/management/zones/#{zone["id"]}/edit")
-    refute has_element?(fresh, "fieldset[data-worker-id='#{a["worker_id"]}']")
-    assert has_element?(fresh, "fieldset[data-worker-id='#{b["worker_id"]}']")
+    refute has_element?(fresh, "#zone-worker-options input[value='#{a["worker_id"]}'][checked]")
+    assert has_element?(fresh, "#zone-worker-options input[value='#{b["worker_id"]}'][checked]")
   end
 
   test "stale assignment submissions retain their input and cannot erase another editor", %{
@@ -319,19 +318,11 @@ defmodule YellowDog.Management.ZonesLiveTest do
     [zone] = Domain.list_zones()
     assert Domain.list_workers() == []
     assert_patch(view, "/management/zones/#{zone["id"]}/edit")
-    assert has_element?(view, "#zone-name[value='example.test.']")
-
-    edited =
-      update_in(zone, ["records"], fn records ->
-        Enum.map(records, fn record ->
-          if record["type"] == "A",
-            do: put_in(record, ["data", "address"], "192.0.2.20"),
-            else: record
-        end)
-      end)
-
-    view |> form("#zone-form", zone: fields(edited)) |> render_submit()
-    assert_patch(view, "/management/zones/#{zone["id"]}/edit")
+    assert has_element?(view, "h2", "example.test.")
+    refute has_element?(view, "#zone-form")
+    {:ok, records, _} = live(conn, record_path(zone, "A"))
+    records |> form("#record-form", record: %{data: %{address: "192.0.2.20"}}) |> render_submit()
+    assert_patch(records, "/management/zones/#{zone["id"]}/records")
     assert {:ok, saved} = Domain.get_zone(zone["id"])
     assert saved["revision"] == 2
     assert Enum.any?(saved["records"], &(&1["data"]["address"] == "192.0.2.20"))
@@ -356,30 +347,26 @@ defmodule YellowDog.Management.ZonesLiveTest do
 
   test "confirmation is immutable and idempotent across draft edits", %{conn: conn} do
     zone = mutate("create_zone", DomainFixtures.zone())
-    {:ok, view, _html} = live(conn, "/management/zones/#{zone["id"]}/edit")
-    view |> element("button[phx-click='confirm_zone']") |> render_click()
-    view |> element("button[phx-click='confirm_zone']") |> render_click()
+    path = "/management/zones/#{zone["id"]}/versions"
+    {:ok, view, _html} = live(conn, path)
+    view |> element("#zone-confirm-version") |> render_click()
+    view |> element("#zone-confirm-version") |> render_click()
     [version] = Domain.list_versions(zone["id"])
     assert has_element?(view, "#zone-versions", version["digest"])
 
-    edited =
-      update_in(zone, ["records"], fn records -> Enum.map(records, &Map.put(&1, "ttl", 600)) end)
-
-    view |> form("#zone-form", zone: fields(edited)) |> render_submit()
-    assert_patch(view, "/management/zones/#{zone["id"]}/edit")
+    {:ok, records, _} = live(conn, record_path(zone, "A"))
+    records |> form("#record-form", record: %{ttl: "600"}) |> render_submit()
+    assert_patch(records, "/management/zones/#{zone["id"]}/records")
     assert Domain.list_versions(zone["id"]) == [version]
-    view |> element("button[phx-click='confirm_zone']") |> render_click()
+    {:ok, fresh, _} = live(conn, path)
+    fresh |> element("#zone-confirm-version") |> render_click()
     assert [^version, %{"source_revision" => 2}] = Domain.list_versions(zone["id"])
   end
 
   test "invalid records and stale revision never overwrite the draft", %{conn: conn} do
     zone = mutate("create_zone", DomainFixtures.zone())
-    {:ok, view, _html} = live(conn, "/management/zones/#{zone["id"]}/edit")
-
-    invalid =
-      update_in(zone, ["records"], fn records -> Enum.map(records, &Map.put(&1, "ttl", -1)) end)
-
-    html = view |> form("#zone-form", zone: fields(invalid)) |> render_submit()
+    {:ok, view, _html} = live(conn, record_path(zone, "A"))
+    html = view |> form("#record-form", record: %{ttl: "-1"}) |> render_submit()
     assert html =~ "validation failed"
     assert {:ok, ^zone} = Domain.get_zone(zone["id"])
 
@@ -389,7 +376,7 @@ defmodule YellowDog.Management.ZonesLiveTest do
         Map.merge(DomainFixtures.zone(), %{"id" => zone["id"], "expected_revision" => 1})
       )
 
-    html = view |> form("#zone-form", zone: fields(zone)) |> render_submit()
+    html = view |> form("#record-form", record: %{ttl: "300"}) |> render_submit()
     assert html =~ "revision"
     assert {:ok, ^concurrent} = Domain.get_zone(zone["id"])
   end
@@ -483,11 +470,8 @@ defmodule YellowDog.Management.ZonesLiveTest do
   test "refresh retains filters and unsaved editor state and never advances its CAS revision",
        %{conn: conn} do
     zone = mutate("create_zone", DomainFixtures.zone())
-    {:ok, view, _html} = live(conn, "/management/zones/#{zone["id"]}/edit")
-    filter(view, "EXAMPLE")
-    pending = put_in(zone, ["name"], "unsaved.test.")
-    view |> form("#zone-form", zone: fields(pending)) |> render_change()
-    view |> element("button[phx-click='add_record']") |> render_click()
+    {:ok, view, _html} = live(conn, "/management/zones/#{zone["id"]}/edit?search=EXAMPLE")
+    view |> form("#zone-settings-form", settings: %{default_ttl: "120"}) |> render_change()
 
     changed =
       mutate(
@@ -503,21 +487,22 @@ defmodule YellowDog.Management.ZonesLiveTest do
     before_refresh = snapshot()
 
     view |> element("#zone-refresh") |> render_click()
-    assert has_element?(view, "#zone-name[value='unsaved.test.']")
-    assert has_element?(view, "#zone-record-3")
-    assert has_element?(view, "#zone-filter[value='EXAMPLE']")
-    assert has_element?(view, "#zone-count[data-displayed='2'][data-total='2']")
-    assert has_element?(view, "#zone-versions", version["digest"])
-    assert render(view) =~ "Draft revision 1"
+    assert has_element?(view, "#zone-default-ttl[value='120']")
+    assert has_element?(view, "a[href='/management/zones?search=EXAMPLE']", "Cancel")
     refute has_element?(view, "#zones-table")
+    assert {:ok, catalog, _} = live(conn, "/management/zones?search=EXAMPLE")
+    assert has_element?(catalog, "#zone-count[data-displayed='2'][data-total='2']")
+    {:ok, history, _} = live(conn, "/management/zones/#{zone["id"]}/versions")
+    assert has_element?(history, "#zone-versions", version["digest"])
     assert snapshot() == before_refresh
 
     click_event(view, "confirm_zone", %{"id" => zone["id"]})
     assert snapshot() == before_refresh
-    assert render(view) =~ "Save or explicitly discard"
+    view |> form("#zone-settings-form") |> render_submit()
+    assert has_element?(view, "#zone-settings-error", "changed")
     assert Domain.list_versions(zone["id"]) == [version]
     assert {:ok, ^changed} = Domain.get_zone(zone["id"])
-    assert has_element?(view, "#zone-name[value='unsaved.test.']")
+    assert has_element?(view, "#zone-default-ttl[value='120']")
   end
 
   test "refresh updates filtered list and clears an editor only when its draft disappeared",
@@ -633,7 +618,7 @@ defmodule YellowDog.Management.ZonesLiveTest do
     {:ok, view, _html} = live(conn, "/management/zones/#{zone["id"]}/edit")
 
     view
-    |> form("#zone-form", zone: fields(put_in(zone, ["name"], "unsaved.test.")))
+    |> form("#zone-settings-form", settings: %{default_ttl: "120"})
     |> render_change()
 
     concurrent =
@@ -652,7 +637,7 @@ defmodule YellowDog.Management.ZonesLiveTest do
     assert snapshot() == before_confirm
     view |> element("#zone-delete-confirm") |> render_click()
     assert_rejected_command(before_confirm, "delete_zone")
-    assert has_element?(view, "#zone-name[value='unsaved.test.']")
+    assert has_element?(view, "#zone-default-ttl[value='120']")
     assert has_element?(view, "#zone-delete-confirmation[data-revision='1']")
     assert {:ok, ^concurrent} = Domain.get_zone(zone["id"])
   end
@@ -768,7 +753,7 @@ defmodule YellowDog.Management.ZonesLiveTest do
       {:ok, view, _html} =
         live(conn, "#{base}/#{zone["id"]}/edit?#{query}&zone_id=#{other["id"]}")
 
-      assert has_element?(view, "#zone-name[value='example.test.']")
+      assert has_element?(view, "h2", "example.test.")
       assert has_element?(view, "a[href='#{base}']", "Cancel")
       assert {Domain.list_workers(), Domain.list_zones(), Domain.list_audit()} == before_visit
     end
@@ -792,6 +777,11 @@ defmodule YellowDog.Management.ZonesLiveTest do
       assert {:error, {:live_redirect, %{to: "/server"}}} = live(conn, path)
       assert {Domain.list_workers(), Domain.list_zones(), Domain.list_audit()} == before_visit
     end
+  end
+
+  defp record_path(zone, type) do
+    index = Enum.find_index(zone["records"], &(&1["type"] == type))
+    "/management/zones/#{zone["id"]}/records/#{index}/edit"
   end
 
   defp fields(zone) do

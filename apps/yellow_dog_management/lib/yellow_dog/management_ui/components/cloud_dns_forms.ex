@@ -242,10 +242,10 @@ defmodule YellowDog.ManagementUI.CloudDnsForms do
     form("Create cloud zone from local zone", fields, %{})
   end
 
-  defp provider_options(providers),
+  def provider_options(providers),
     do: Enum.map(providers, &{"#{&1.name} · #{Provider.label(&1.kind)}", &1.id})
 
-  defp zone_options(zones) do
+  def zone_options(zones) do
     name_counts = Enum.frequencies_by(zones, & &1.name)
 
     Enum.map(zones, fn %{id: id, name: name} ->

@@ -38,13 +38,14 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
     assert snapshot() == before_read
   end
 
-  test "a valid stored Zone opens with Save enabled without writing", %{conn: conn} do
+  test "a saved Zone opens settings with no record inputs or writes", %{conn: conn} do
     zone = mutate("create_zone", DomainFixtures.zone())
     before_read = snapshot()
     {:ok, view, _html} = live(conn, edit_path(zone))
-    assert has_element?(view, "#zone-save")
-    refute has_element?(view, "#zone-save[disabled]")
-    refute has_element?(view, "#zone-validation-errors")
+    assert has_element?(view, "#zone-settings-save")
+    refute has_element?(view, "#zone-settings-save[disabled]")
+    refute has_element?(view, "#zone-form")
+    refute has_element?(view, "#zone-record-0")
     assert snapshot() == before_read
   end
 
@@ -53,9 +54,9 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
     before_read = snapshot()
 
     for failure <- ~w(apex address ttl soa outside_owner duplicate_soa)a do
-      candidate = invalid_candidate(zone, failure)
+      candidate = invalid_candidate(DomainFixtures.zone(), failure)
       {:error, errors} = normalize(candidate)
-      {:ok, view, _html} = live(conn, edit_path(zone))
+      view = new_zone_form(conn)
 
       if failure == :duplicate_soa do
         view |> element("button[phx-click='add_record']") |> render_click()
@@ -116,7 +117,7 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
     zone = mutate("create_zone", DomainFixtures.zone())
 
     candidate =
-      zone
+      DomainFixtures.zone()
       |> Map.put("name", "EXAMPLE.TEST")
       |> update_in(["records"], fn records ->
         Enum.map(records, fn record ->
@@ -127,7 +128,7 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
       end)
 
     before_read = snapshot()
-    {:ok, view, _html} = live(conn, edit_path(zone))
+    view = new_zone_form(conn)
     change(view, candidate)
     view |> element("button[phx-click='add_record']") |> render_click()
     assert has_element?(view, "#zone-save[disabled]")
@@ -167,8 +168,8 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
   } do
     zone = mutate("create_zone", DomainFixtures.zone())
     before_read = snapshot()
-    {:ok, view, _html} = live(conn, edit_path(zone))
-    change(view, invalid_candidate(zone, :address))
+    view = new_zone_form(conn)
+    change(view, invalid_candidate(DomainFixtures.zone(), :address))
     assert has_element?(view, "#zone-validation-errors[role='alert']")
     view |> element("a", "Cancel") |> render_click()
     assert_patch(view, "/management/zones")
@@ -177,6 +178,7 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
     assert_patch(view, "/management/zones/new")
     assert has_element?(view, "#zone-name[value='']")
     assert has_element?(view, "#zone-save[disabled]")
+    assert {:ok, ^zone} = Domain.get_zone(zone["id"])
     assert snapshot() == before_read
   end
 
@@ -185,14 +187,15 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
   } do
     zone = mutate("create_zone", DomainFixtures.zone())
 
-    for {path, operation} <- [
-          {"/management/zones/new", "create_zone"},
-          {edit_path(zone), "update_zone"}
+    candidate = invalid_candidate(zone, :address)
+
+    for {path, operation, input} <- [
+          {"/management/zones/new", "create_zone", %{"zone" => fields(candidate)}},
+          {record_path(zone), "update_zone", %{"record" => address(candidate)}}
         ] do
       before_submit = snapshot()
-      candidate = invalid_candidate(zone, :address)
       {:ok, view, _html} = live(conn, path)
-      render_submit(view, "save", %{"zone" => fields(candidate), "_submission" => intent(view)})
+      render_submit(view, "save", Map.put(input, "_submission", intent(view)))
       after_submit = snapshot()
 
       assert Map.drop(after_submit, [:audit, :idempotency]) ==
@@ -216,9 +219,9 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
 
     candidate = change_address(zone, "192.0.2.77")
     before_change = snapshot()
-    {:ok, view, _html} = live(conn, edit_path(zone))
-    change(view, candidate)
-    refute has_element?(view, "#zone-save[disabled]")
+    {:ok, view, _html} = live(conn, record_path(zone))
+    view |> form("#record-form", record: address(candidate)) |> render_change()
+    refute has_element?(view, "#record-save[disabled]")
     assert snapshot() == before_change
 
     concurrent =
@@ -236,16 +239,17 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
       })
 
     before_refresh = snapshot()
-    view |> element("#zone-refresh") |> render_click()
+    {:ok, versions, _} = live(conn, "/management/zones/#{zone["id"]}/versions")
+    versions |> element("#zone-refresh") |> render_click()
     assert has_element?(view, "input[value='192.0.2.77']")
-    assert has_element?(view, "#zone-versions", second_version["digest"])
+    assert has_element?(versions, "#zone-versions", second_version["digest"])
     assert render(view) =~ "Draft revision #{zone["revision"]}"
     assert snapshot() == before_refresh
-    change(view, candidate)
+    view |> form("#record-form", record: address(candidate)) |> render_change()
     assert snapshot() == before_refresh
 
     assert render_submit(view, "save", %{
-             "zone" => fields(candidate),
+             "record" => address(candidate),
              "_submission" => intent(view)
            }) =~
              "revision"
@@ -274,13 +278,20 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
     candidate = change_address(zone, "192.0.2.77")
     {:ok, expected} = normalize(candidate)
     before_read = snapshot()
-    {:ok, view, _html} = live(conn, edit_path(zone))
-    change(view, candidate)
+    {:ok, view, _html} = live(conn, record_path(zone))
+
+    view
+    |> form("#record-form", record: address(invalid_candidate(zone, :address)))
+    |> render_change()
+
+    assert has_element?(view, "#record-validation-errors[role=alert]")
+    assert has_element?(view, "#record-save[disabled]")
+    view |> form("#record-form", record: address(candidate)) |> render_change()
     assert snapshot() == before_read
-    refute has_element?(view, "#zone-validation-errors")
-    refute has_element?(view, "#zone-save[disabled]")
-    view |> form("#zone-form", zone: fields(candidate)) |> render_submit()
-    assert_patch(view, edit_path(zone))
+    refute has_element?(view, "#record-validation-errors")
+    refute has_element?(view, "#record-save[disabled]")
+    view |> form("#record-form", record: address(candidate)) |> render_submit()
+    assert_patch(view, "/management/zones/#{zone["id"]}/records")
     assert {:ok, saved} = Domain.get_zone(zone["id"])
     assert saved["revision"] == zone["revision"] + 1
     assert {:ok, canonical_saved} = normalize(saved)
@@ -295,12 +306,25 @@ defmodule YellowDog.Management.ZoneValidationLiveTest do
     end
   end
 
+  defp new_zone_form(conn) do
+    {:ok, view, _} = live(conn, "/management/zones/new")
+    view |> element("button[phx-click='add_record']") |> render_click()
+    view
+  end
+
+  defp address(zone), do: Enum.find(zone["records"], &(&1["type"] == "A"))
+
+  defp record_path(zone) do
+    index = Enum.find_index(zone["records"], &(&1["type"] == "A"))
+    "/management/zones/#{zone["id"]}/records/#{index}/edit"
+  end
+
   defp intent(view) do
     [token] =
       view
       |> render()
       |> LazyHTML.from_document()
-      |> LazyHTML.query("#zone-form input[name='_submission']")
+      |> LazyHTML.query("#submission-intent")
       |> LazyHTML.attribute("value")
 
     token

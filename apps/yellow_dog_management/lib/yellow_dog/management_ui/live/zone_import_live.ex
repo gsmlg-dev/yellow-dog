@@ -450,9 +450,13 @@ defmodule YellowDog.ManagementUI.ZoneImportLive do
             <p>{@imported_zone["name"]}, draft revision {@imported_zone["revision"]}</p>
             <p>No version was confirmed or applied. Review the draft before confirming it.</p>
             <.link
-              navigate={"#{@base_path}/#{@imported_zone["id"]}/edit"}
+              navigate={"#{@base_path}/#{@imported_zone["id"]}/records"}
               class="btn btn-primary"
-            >Edit Zone Draft</.link>
+            >Review records</.link>
+            <.link
+              navigate={"#{@base_path}/#{@imported_zone["id"]}/edit"}
+              class="btn btn-ghost"
+            >Zone settings</.link>
           </div>
         </.card>
       </div>

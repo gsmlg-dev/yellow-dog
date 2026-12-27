@@ -460,6 +460,7 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
   defp message(:confirm_local_version),
     do: "Confirm the current draft in the Zone Versions tab before pushing."
 
+  defp message(:sync_paused), do: "Cloud sync is paused. Enable it in Zone settings."
   defp message(:local_zone_not_found), do: "The local zone no longer exists."
   defp message(:zone_name_mismatch), do: "The local and cloud zone names differ."
 
@@ -514,8 +515,9 @@ defmodule YellowDog.ManagementUI.CloudDnsLive do
     <Layouts.app caller={@caller} flash={@flash} current_path={@current_path}>
       <h1>{if @zone, do: "#{@zone["name"]} · Cloud Sync", else: @page_title}</h1>
       <.link navigate={if @zone, do: "#{@base_path}/#{@zone["id"]}/edit", else: @base_path}>
-        {if @zone, do: "Back to Zone", else: "Back to Zones"}
+        {if @zone, do: "Zone settings", else: "Back to Zones"}
       </.link>
+      <.link :if={@zone} navigate={"#{@base_path}/#{@zone["id"]}/records"}>Records</.link>
       <CloudDnsForms.zone_type_links :if={@live_action == :new && !@scoped?} cloud?={true} />
       <p :if={@scoped? && @remote_zones == :loading} role="status">Loading cloud zones…</p>
       <p :if={@scoped? && @remote_zones == {:ok, []}} role="status">No cloud zones found.</p>

@@ -132,18 +132,18 @@ async function databaseSnapshot() {
   return snapshot;
 }
 
-async function zoneFormValues() {
-  return evaluate(`Object.fromEntries(Array.from(document.querySelector('#zone-form').elements)
-    .filter(input => input.name.startsWith('zone[')).map(input => [input.name, input.value]))`);
+async function formValues(form) {
+  return evaluate(`Object.fromEntries(Array.from(document.querySelector('#${form}-form').elements)
+    .filter(input => input.name.startsWith('${form}[')).map(input => [input.name, input.value]))`);
 }
 
-async function validateZoneField(name, value) {
+async function validateField(form, name, value) {
   await action('validate', `(() => {
-    const input = document.querySelector('#zone-form').elements.namedItem(${JSON.stringify(name)});
+    const input = document.querySelector('#${form}-form').elements.namedItem(${JSON.stringify(name)});
     input.value = ${JSON.stringify(value)};
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  assert.equal((await zoneFormValues())[name], value, 'Validation discarded the entered field');
+  assert.equal((await formValues(form))[name], value, 'Validation discarded the entered field');
 }
 
 async function zoneValidation(evidence, viewport) {
@@ -152,23 +152,33 @@ async function zoneValidation(evidence, viewport) {
   const beforeVersions = await api(`/zones/${zoneId}/versions`);
   const beforeExport = await download('#record-export-bind', 'export_bind');
   const eventStart = events.length;
-  const editorPath = `/management/zones/${zoneId}/edit`;
-  await navigate(editorPath, '#zone-form');
-  const initial = await zoneFormValues();
+  const zonePath = `/management/zones/${zoneId}`;
+  await navigate(`${zonePath}/edit`, '#zone-settings-form');
+  assert.equal(await evaluate(`!!document.querySelector('#zone-form, #record-form, [name^="zone[records]"]')`), false);
+  await navigate('/management/zones/new', '#zone-form');
+  const records = ['SOA','NS','A'].map(type => draft.records.find(record => record.type === type));
+  await click('#zone-form button[phx-click="add_record"]', 'add_record');
+  await action('validate', `(() => {
+    const form = document.querySelector('#zone-form');
+    form.elements.namedItem('zone[name]').value = ${JSON.stringify(draft.name)};
+    ${JSON.stringify(records)}.forEach((record,i) => {
+      for (const key of ['name','ttl']) form.elements.namedItem('zone[records]['+i+']['+key+']').value = record[key];
+      for (const [key,value] of Object.entries(record.data)) form.elements.namedItem('zone[records]['+i+'][data]['+key+']').value = value;
+    });
+    form.elements.namedItem('zone[name]').dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
+  const initial = await formValues('zone');
   assert.equal(await evaluate('document.querySelector("#zone-save").disabled'), false);
   assert.equal(await evaluate('document.querySelector("#zone-validation-errors") === null'), true);
-  const addressOrdinal = draft.records.findIndex(record => record.type === 'A');
-  const soaOrdinal = draft.records.findIndex(record => record.type === 'SOA');
-  assert.ok(addressOrdinal >= 0 && soaOrdinal >= 0);
   const fields = [
     ['zone[name]', 'invalid..example.test.', /name/i],
-    [`zone[records][${addressOrdinal}][data][address]`, '999.0.2.1', /address/i],
-    [`zone[records][${addressOrdinal}][ttl]`, '-1', /ttl/i],
-    [`zone[records][${soaOrdinal}][data][serial]`, '-1', /serial/i],
-    [`zone[records][${addressOrdinal}][name]`, 'outside.example.invalid.', /name/i],
+    ['zone[records][2][data][address]', '999.0.2.1', /address/i],
+    ['zone[records][2][ttl]', '-1', /ttl/i],
+    ['zone[records][0][data][serial]', '-1', /serial/i],
+    ['zone[records][2][name]', 'outside.example.invalid.', /name/i],
   ];
   for (const [name, invalid, fieldPattern] of fields) {
-    await validateZoneField(name, invalid);
+    await validateField('zone', name, invalid);
     assert.equal(await evaluate('document.querySelector("#zone-save").disabled'), true, 'Invalid candidate left Save enabled');
     const error = await evaluate('document.querySelector("#zone-validation-errors[role=alert]")?.textContent');
     assert.ok(error, 'Invalid candidate has no accessible validation message');
@@ -181,26 +191,48 @@ async function zoneValidation(evidence, viewport) {
       const screenshot = await cdp('Page.captureScreenshot', { format: 'png' });
       await writeFile(`${evidencePath}.${verifyOnly ? 'restart' : 'initial'}.zone-validation.${viewport.width}.png`, Buffer.from(screenshot.data, 'base64'));
     }
-    await validateZoneField(name, initial[name]);
+    await validateField('zone', name, initial[name]);
     assert.equal(await evaluate('document.querySelector("#zone-validation-errors") === null'), true, 'Corrected candidate retained validation errors');
     assert.equal(await evaluate('document.querySelector("#zone-save").disabled'), false, 'Corrected candidate left Save disabled');
   }
   await click('#zone-form button[phx-click="add_record"]', 'add_record');
-  assert.ok(await evaluate(`!!document.querySelector('#zone-record-${draft.records.length}')`));
+  assert.ok(await evaluate(`!!document.querySelector('#zone-record-${records.length}')`));
   assert.equal(await evaluate('document.querySelector("#zone-save").disabled'), true, 'Blank A record must invalidate the candidate');
   assert.ok(await evaluate('document.querySelector("#zone-validation-errors[role=alert]")?.textContent'));
-  await click(`#zone-record-${draft.records.length} button[phx-click="remove_record"]`, 'remove_record');
+  await click(`#zone-record-${records.length} button[phx-click="remove_record"]`, 'remove_record');
   assert.equal(await evaluate('document.querySelector("#zone-validation-errors") === null'), true);
   assert.equal(await evaluate('document.querySelector("#zone-save").disabled'), false);
-  assert.deepEqual(await zoneFormValues(), initial, 'Removing the blank record changed existing form fields');
-  const pendingTtl = `zone[records][${addressOrdinal}][ttl]`;
-  await validateZoneField(pendingTtl, String(Number(initial[pendingTtl]) + 1));
-  assert.equal(await evaluate('document.querySelector("#zone-save").disabled'), false);
-  await click('#zone-form a[href="/management/zones"]', 'live_patch');
+  assert.deepEqual(await formValues('zone'), initial, 'Removing the blank record changed existing form fields');
+  nextDialogDecision = true;
+  await click('#zone-cancel', 'live_patch');
   await until(() => evaluate('location.pathname === "/management/zones" && !!document.querySelector("#zones-table")'), 'Zone Cancel did not return to the catalog');
-  await click(`#zone-${zoneId} a[href="${editorPath}"]`, 'live_patch');
-  await until(() => evaluate(`location.pathname === ${JSON.stringify(editorPath)} && !!document.querySelector('#zone-form')`), 'Zone editor did not reopen');
-  assert.deepEqual(await zoneFormValues(), initial, 'Cancel/reopen retained an unsaved edit');
+  assert.equal(nextDialogDecision, null);
+
+  for (const [type,name,invalid,pattern] of [
+    ['SOA','record[data][serial]','-1',/serial/i],
+    ['A','record[data][address]','999.0.2.1',/address/i],
+    ['A','record[ttl]','-1',/ttl/i],
+    ['A','record[name]','outside.example.invalid.',/name/i],
+  ]) {
+    const index = draft.records.findIndex(record => record.type === type);
+    const editorPath = `${zonePath}/records/${index}/edit`;
+    await navigate(editorPath, '#record-form');
+    const saved = await formValues('record');
+    await validateField('record', name, invalid);
+    assert.equal(await evaluate('document.querySelector("#record-save").disabled'), true);
+    assert.match(await evaluate('document.querySelector("#record-validation-errors[role=alert]").textContent'), pattern);
+    await evaluate('document.querySelector("#record-save").click()');
+    await validateField('record', name, saved[name]);
+    assert.equal(await evaluate('document.querySelector("#record-validation-errors") === null'), true);
+    await validateField('record', 'record[ttl]', String(Number(saved['record[ttl]']) + 1));
+    assert.equal(await evaluate('document.querySelector("#record-save").disabled'), false);
+    nextDialogDecision = true;
+    await click('#record-form a', 'live_patch');
+    assert.equal(nextDialogDecision, null);
+    await click(`#record-${index} a[title="Edit record"]`, 'live_patch');
+    await until(() => evaluate(`location.pathname === ${JSON.stringify(editorPath)} && !!document.querySelector('#record-form')`), 'Record editor did not reopen');
+    assert.deepEqual(await formValues('record'), saved, 'Cancel/reopen retained an unsaved edit');
+  }
   assert.equal(events.slice(eventStart).filter(item => item.event === 'save').length, 0, 'Read-only validation submitted Save');
   assert.deepEqual(await api('/zones/' + zoneId), draft);
   assert.deepEqual(await api(`/zones/${zoneId}/versions`), beforeVersions);
@@ -325,7 +357,7 @@ try {
     const before = await api('/zones');
     await filter('#zones-filter-form', { 'filter[name]': 'ALPHA' });
     assert.equal(await evaluate('document.querySelectorAll("#zones-table tbody tr").length'), 1);
-    assert.match(await evaluate('document.querySelector("#zone-count").textContent'), /1.*2/);
+    assert.equal(await evaluate('document.querySelector("#zone-count").textContent.replace(/\\s+/g," ").trim()'), '1–1 of 1 · 2 total');
     await click('#zone-refresh', 'refresh');
     assert.equal(await evaluate('document.querySelectorAll("#zones-table tbody tr").length'), 1);
     const zoneCsv = await download('#zone-export', 'export_csv');

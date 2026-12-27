@@ -10,7 +10,8 @@ defmodule YellowDog.Management.CloudDnsTest do
     Domain,
     DomainFixtures,
     IntegrationSettings,
-    Repo
+    Repo,
+    ZoneSettings
   }
 
   @endpoint YellowDog.ManagementUI.Endpoint
@@ -562,6 +563,253 @@ defmodule YellowDog.Management.CloudDnsTest do
 
     assert %{"access_key_id" => "REPLACEMENTKEY", "secret_access_key" => "replacement-secret"} =
              Agent.get(Provider, & &1.last_credentials)
+  end
+
+  test "selected cloud zones replace the whole draft only after confirmation and leave targets pinned",
+       %{caller: caller} do
+    binding = pull(caller, import_binding(caller))
+    {:ok, original} = Domain.get_zone(binding.zone_id)
+    frozen = confirm_zone(original)
+    worker = mutate("create_worker", %{"id" => "pinned", "name" => "Pinned"})
+    service = mutate("put_service", DomainFixtures.service(worker["id"], 1, "stopped"))
+
+    assignment =
+      mutate("assign", %{
+        "worker_id" => worker["id"],
+        "service_id" => service["id"],
+        "resource_version_id" => frozen["id"],
+        "expected_revision" => service["worker_revision"]
+      })
+
+    mutate("confirm_target", %{
+      "worker_id" => worker["id"],
+      "expected_revision" => assignment["worker_revision"]
+    })
+
+    pinned = Domain.get_worker(worker["id"])
+    prepared = Domain.get_target(worker["id"])
+    local = update_zone(original, [record(@a, "192.0.2.89"), record(@new, "192.0.2.77")])
+    unrelated = create_zone("local.example.", [])
+    change_remote(@a, "192.0.2.41")
+    change_remote({@name, "SOA"}, "ns2.example. postmaster.sync.example. 42 3600 600 86400 300")
+    change_remote({@name, "NS"}, "ns2.example.")
+    conn = Phoenix.ConnTest.build_conn()
+    {:ok, view, _} = live(conn, "/management/dns/views/fallback/zones")
+    assert has_element?(view, "#zone-#{local["id"]}", "Amazon Route 53")
+    assert has_element?(view, "#zone-bulk-sync[disabled]")
+    view |> element("#zone-select-all") |> render_click()
+    view |> element("#zone-bulk-sync") |> render_click()
+    assert render_async(view) =~ "This replaces all local draft records"
+    assert has_element?(view, "#zone-sync-skipped", unrelated["name"])
+    assert has_element?(view, "#zone-sync-preview", "1 protected")
+    assert has_element?(view, "#zone-sync-preview details li", "proxy.sync.example. · A")
+    refute has_element?(view, "#zone-sync-confirm[disabled]")
+    assert {:ok, ^local} = Domain.get_zone(binding.zone_id)
+    view |> element("#zone-sync-dialog button[phx-click=cancel_bulk]") |> render_click()
+    assert {:ok, ^local} = Domain.get_zone(binding.zone_id)
+    view |> element("#zone-bulk-sync") |> render_click()
+    render_async(view)
+    view |> element("#zone-sync-confirm") |> render_click()
+    render_async(view)
+    assert render(view) =~ "Updated 1 local zone"
+    assert {:ok, updated} = Domain.get_zone(binding.zone_id)
+    assert updated["revision"] == local["revision"] + 1
+    assert a_records(updated) == Enum.sort([record(@a, "192.0.2.41"), record(@old, "192.0.2.2")])
+    assert Enum.find(updated["records"], &(&1["type"] == "SOA"))["data"]["serial"] == 42
+    assert Enum.find(updated["records"], &(&1["type"] == "NS"))["data"]["host"] == "ns2.example."
+    assert {:ok, ^unrelated} = Domain.get_zone(unrelated["id"])
+    assert Domain.get_worker(worker["id"]) == pinned
+    assert Domain.get_target(worker["id"]) == prepared
+    assert Domain.list_versions(binding.zone_id) == [frozen]
+    assert {:ok, %{rows: []}} = CloudDns.preview(caller, binding.id, :pull)
+    assert writes() == []
+  end
+
+  test "overwrite rejects pending imports, stale local or cloud data and invalid cloud records",
+       %{caller: caller} do
+    pending = import_binding(caller)
+    assert {:error, :local_zone_not_found} = CloudDns.preview(caller, pending.id, :overwrite)
+    binding = pull(caller, pending)
+    {:ok, original} = Domain.get_zone(binding.zone_id)
+    {:ok, preview} = CloudDns.preview(caller, binding.id, :overwrite)
+    local = update_zone(original, [record(@new, "192.0.2.5")])
+
+    assert {:error, :stale_preview} =
+             CloudDns.confirm(caller, binding.id, :overwrite, preview.stamp)
+
+    {:ok, preview} = CloudDns.preview(caller, binding.id, :overwrite)
+    change_remote(@a, "192.0.2.15")
+
+    assert {:error, :stale_preview} =
+             CloudDns.confirm(caller, binding.id, :overwrite, preview.stamp)
+
+    change_remote(@a, "not an address")
+
+    assert {:error, {:invalid_cloud_record, _, "A"}} =
+             CloudDns.preview(caller, binding.id, :overwrite)
+
+    assert {:ok, ^local} = Domain.get_zone(binding.zone_id)
+    assert writes() == []
+  end
+
+  test "settings link a matching inventory item, pause and resume without importing or losing the binding",
+       %{caller: caller} do
+    original = create_zone(@name, [record(@a, "192.0.2.99")])
+    provider = add_provider(caller)
+    Agent.update(Provider, &put_in(&1.zones["ZDUP"], %{name: "unrelated.test.", rrsets: %{}}))
+    conn = Phoenix.ConnTest.build_conn()
+    path = "/management/zones/#{original["id"]}/edit"
+    {:ok, view, _} = live(conn, path)
+    refute has_element?(view, "#zone-cloud-sync[checked]")
+    view |> form("#zone-settings-form", settings: %{cloud_sync: true}) |> render_change()
+    view |> form("#zone-settings-form", settings: %{provider_id: provider.id}) |> render_change()
+    render_async(view)
+    assert has_element?(view, "#zone-cloud-remote option[value='#{@remote_id}']", @name)
+    refute has_element?(view, "#zone-cloud-remote option[value='ZDUP']")
+    view |> form("#zone-settings-form", settings: %{remote_id: @remote_id}) |> render_submit()
+    assert render(view) =~ "Zone settings saved"
+    assert {:ok, [binding]} = CloudDns.list(caller, original["id"])
+    assert is_nil(binding.baseline)
+    audit = Enum.find(Domain.list_audit(), &(&1["operation"] == "save_zone_settings"))
+    assert audit["request"] == %{"mode" => "replace"}
+    assert audit["result"] == %{"zone_ids" => [original["id"]], "worker_ids" => []}
+    assert has_element?(view, "#zone-cloud-sync[checked]")
+    assert {:ok, preview} = CloudDns.preview(caller, binding.id, :overwrite)
+    view |> form("#zone-settings-form", settings: %{cloud_sync: false}) |> render_submit()
+    refute has_element?(view, "#zone-cloud-sync[checked]")
+    refute CloudDns.synced_zone?(caller, original["id"])
+
+    for direction <- [:pull, :push, :overwrite] do
+      assert {:error, :sync_paused} = CloudDns.preview(caller, binding.id, direction)
+    end
+
+    assert {:error, :sync_paused} =
+             CloudDns.confirm(caller, binding.id, :overwrite, preview.stamp)
+
+    {:ok, list, _} = live(conn, "/management/zones")
+    assert has_element?(list, "#zone-#{original["id"]}", "Sync paused")
+    list |> element("#zone-select-all") |> render_click()
+    assert has_element?(list, "#zone-bulk-sync[disabled]")
+    {:ok, fresh, _} = live(conn, path)
+    fresh |> form("#zone-settings-form", settings: %{cloud_sync: true}) |> render_submit()
+    assert CloudDns.synced_zone?(caller, original["id"])
+    assert {:ok, [^binding]} = CloudDns.list(caller, original["id"])
+    assert {:ok, ^original} = Domain.get_zone(original["id"])
+    assert writes() == []
+  end
+
+  test "two sources require an explicit choice and the confirmation belongs to that preview",
+       %{caller: caller} do
+    first = pull(caller, import_binding(caller))
+    {:ok, original} = Domain.get_zone(first.zone_id)
+    other = %{name: @name, name_servers: ["ns.other.test."], rrsets: %{@a => rr("192.0.2.55")}}
+    Agent.update(Provider, &put_in(&1.zones["ZOTHER"], other))
+
+    second =
+      add_binding(caller, %{
+        "mode" => "import",
+        "remote_id" => "ZOTHER",
+        "zone_id" => first.zone_id
+      })
+
+    {:ok, list, _} = live(Phoenix.ConnTest.build_conn(), "/management/zones")
+    list |> element("#zone-select-all") |> render_click()
+    list |> element("#zone-bulk-sync") |> render_click()
+    assert has_element?(list, "#zone-sync-sources select")
+    assert has_element?(list, "#zone-sync-confirm[disabled]")
+
+    choose = fn source ->
+      list
+      |> form("#zone-sync-sources", %{"bindings" => %{first.zone_id => source.id}})
+      |> render_change()
+
+      render_async(list)
+    end
+
+    choose.(first)
+
+    [old_token] =
+      list
+      |> render()
+      |> LazyHTML.from_document()
+      |> LazyHTML.query("#zone-sync-confirm")
+      |> LazyHTML.attribute("phx-value-confirmation")
+
+    choose.(second)
+    refute has_element?(list, "#zone-sync-confirm[disabled]")
+    refute has_element?(list, "#zone-sync-confirm[phx-value-confirmation='#{old_token}']")
+    list |> element("#zone-sync-confirm") |> render_click(%{"confirmation" => old_token})
+    render_async(list)
+    assert {:ok, ^original} = Domain.get_zone(first.zone_id)
+    list |> element("#zone-sync-confirm") |> render_click()
+    render_async(list)
+    assert {:ok, updated} = Domain.get_zone(first.zone_id)
+    assert a_records(updated) == [record(@a, "192.0.2.55")]
+    assert {:ok, %{rows: []}} = CloudDns.preview(caller, second.id, :pull)
+    assert writes() == []
+  end
+
+  test "a batch rechecks each cloud review and identifies the stale zone without overwriting it",
+       %{caller: caller} do
+    first = pull(caller, import_binding(caller))
+    second = create_zone("other.test.", [])
+    new_key = {"www.other.test.", "A"}
+
+    remote = %{
+      name: second["name"],
+      name_servers: ["ns.example."],
+      rrsets: %{new_key => rr("192.0.2.58")}
+    }
+
+    Agent.update(Provider, &put_in(&1.zones["ZOTHER"], remote))
+    add_binding(caller, %{"mode" => "import", "remote_id" => "ZOTHER", "zone_id" => second["id"]})
+    change_remote(@a, "192.0.2.66")
+    {:ok, list, _} = live(Phoenix.ConnTest.build_conn(), "/management/zones")
+    list |> element("#zone-select-all") |> render_click()
+    list |> element("#zone-bulk-sync") |> render_click()
+    render_async(list)
+    assert has_element?(list, "#zone-sync-preview", @name)
+    assert has_element?(list, "#zone-sync-preview", second["name"])
+    newer = update_zone(second, [record(new_key, "192.0.2.100")])
+    list |> element("#zone-sync-confirm") |> render_click()
+    render_async(list)
+    html = render(list)
+    assert html =~ "Updated 1 local zone"
+    assert html =~ "other.test. · Local or cloud data changed"
+    assert {:ok, ^newer} = Domain.get_zone(second["id"])
+    assert {:ok, updated} = Domain.get_zone(first.zone_id)
+    assert record(@a, "192.0.2.66") in updated["records"]
+    assert writes() == []
+  end
+
+  test "a nonmatching cloud source cannot be submitted and non-admin readers only see link status",
+       %{caller: caller} do
+    local = create_zone("unrelated.test.", [])
+    provider = add_provider(caller)
+    {:ok, view, _} = live(Phoenix.ConnTest.build_conn(), "/management/zones/#{local["id"]}/edit")
+    view |> form("#zone-settings-form", settings: %{cloud_sync: true}) |> render_change()
+    view |> form("#zone-settings-form", settings: %{provider_id: provider.id}) |> render_change()
+    assert render_async(view) =~ "No cloud zone matches unrelated.test."
+    refute has_element?(view, "#zone-cloud-remote")
+
+    view
+    |> form("#zone-settings-form")
+    |> render_submit(%{"settings" => %{"remote_id" => @remote_id, "default_ttl" => "400"}})
+
+    assert has_element?(view, "#zone-settings-error", "Choose a matching cloud zone")
+    assert {:ok, []} = CloudDns.list(caller, local["id"])
+    assert ZoneSettings.default_ttl(local["id"]) == 300
+
+    linked = pull(caller, import_binding(caller))
+    reader = %{caller | scopes: ["config:read"]}
+    {:ok, snapshot} = ZoneSettings.load(reader, "fallback", [linked.zone_id])
+    assert snapshot.links == %{linked.zone_id => []}
+    refute snapshot.cloud_admin?
+
+    assert [%{"cloud_linked" => true, "sources" => []}] =
+             ZoneSettings.catalog(reader, [%{"id" => linked.zone_id}])
+
+    assert writes() == []
   end
 
   defp rr(value), do: %{ttl: 300, values: [value], protected: false}

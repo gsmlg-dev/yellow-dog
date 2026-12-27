@@ -26,7 +26,8 @@ defmodule YellowDog.Management.Domain do
     Tasks,
     Worker,
     WorkerConnections,
-    Zone
+    Zone,
+    ZoneSettings
   }
 
   @task_operations ~w(update_task run_task)
@@ -35,7 +36,7 @@ defmodule YellowDog.Management.Domain do
   @dns_view_operations ~w(create_dns_view update_dns_view delete_dns_view)
   @operator_operations ~w(create_dns_view_resource create_forward_zone)
   @target_operations ~w(confirm_target set_service_run_state)
-  @operations ~w(set_worker_enrollment create_worker update_worker create_zone update_zone delete_zone confirm_zone put_service create_service update_service assign unassign set_zone_assignments) ++
+  @operations ~w(set_worker_enrollment create_worker update_worker create_zone update_zone delete_zone confirm_zone put_service create_service update_service assign unassign set_zone_assignments save_zone_settings) ++
                 @operator_operations ++
                 @target_operations ++
                 @task_operations ++
@@ -359,6 +360,13 @@ defmodule YellowDog.Management.Domain do
     end)
   end
 
+  defp operation_source("save_zone_settings", opts) do
+    if match?(%YellowDog.Management.Caller{source: :ui}, opts[:caller]) and
+         opts[:scope] == "data:write",
+       do: :ok,
+       else: {:error, error("forbidden", "Verified UI caller required")}
+  end
+
   # The legacy development route also dispatches by operation name. These
   # provisioning commands are reserved for a local release operator.
   defp operation_source(operation, opts) do
@@ -374,7 +382,13 @@ defmodule YellowDog.Management.Domain do
     end
   end
 
-  defp audit_fields(params, result, opts) do
+  # Record only validated identities and the action, never the cloud selection or settings form.
+  defp audit_fields("save_zone_settings", params, %{"zone_ids" => _} = result, opts) do
+    {Map.take(params, ["mode"]), Map.take(result, ~w(zone_ids worker_ids)),
+     YellowDog.Management.Caller.audit_context(opts[:caller])}
+  end
+
+  defp audit_fields(_operation, params, result, opts) do
     case Keyword.fetch(opts, :caller) do
       {:ok, caller} ->
         {YellowDog.Management.AuditContext.project(params),
@@ -445,7 +459,7 @@ defmodule YellowDog.Management.Domain do
           {:ok, result} ->
             validate_result(result, opts)
             Repo.query!("RELEASE SAVEPOINT management_dispatch")
-            {audit_request, audit_result, context} = audit_fields(params, result, opts)
+            {audit_request, audit_result, context} = audit_fields(operation, params, result, opts)
 
             Repo.insert!(%Audit{
               actor: actor,
@@ -467,7 +481,7 @@ defmodule YellowDog.Management.Domain do
             safe_failure = json_safe(failure)
 
             {audit_request, audit_result, context} =
-              audit_fields(params, %{"error" => safe_failure}, opts)
+              audit_fields(operation, params, %{"error" => safe_failure}, opts)
 
             Repo.insert!(%Audit{
               actor: actor,
@@ -504,6 +518,22 @@ defmodule YellowDog.Management.Domain do
 
   defp dispatch("delete_dns_view", params, _actor, opts),
     do: DnsViews.delete_scoped!(params, opts[:caller])
+
+  defp dispatch("save_zone_settings", params, _actor, opts) do
+    allowed_keys(
+      params,
+      ~w(view_id zone_ids expected_token mode worker_ids expected_worker_revisions settings)
+    )
+
+    workers = ZoneSettings.save!(opts[:caller], params, &confirm_zone_version/1)
+
+    Enum.each(workers, fn worker ->
+      build_plan(worker.id, next_target_revision(worker.id))
+      bump_worker(worker)
+    end)
+
+    %{"zone_ids" => params["zone_ids"], "worker_ids" => Enum.map(workers, & &1.id)}
+  end
 
   defp dispatch(operation, params, actor, _opts), do: dispatch(operation, params, actor)
 
