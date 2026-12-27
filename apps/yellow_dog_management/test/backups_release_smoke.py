@@ -126,6 +126,10 @@ try:
     package = directory / "backups" / backup_id
     manifest = json.loads((package / "manifest.json").read_text())
     assert manifest["row_count"] == sum(manifest["tables"].values())
+    assert manifest["tables"]["public.management_flow_alerts"] == 0
+    assert "Flow Audit incident rows" in manifest["exclusions"]
+    assert manifest["tables"]["public.management_flow_policies"] == 0
+    assert "Flow Audit temporary policies" in manifest["exclusions"]
     assert len(manifest["artifacts"]) == 1
     saved_artifact = package / manifest["artifacts"][0]["path"]
     assert saved_artifact.read_bytes() == database

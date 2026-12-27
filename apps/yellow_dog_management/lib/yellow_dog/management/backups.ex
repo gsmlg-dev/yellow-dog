@@ -11,6 +11,9 @@ defmodule YellowDog.Management.Backups do
     Settings
   }
 
+  @history_table "public.management_flow_alerts"
+  @policy_table "public.management_flow_policies"
+
   def list,
     do:
       Repo.all(from(backup in Backup, order_by: [desc: backup.inserted_at]))
@@ -232,10 +235,16 @@ defmodule YellowDog.Management.Backups do
             quoted_schema = String.replace(schema, "\"", "\"\"")
             quoted_table = String.replace(table, "\"", "\"\"")
 
-            %{rows: [[count]]} =
-              Repo.query!(~s|SELECT count(*) FROM "#{quoted_schema}"."#{quoted_table}"|)
+            name = "#{schema}.#{table}"
 
-            {"#{schema}.#{table}", count}
+            if name in [@history_table, @policy_table] do
+              {name, 0}
+            else
+              %{rows: [[count]]} =
+                Repo.query!(~s|SELECT count(*) FROM "#{quoted_schema}"."#{quoted_table}"|)
+
+              {name, count}
+            end
           end)
 
         env =
@@ -247,6 +256,10 @@ defmodule YellowDog.Management.Backups do
                  "--format=custom",
                  "--no-owner",
                  "--no-privileges",
+                 # Keep the table schema, without extending incident retention
+                 # through a backup package with its own lifetime.
+                 "--exclude-table-data=#{@history_table}",
+                 "--exclude-table-data=#{@policy_table}",
                  "--snapshot=#{snapshot}",
                  "--file",
                  Path.join(staging, "database.dump")
@@ -285,6 +298,8 @@ defmodule YellowDog.Management.Backups do
           "tables" => counts,
           "row_count" => counts |> Map.values() |> Enum.sum(),
           "exclusions" => [
+            "Flow Audit incident rows",
+            "Flow Audit temporary policies",
             "Worker local state",
             "Logger/ETS/socket/process state",
             "deployment credentials",

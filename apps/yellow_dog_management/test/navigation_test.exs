@@ -24,6 +24,7 @@ defmodule YellowDog.ManagementUI.NavigationTest do
      [
        "/server/:server_id/dashboard",
        "/server/:server_id/dns",
+       "/server/:server_id/flow-audit",
        "/server/:server_id/connection",
        "/server/:server_id/services",
        "/server/:server_id/services/new",

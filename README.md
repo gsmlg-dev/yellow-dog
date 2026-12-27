@@ -11,7 +11,13 @@ Phase 1 has exactly two independent business releases:
   GFWList and local domains into raw, Squid, Clash, Switchy and PAC downloads.
 - `yellow_dog_worker`: local TOML or authenticated Management WebSocket target push, durable
   committed snapshots, explicit reload, and DNS over UDP/TCP (authoritative zones, forward
-  zones and optional recursion).
+  zones and optional recursion). Optional [Flow Audit](apps/yellow_dog_worker/README.md#flow-audit)
+  associates NetFlow v9 traffic with static labels, local or OPNsense Kea leases
+  and recent DNS answers. It runs inside the Worker and shows possible DNS
+  bypass, asymmetric uploads and periodic connections in the Management console.
+  [Alert history and notifications](apps/yellow_dog_management/README.md#flow-audit-history)
+  and [operator-confirmed temporary blocks](apps/yellow_dog_management/README.md#manual-response)
+  are independently disabled by default.
 
 Service configuration belongs to Management; network services execute on Worker.
 Netboot and Identity are exclusively Worker capabilities, not Management boot

@@ -708,9 +708,17 @@ defmodule YellowDog.Management.Domain do
     if operation == "create_service" and service != nil,
       do: abort("conflict", "Service instance ID already exists in Worker")
 
-    if type == "dns" and service == nil and
-         Repo.exists?(from(s in Service, where: s.worker_id == ^worker.id and s.type == "dns")) do
-      abort("conflict", "This Worker already has DNS settings. Update the existing settings.")
+    if service && service.type != type,
+      do: abort("invalid_request", "Service type cannot be changed")
+
+    if service == nil and
+         Repo.exists?(from(s in Service, where: s.worker_id == ^worker.id and s.type == ^type)) do
+      label = if type == "dns", do: "DNS", else: "Flow Audit"
+
+      abort(
+        "conflict",
+        "This Worker already has #{label} settings. Update the existing settings."
+      )
     end
 
     service =
@@ -830,10 +838,10 @@ defmodule YellowDog.Management.Domain do
     plan =
       case latest_target(worker.id) do
         nil ->
-          build_plan(worker.id, 1)
+          first_service_plan(worker.id, 1, service)
 
         %Target{revision: revision, plan: %{"services" => []}} ->
-          build_plan(worker.id, revision + 1)
+          first_service_plan(worker.id, revision + 1, service)
 
         %Target{revision: revision, plan: plan} ->
           %{plan | "revision" => revision + 1}
@@ -858,6 +866,14 @@ defmodule YellowDog.Management.Domain do
     plan = unwrap_spec(ConfigSpec.normalize_plan(%{plan | "services" => services}))
     service |> Ecto.Changeset.change(desired_state: state) |> Repo.update!()
     publish_target(worker, plan)
+  end
+
+  # A first start must not implicitly enable a second, unconfirmed service.
+  defp first_service_plan(worker_id, revision, service) do
+    plan = build_plan(worker_id, revision)
+    selected = Enum.find(plan["services"], &(&1["id"] == service.instance_id))
+    resources = Enum.filter(plan["resources"], &(&1["id"] in selected["resources"]))
+    %{plan | "services" => [selected], "resources" => resources}
   end
 
   defp publish_target(worker, plan) do
@@ -1045,7 +1061,7 @@ defmodule YellowDog.Management.Domain do
           "id" => service.instance_id,
           "type" => service.type,
           "desired_state" => service.desired_state,
-          "config" => dns_target_config(service.config, worker_id, views),
+          "config" => target_config(service, worker_id, views),
           "resources" => refs |> Map.get(service.id, []) |> Enum.map(& &1.zone_id) |> Enum.sort()
         }
       end)
@@ -1067,7 +1083,9 @@ defmodule YellowDog.Management.Domain do
     )
   end
 
-  defp dns_target_config(config, worker_id, views) do
+  defp target_config(%Service{type: "flow_audit", config: config}, _, _), do: config
+
+  defp target_config(%Service{type: "dns", config: config}, worker_id, views) do
     forward_zones = ForwardZones.target_zones(worker_id, views)
 
     Map.merge(config, %{
@@ -1222,9 +1240,14 @@ defmodule YellowDog.Management.Domain do
   defp capabilities(params) do
     value = Map.get(params, "expected_capabilities", [])
 
-    if not (is_list(value) and length(value) <= 16 and Enum.all?(value, &(&1 == "dns")) and
+    if not (is_list(value) and length(value) <= 16 and
+              Enum.all?(value, &(&1 in ~w(dns flow_audit))) and
               Enum.uniq(value) == value),
-       do: abort("invalid_capabilities", "Only distinct DNS capability entries are supported")
+       do:
+         abort(
+           "invalid_capabilities",
+           "Only distinct DNS and Flow Audit capabilities are supported"
+         )
 
     value
   end

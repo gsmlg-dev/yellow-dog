@@ -6,11 +6,13 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
   `"report"` re-authenticate through `WorkerConnections.connect/2`. The channel
   pushes `"target"` with `%{"target" => target | nil}` after join, when a newer
   target is confirmed (after re-verifying the credential) and when a report
-  observes a newer revision. Join parameters are never logged.
+  observes a newer revision. Separate `"flow_audit"` events require an applied,
+  running service. Only incident evidence is eligible for opt-in history.
+  Channel payload logging is disabled.
   """
-  use Phoenix.Channel, log_join: false
+  use Phoenix.Channel, log_join: false, log_handle_in: false
   require Logger
-  alias YellowDog.Management.{DnsCertificates, Domain, WorkerConnections}
+  alias YellowDog.Management.{DnsCertificates, Domain, FlowAudit, FlowPolicies, WorkerConnections}
 
   @impl true
   def join(
@@ -25,10 +27,12 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
 
     case join_authenticate(report, socket) do
       {:ok, %{"target" => target}} ->
+        Logger.debug(fn -> "Authenticated Worker channel worker:#{id}" end)
         :ok = Phoenix.PubSub.subscribe(YellowDog.ManagementUI.PubSub, "worker_target:" <> id)
+        :ok = Phoenix.PubSub.subscribe(YellowDog.ManagementUI.PubSub, FlowPolicies.topic(id))
         :ok = DnsCertificates.subscribe()
         send(self(), {:push_target, target})
-        {:ok, assign(socket, :pushed_revision, nil)}
+        {:ok, socket |> assign(:pushed_revision, nil) |> observe(report, target)}
 
       {:error, code} ->
         {:error, %{"code" => code}}
@@ -46,6 +50,25 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
             do: push_target(socket, target),
             else: socket
 
+        socket = observe(socket, report, target)
+
+        if target && is_integer(report["applied_revision"]) do
+          revision = target["revision"]
+          enabled = FlowPolicies.enabled?(target["plan"])
+          # A disabled first revision has no previous rules. Later disabled
+          # revisions need a cleanup check only until the final receipt.
+          cond do
+            enabled ->
+              send(self(), {:flow_policies_changed, socket.assigns.worker_id})
+
+            revision > 1 and socket.assigns[:idle_policy_revision] != revision ->
+              send(self(), {:check_withdrawals, revision})
+
+            true ->
+              :ok
+          end
+        end
+
         {:reply, {:ok, %{}}, socket}
 
       {:error, "unauthorized"} ->
@@ -54,6 +77,29 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
       {:error, code} ->
         {:reply, {:error, %{"code" => code}}, socket}
     end
+  end
+
+  def handle_in("flow_audit", payload, socket) do
+    %{worker_id: id, worker_token: token, flow_report: report} = socket.assigns
+
+    case FlowAudit.accept(id, token.(), report, payload) do
+      :ok -> {:reply, {:ok, %{}}, socket}
+      :unauthorized -> {:stop, :normal, {:error, %{"code" => "unauthorized"}}, socket}
+      :invalid -> {:reply, {:error, %{"code" => "invalid_flow_audit"}}, socket}
+      :unavailable -> {:reply, {:error, %{"code" => "unavailable"}}, socket}
+    end
+  end
+
+  def handle_in("flow_policy_status", payload, socket) do
+    %{worker_id: id, worker_token: token} = socket.assigns
+
+    case FlowPolicies.acknowledge(id, token.(), socket.assigns[:flow_batch], payload) do
+      {:ok, _} -> {:reply, {:ok, %{}}, socket}
+      {:error, :unauthorized} -> {:stop, :normal, {:error, %{"code" => "unauthorized"}}, socket}
+      _ -> {:reply, {:error, %{"code" => "invalid_flow_status"}}, socket}
+    end
+  rescue
+    _ -> {:reply, {:error, %{"code" => "unavailable"}}, socket}
   end
 
   def handle_in(_event, _payload, socket),
@@ -92,7 +138,32 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
     end
   end
 
+  def handle_info({:flow_policies_changed, id}, %{assigns: %{worker_id: id}} = socket) do
+    sync_policies(socket, id, nil)
+  end
+
+  def handle_info({:check_withdrawals, revision}, socket) do
+    sync_policies(socket, socket.assigns.worker_id, revision)
+  end
+
   def handle_info(_message, socket), do: {:noreply, socket}
+
+  defp sync_policies(socket, id, disabled_revision) do
+    case FlowPolicies.dispatch(id, socket.assigns.worker_token.()) do
+      {:ok, wire, scope} ->
+        push(socket, "flow_policies", wire)
+        {:noreply, assign(socket, :flow_batch, scope)}
+
+      :unauthorized ->
+        {:stop, :normal, socket}
+
+      :idle ->
+        {:noreply,
+         socket |> assign(:flow_batch, nil) |> assign(:idle_policy_revision, disabled_revision)}
+    end
+  rescue
+    _ -> {:noreply, assign(socket, :flow_batch, nil)}
+  end
 
   # A crash here would log the join message, which carries the raw token.
   defp join_authenticate(report, socket) do
@@ -115,6 +186,27 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
   end
 
   defp authenticate(_report, _socket), do: {:error, "unauthorized"}
+
+  defp observe(socket, report, target) do
+    match =
+      with %{"revision" => revision, "plan" => plan} <- target,
+           ^revision <- report["applied_revision"],
+           nil <- report["apply_error"],
+           %{"id" => id, "desired_state" => "running"} <-
+             Enum.find(plan["services"], &(&1["type"] == "flow_audit")),
+           "running" <- get_in(report, ["services", id, "state"]) do
+        {revision, id}
+      else
+        _ -> nil
+      end
+
+    if is_nil(match) and
+         (is_tuple(socket.assigns[:flow_report]) or "flow_audit" in report["capabilities"]) do
+      FlowAudit.forget(socket.assigns.worker_id)
+    end
+
+    assign(socket, :flow_report, match)
+  end
 
   defp push_target(socket, target) do
     push_certificates(socket, DnsCertificates.target_ids(target))

@@ -98,10 +98,10 @@ defmodule YellowDog.Management.Queries do
     )
   end
 
-  defp dispatch("service_get", p), do: scoped_service!(p) |> service_projection()
+  defp dispatch("service_get", p), do: scoped_service!(p, :any) |> service_projection()
 
   defp dispatch("service_references", p) do
-    service = scoped_service!(p)
+    service = scoped_service!(p, :any)
 
     zones =
       from(a in Assignment,
@@ -341,14 +341,15 @@ defmodule YellowDog.Management.Queries do
       Repo.one(from(z in Zone, where: z.id == ^id and is_nil(z.deleted_at), select: z.id))
       |> required!()
 
-  defp scoped_service!(p) do
-    Repo.one(
+  defp scoped_service!(p, type \\ :dns) do
+    query =
       from(s in Service,
-        where: s.worker_id == ^p["worker_id"] and s.id == ^p["service_id"] and s.type == "dns",
+        where: s.worker_id == ^p["worker_id"] and s.id == ^p["service_id"],
         select: map(s, @service_fields)
       )
-    )
-    |> required!()
+
+    query = if type == :dns, do: where(query, [s], s.type == "dns"), else: query
+    Repo.one(query) |> required!()
   end
 
   defp required!(nil),

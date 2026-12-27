@@ -145,6 +145,75 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert ServiceManager.status(restored).origin == :snapshot
   end
 
+  test "a running collector sends a separate snapshot and stops reporting on disable", ctx do
+    manager = manager(ctx.tmp_dir)
+    conn = connection(manager)
+    {channel, _, _} = join!()
+    dns = dns_plan()
+    dns_port = get_in(dns, ["services", Access.at(0), "config", "port"])
+    {:ok, socket} = :gen_udp.open(0, ip: {127, 0, 0, 1}, active: false)
+    {:ok, {_, port}} = :inet.sockname(socket)
+    :gen_udp.close(socket)
+
+    audit = %{
+      "id" => "audit",
+      "type" => "flow_audit",
+      "desired_state" => "running",
+      "resources" => [],
+      "config" => %{
+        "listen_address" => "127.0.0.1",
+        "port" => port,
+        "exporter" => "127.0.0.1",
+        "networks" => ["127.0.0.0/8"],
+        "devices" => %{"127.0.0.1" => "desktop"}
+      }
+    }
+
+    plan = update_in(dns["services"], &(&1 ++ [audit]))
+    deliver(conn, channel, target(plan))
+
+    assert_receive {:pushed, ^channel, "report", report}, 3000
+    assert report["capabilities"] == ["dns", "flow_audit"]
+    assert report["services"]["audit"] == %{"state" => "running"}
+    refute Map.has_key?(report, "rows")
+    refute Jason.encode!(report) =~ "desktop"
+
+    assert_receive {:pushed, ^channel, "flow_audit",
+                    %{"version" => 2, "service_id" => "audit", "revision" => 1, "rows" => []}},
+                   1000
+
+    send(conn, {@tag_message, channel, "dns_certificates", %{}})
+
+    assert_receive {:pushed, ^channel, "report", %{"apply_error" => "invalid_dns_certificate"}},
+                   3000
+
+    refute_receive {:pushed, ^channel, "flow_audit", _}
+    certificate = dns_certificate("internal-dns", 1)
+    send(conn, {@tag_message, channel, "dns_certificates", %{"certificates" => [certificate]}})
+    assert_receive {:pushed, ^channel, "report", %{"apply_error" => nil}}, 3000
+    assert_receive {:pushed, ^channel, "flow_audit", %{"revision" => 1}}, 1000
+
+    pid = ServiceManager.status(manager).services["dns-primary"].runtime_pid
+
+    stopped =
+      plan
+      |> Map.put("revision", 2)
+      |> put_in(["services", Access.at(1), "desired_state"], "stopped")
+
+    deliver(conn, channel, target(stopped))
+
+    assert_receive {:pushed, ^channel, "report",
+                    %{
+                      "applied_revision" => 2,
+                      "services" => %{"audit" => %{"state" => "stopped"}}
+                    }},
+                   3000
+
+    refute_receive {:pushed, ^channel, "flow_audit", _}
+    assert ServiceManager.status(manager).services["dns-primary"].runtime_pid == pid
+    assert_dns(dns_port)
+  end
+
   test "stale, invalid and conflicting targets report apply errors without changing snapshots",
        ctx do
     manager = manager(ctx.tmp_dir)
@@ -414,6 +483,39 @@ defmodule YellowDog.Worker.ConnectionTest do
     :gen_tcp.close(socket)
     assert_receive {:upgrade, _}, 5000
     assert_dns(get_in(plan, ["services", Access.at(0), "config", "port"]))
+  end
+
+  test "policy batches are scoped to the live channel and require secure remote delivery", ctx do
+    manager = manager(ctx.tmp_dir)
+    assert {:ok, _} = ServiceManager.submit_plan(manager, empty_plan(1))
+
+    for url <- ["http://management.example", "https://management.example"] do
+      conn = connection(manager, management_url: url)
+      {channel, _, _} = join!()
+
+      wire = %{
+        "worker_id" => "edge-01",
+        "revision" => 1,
+        "rules" => [],
+        "nonce" => "aaaaaaaa-1234-4321-8765-000000000000",
+        "issued_at_ms" => System.system_time(:millisecond)
+      }
+
+      send(conn, {@tag_message, self(), "flow_policies", wire})
+      refute_receive {:pushed, _, "flow_policy_status", _}, 50
+      send(conn, {@tag_message, channel, "flow_policies", wire})
+
+      if String.starts_with?(url, "https") do
+        assert_receive {:pushed, ^channel, "flow_policy_status",
+                        %{"states" => %{}, "clean" => true}},
+                       2_000
+      else
+        refute_receive {:pushed, _, "flow_policy_status", _}, 100
+        refute :sys.get_state(manager).defense
+      end
+
+      :ok = stop_supervised(Connection)
+    end
   end
 
   test "WSS requires a trusted CA and presents optional mutual TLS credentials", ctx do

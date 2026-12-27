@@ -77,6 +77,7 @@ defmodule YellowDog.ManagementUI.Navigation do
        ["server", :server_id, "services", :service_id, "edit"],
        ["server", :server_id, "targets"],
        ["server", :server_id, "targets", :revision],
+       ["server", :server_id, "flow-audit"],
        ["server", :server_id, "dns"]
      ]},
     {:nodes, :config_targets, [["management", "config"]]},
@@ -133,7 +134,7 @@ defmodule YellowDog.ManagementUI.Navigation do
           selection,
           :server,
           :dashboard,
-          "Select a Worker for identity, authentication and connections, DNS instances, desired state, listen addresses and configuration targets."
+          "Select a Worker for identity, authentication and connections, DNS and Flow Audit settings, desired state, listen addresses and configuration targets."
         ),
         available(
           :config_targets,
