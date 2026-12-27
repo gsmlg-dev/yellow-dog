@@ -3,7 +3,7 @@
 See the [final Step 3/4 acceptance report](management-step4-acceptance.md) for the
 rebuilt-source SDK/browser evidence, package hashes and remaining platform limits.
 
-Management serves MCP at `/mcp` inside its Gaoxy/Phoenix release. The supported protocol is **2025-11-25**, exercised by the official TypeScript SDK **1.32.1** pinned in the root npm lockfile. This adapter does not advertise the newer 2026-07-28 lifecycle. Its finite 42-tool contract is shared with [HTTP API v1](management-api-contract.md) through `Operations`, `ApplicationAPI`, and the existing transaction-backed Domain. It creates no additional configuration store or runtime service.
+Management serves MCP at `/mcp` inside its Gaoxy/Phoenix release. The supported protocol is **2025-11-25**, exercised by the official TypeScript SDK pinned in [package.json](../../package.json). This adapter does not advertise the newer 2026-07-28 lifecycle. Its finite 42-tool contract is shared with [HTTP API v1](management-api-contract.md) through `Operations`, `ApplicationAPI`, and the existing transaction-backed Domain. It creates no additional configuration store or runtime service.
 
 ## Transport and lifecycle
 

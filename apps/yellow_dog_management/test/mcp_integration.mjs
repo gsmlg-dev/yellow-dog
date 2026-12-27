@@ -56,7 +56,7 @@ try {
   const tools = (await client.listTools()).tools;
   assert.equal(tools.length, 42);
   assert.ok(tools.every(entry => entry.inputSchema && entry.outputSchema));
-  console.log('PASS SDK1.32.1 OAuth client_credentials discovery, token acquisition, initialize2025-11-25 and finite42-tool catalog');
+  console.log('PASS MCP SDK OAuth client_credentials discovery, token acquisition, 2025-11-25 initialization and 42-tool catalog');
 
   if (process.argv[2] === 'restart') {
     const state = JSON.parse(await readFile(stateFile, 'utf8'));
