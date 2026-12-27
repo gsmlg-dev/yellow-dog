@@ -5347,7 +5347,8 @@
                               "expected_capabilities": {
                                 "items": {
                                   "enum": [
-                                    "dns"
+                                    "dns",
+                                    "flow_audit"
                                   ],
                                   "type": "string"
                                 },
@@ -5950,7 +5951,8 @@
                         "expected_capabilities": {
                           "items": {
                             "enum": [
-                              "dns"
+                              "dns",
+                              "flow_audit"
                             ],
                             "type": "string"
                           },
@@ -6492,7 +6494,8 @@
                   "expected_capabilities": {
                     "items": {
                       "enum": [
-                        "dns"
+                        "dns",
+                        "flow_audit"
                       ],
                       "type": "string"
                     },
@@ -6584,7 +6587,8 @@
                         "expected_capabilities": {
                           "items": {
                             "enum": [
-                              "dns"
+                              "dns",
+                              "flow_audit"
                             ],
                             "type": "string"
                           },
@@ -15118,6 +15122,109 @@
                                       "listen"
                                     ],
                                     "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "devices": {
+                                        "additionalProperties": {
+                                          "maxLength": 64,
+                                          "minLength": 1,
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                          "type": "string"
+                                        },
+                                        "maxProperties": 1024,
+                                        "propertyNames": {
+                                          "maxLength": 45,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "type": "object"
+                                      },
+                                      "exclude_peers": {
+                                        "items": {
+                                          "maxLength": 49,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "maxItems": 128,
+                                        "type": "array"
+                                      },
+                                      "exporter": {
+                                        "maxLength": 45,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "history_days": {
+                                        "maximum": 30,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "lease_source": {
+                                        "enum": [
+                                          "disabled",
+                                          "local",
+                                          "opnsense"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "listen_address": {
+                                        "maxLength": 45,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "networks": {
+                                        "items": {
+                                          "maxLength": 49,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "maxItems": 128,
+                                        "minItems": 1,
+                                        "type": "array"
+                                      },
+                                      "port": {
+                                        "maximum": 65535,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      },
+                                      "quiet_end_utc": {
+                                        "maximum": 23,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "quiet_start_utc": {
+                                        "maximum": 23,
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "response_mode": {
+                                        "enum": [
+                                          "disabled",
+                                          "dns",
+                                          "alias",
+                                          "both"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "upload_ratio": {
+                                        "maximum": 1000,
+                                        "minimum": 2,
+                                        "type": "integer"
+                                      },
+                                      "upload_threshold_bytes": {
+                                        "maximum": 1099511627776,
+                                        "minimum": 1,
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "listen_address",
+                                      "port",
+                                      "exporter",
+                                      "networks"
+                                    ],
+                                    "type": "object"
                                   }
                                 ]
                               },
@@ -15142,7 +15249,8 @@
                               },
                               "type": {
                                 "enum": [
-                                  "dns"
+                                  "dns",
+                                  "flow_audit"
                                 ],
                                 "type": "string"
                               },
@@ -16227,6 +16335,109 @@
                           "listen"
                         ],
                         "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "devices": {
+                            "additionalProperties": {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                              "type": "string"
+                            },
+                            "maxProperties": 1024,
+                            "propertyNames": {
+                              "maxLength": 45,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "exclude_peers": {
+                            "items": {
+                              "maxLength": 49,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 128,
+                            "type": "array"
+                          },
+                          "exporter": {
+                            "maxLength": 45,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "history_days": {
+                            "maximum": 30,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "lease_source": {
+                            "enum": [
+                              "disabled",
+                              "local",
+                              "opnsense"
+                            ],
+                            "type": "string"
+                          },
+                          "listen_address": {
+                            "maxLength": 45,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "networks": {
+                            "items": {
+                              "maxLength": 49,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 128,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "port": {
+                            "maximum": 65535,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "quiet_end_utc": {
+                            "maximum": 23,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "quiet_start_utc": {
+                            "maximum": 23,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "response_mode": {
+                            "enum": [
+                              "disabled",
+                              "dns",
+                              "alias",
+                              "both"
+                            ],
+                            "type": "string"
+                          },
+                          "upload_ratio": {
+                            "maximum": 1000,
+                            "minimum": 2,
+                            "type": "integer"
+                          },
+                          "upload_threshold_bytes": {
+                            "maximum": 1099511627776,
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "listen_address",
+                          "port",
+                          "exporter",
+                          "networks"
+                        ],
+                        "type": "object"
                       }
                     ]
                   },
@@ -16250,7 +16461,8 @@
                   },
                   "type": {
                     "enum": [
-                      "dns"
+                      "dns",
+                      "flow_audit"
                     ],
                     "type": "string"
                   }
@@ -16843,6 +17055,109 @@
                                 "listen"
                               ],
                               "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "devices": {
+                                  "additionalProperties": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                    "type": "string"
+                                  },
+                                  "maxProperties": 1024,
+                                  "propertyNames": {
+                                    "maxLength": 45,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                },
+                                "exclude_peers": {
+                                  "items": {
+                                    "maxLength": 49,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "maxItems": 128,
+                                  "type": "array"
+                                },
+                                "exporter": {
+                                  "maxLength": 45,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "history_days": {
+                                  "maximum": 30,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "lease_source": {
+                                  "enum": [
+                                    "disabled",
+                                    "local",
+                                    "opnsense"
+                                  ],
+                                  "type": "string"
+                                },
+                                "listen_address": {
+                                  "maxLength": 45,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "networks": {
+                                  "items": {
+                                    "maxLength": 49,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "maxItems": 128,
+                                  "minItems": 1,
+                                  "type": "array"
+                                },
+                                "port": {
+                                  "maximum": 65535,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                "quiet_end_utc": {
+                                  "maximum": 23,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "quiet_start_utc": {
+                                  "maximum": 23,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "response_mode": {
+                                  "enum": [
+                                    "disabled",
+                                    "dns",
+                                    "alias",
+                                    "both"
+                                  ],
+                                  "type": "string"
+                                },
+                                "upload_ratio": {
+                                  "maximum": 1000,
+                                  "minimum": 2,
+                                  "type": "integer"
+                                },
+                                "upload_threshold_bytes": {
+                                  "maximum": 1099511627776,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "listen_address",
+                                "port",
+                                "exporter",
+                                "networks"
+                              ],
+                              "type": "object"
                             }
                           ]
                         },
@@ -16867,7 +17182,8 @@
                         },
                         "type": {
                           "enum": [
-                            "dns"
+                            "dns",
+                            "flow_audit"
                           ],
                           "type": "string"
                         },
@@ -17947,6 +18263,109 @@
                                 "listen"
                               ],
                               "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "devices": {
+                                  "additionalProperties": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                    "type": "string"
+                                  },
+                                  "maxProperties": 1024,
+                                  "propertyNames": {
+                                    "maxLength": 45,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                },
+                                "exclude_peers": {
+                                  "items": {
+                                    "maxLength": 49,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "maxItems": 128,
+                                  "type": "array"
+                                },
+                                "exporter": {
+                                  "maxLength": 45,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "history_days": {
+                                  "maximum": 30,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "lease_source": {
+                                  "enum": [
+                                    "disabled",
+                                    "local",
+                                    "opnsense"
+                                  ],
+                                  "type": "string"
+                                },
+                                "listen_address": {
+                                  "maxLength": 45,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "networks": {
+                                  "items": {
+                                    "maxLength": 49,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "maxItems": 128,
+                                  "minItems": 1,
+                                  "type": "array"
+                                },
+                                "port": {
+                                  "maximum": 65535,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                "quiet_end_utc": {
+                                  "maximum": 23,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "quiet_start_utc": {
+                                  "maximum": 23,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "response_mode": {
+                                  "enum": [
+                                    "disabled",
+                                    "dns",
+                                    "alias",
+                                    "both"
+                                  ],
+                                  "type": "string"
+                                },
+                                "upload_ratio": {
+                                  "maximum": 1000,
+                                  "minimum": 2,
+                                  "type": "integer"
+                                },
+                                "upload_threshold_bytes": {
+                                  "maximum": 1099511627776,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "listen_address",
+                                "port",
+                                "exporter",
+                                "networks"
+                              ],
+                              "type": "object"
                             }
                           ]
                         },
@@ -17971,7 +18390,8 @@
                         },
                         "type": {
                           "enum": [
-                            "dns"
+                            "dns",
+                            "flow_audit"
                           ],
                           "type": "string"
                         },
@@ -19045,6 +19465,109 @@
                           "listen"
                         ],
                         "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "devices": {
+                            "additionalProperties": {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                              "type": "string"
+                            },
+                            "maxProperties": 1024,
+                            "propertyNames": {
+                              "maxLength": 45,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "exclude_peers": {
+                            "items": {
+                              "maxLength": 49,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 128,
+                            "type": "array"
+                          },
+                          "exporter": {
+                            "maxLength": 45,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "history_days": {
+                            "maximum": 30,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "lease_source": {
+                            "enum": [
+                              "disabled",
+                              "local",
+                              "opnsense"
+                            ],
+                            "type": "string"
+                          },
+                          "listen_address": {
+                            "maxLength": 45,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "networks": {
+                            "items": {
+                              "maxLength": 49,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 128,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "port": {
+                            "maximum": 65535,
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "quiet_end_utc": {
+                            "maximum": 23,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "quiet_start_utc": {
+                            "maximum": 23,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "response_mode": {
+                            "enum": [
+                              "disabled",
+                              "dns",
+                              "alias",
+                              "both"
+                            ],
+                            "type": "string"
+                          },
+                          "upload_ratio": {
+                            "maximum": 1000,
+                            "minimum": 2,
+                            "type": "integer"
+                          },
+                          "upload_threshold_bytes": {
+                            "maximum": 1099511627776,
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "listen_address",
+                          "port",
+                          "exporter",
+                          "networks"
+                        ],
+                        "type": "object"
                       }
                     ]
                   },
@@ -19068,7 +19591,8 @@
                   },
                   "type": {
                     "enum": [
-                      "dns"
+                      "dns",
+                      "flow_audit"
                     ],
                     "type": "string"
                   }
@@ -19661,6 +20185,109 @@
                                 "listen"
                               ],
                               "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "devices": {
+                                  "additionalProperties": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                    "type": "string"
+                                  },
+                                  "maxProperties": 1024,
+                                  "propertyNames": {
+                                    "maxLength": 45,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                },
+                                "exclude_peers": {
+                                  "items": {
+                                    "maxLength": 49,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "maxItems": 128,
+                                  "type": "array"
+                                },
+                                "exporter": {
+                                  "maxLength": 45,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "history_days": {
+                                  "maximum": 30,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "lease_source": {
+                                  "enum": [
+                                    "disabled",
+                                    "local",
+                                    "opnsense"
+                                  ],
+                                  "type": "string"
+                                },
+                                "listen_address": {
+                                  "maxLength": 45,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "networks": {
+                                  "items": {
+                                    "maxLength": 49,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "maxItems": 128,
+                                  "minItems": 1,
+                                  "type": "array"
+                                },
+                                "port": {
+                                  "maximum": 65535,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                "quiet_end_utc": {
+                                  "maximum": 23,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "quiet_start_utc": {
+                                  "maximum": 23,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "response_mode": {
+                                  "enum": [
+                                    "disabled",
+                                    "dns",
+                                    "alias",
+                                    "both"
+                                  ],
+                                  "type": "string"
+                                },
+                                "upload_ratio": {
+                                  "maximum": 1000,
+                                  "minimum": 2,
+                                  "type": "integer"
+                                },
+                                "upload_threshold_bytes": {
+                                  "maximum": 1099511627776,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "listen_address",
+                                "port",
+                                "exporter",
+                                "networks"
+                              ],
+                              "type": "object"
                             }
                           ]
                         },
@@ -19685,7 +20312,8 @@
                         },
                         "type": {
                           "enum": [
-                            "dns"
+                            "dns",
+                            "flow_audit"
                           ],
                           "type": "string"
                         },
@@ -22546,6 +23174,109 @@
                                           "transports"
                                         ],
                                         "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "devices": {
+                                            "additionalProperties": {
+                                              "maxLength": 64,
+                                              "minLength": 1,
+                                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                              "type": "string"
+                                            },
+                                            "maxProperties": 1024,
+                                            "propertyNames": {
+                                              "maxLength": 45,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "type": "object"
+                                          },
+                                          "exclude_peers": {
+                                            "items": {
+                                              "maxLength": 49,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 128,
+                                            "type": "array"
+                                          },
+                                          "exporter": {
+                                            "maxLength": 45,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "history_days": {
+                                            "maximum": 30,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "lease_source": {
+                                            "enum": [
+                                              "disabled",
+                                              "local",
+                                              "opnsense"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "listen_address": {
+                                            "maxLength": 45,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "networks": {
+                                            "items": {
+                                              "maxLength": 49,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 128,
+                                            "minItems": 1,
+                                            "type": "array"
+                                          },
+                                          "port": {
+                                            "maximum": 65535,
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          },
+                                          "quiet_end_utc": {
+                                            "maximum": 23,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "quiet_start_utc": {
+                                            "maximum": 23,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "response_mode": {
+                                            "enum": [
+                                              "disabled",
+                                              "dns",
+                                              "alias",
+                                              "both"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "upload_ratio": {
+                                            "maximum": 1000,
+                                            "minimum": 2,
+                                            "type": "integer"
+                                          },
+                                          "upload_threshold_bytes": {
+                                            "maximum": 1099511627776,
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [
+                                          "listen_address",
+                                          "port",
+                                          "exporter",
+                                          "networks"
+                                        ],
+                                        "type": "object"
                                       }
                                     ]
                                   },
@@ -22574,7 +23305,8 @@
                                   },
                                   "type": {
                                     "enum": [
-                                      "dns"
+                                      "dns",
+                                      "flow_audit"
                                     ],
                                     "type": "string"
                                   }
@@ -22588,7 +23320,7 @@
                                 ],
                                 "type": "object"
                               },
-                              "maxItems": 1,
+                              "maxItems": 2,
                               "type": "array"
                             },
                             "worker_id": {
@@ -24079,6 +24811,109 @@
                                               "transports"
                                             ],
                                             "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "devices": {
+                                                "additionalProperties": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
+                                                },
+                                                "maxProperties": 1024,
+                                                "propertyNames": {
+                                                  "maxLength": 45,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              "exclude_peers": {
+                                                "items": {
+                                                  "maxLength": 49,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 128,
+                                                "type": "array"
+                                              },
+                                              "exporter": {
+                                                "maxLength": 45,
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              "history_days": {
+                                                "maximum": 30,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "lease_source": {
+                                                "enum": [
+                                                  "disabled",
+                                                  "local",
+                                                  "opnsense"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "listen_address": {
+                                                "maxLength": 45,
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              "networks": {
+                                                "items": {
+                                                  "maxLength": 49,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 128,
+                                                "minItems": 1,
+                                                "type": "array"
+                                              },
+                                              "port": {
+                                                "maximum": 65535,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              },
+                                              "quiet_end_utc": {
+                                                "maximum": 23,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "quiet_start_utc": {
+                                                "maximum": 23,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "response_mode": {
+                                                "enum": [
+                                                  "disabled",
+                                                  "dns",
+                                                  "alias",
+                                                  "both"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "upload_ratio": {
+                                                "maximum": 1000,
+                                                "minimum": 2,
+                                                "type": "integer"
+                                              },
+                                              "upload_threshold_bytes": {
+                                                "maximum": 1099511627776,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "listen_address",
+                                              "port",
+                                              "exporter",
+                                              "networks"
+                                            ],
+                                            "type": "object"
                                           }
                                         ]
                                       },
@@ -24107,7 +24942,8 @@
                                       },
                                       "type": {
                                         "enum": [
-                                          "dns"
+                                          "dns",
+                                          "flow_audit"
                                         ],
                                         "type": "string"
                                       }
@@ -24121,7 +24957,7 @@
                                     ],
                                     "type": "object"
                                   },
-                                  "maxItems": 1,
+                                  "maxItems": 2,
                                   "type": "array"
                                 },
                                 "worker_id": {
@@ -26788,6 +27624,109 @@
                                           "transports"
                                         ],
                                         "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "devices": {
+                                            "additionalProperties": {
+                                              "maxLength": 64,
+                                              "minLength": 1,
+                                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                              "type": "string"
+                                            },
+                                            "maxProperties": 1024,
+                                            "propertyNames": {
+                                              "maxLength": 45,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "type": "object"
+                                          },
+                                          "exclude_peers": {
+                                            "items": {
+                                              "maxLength": 49,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 128,
+                                            "type": "array"
+                                          },
+                                          "exporter": {
+                                            "maxLength": 45,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "history_days": {
+                                            "maximum": 30,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "lease_source": {
+                                            "enum": [
+                                              "disabled",
+                                              "local",
+                                              "opnsense"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "listen_address": {
+                                            "maxLength": 45,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "networks": {
+                                            "items": {
+                                              "maxLength": 49,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 128,
+                                            "minItems": 1,
+                                            "type": "array"
+                                          },
+                                          "port": {
+                                            "maximum": 65535,
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          },
+                                          "quiet_end_utc": {
+                                            "maximum": 23,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "quiet_start_utc": {
+                                            "maximum": 23,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "response_mode": {
+                                            "enum": [
+                                              "disabled",
+                                              "dns",
+                                              "alias",
+                                              "both"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "upload_ratio": {
+                                            "maximum": 1000,
+                                            "minimum": 2,
+                                            "type": "integer"
+                                          },
+                                          "upload_threshold_bytes": {
+                                            "maximum": 1099511627776,
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [
+                                          "listen_address",
+                                          "port",
+                                          "exporter",
+                                          "networks"
+                                        ],
+                                        "type": "object"
                                       }
                                     ]
                                   },
@@ -26816,7 +27755,8 @@
                                   },
                                   "type": {
                                     "enum": [
-                                      "dns"
+                                      "dns",
+                                      "flow_audit"
                                     ],
                                     "type": "string"
                                   }
@@ -26830,7 +27770,7 @@
                                 ],
                                 "type": "object"
                               },
-                              "maxItems": 1,
+                              "maxItems": 2,
                               "type": "array"
                             },
                             "worker_id": {
@@ -28893,6 +29833,109 @@
                                           "transports"
                                         ],
                                         "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "devices": {
+                                            "additionalProperties": {
+                                              "maxLength": 64,
+                                              "minLength": 1,
+                                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                              "type": "string"
+                                            },
+                                            "maxProperties": 1024,
+                                            "propertyNames": {
+                                              "maxLength": 45,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "type": "object"
+                                          },
+                                          "exclude_peers": {
+                                            "items": {
+                                              "maxLength": 49,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 128,
+                                            "type": "array"
+                                          },
+                                          "exporter": {
+                                            "maxLength": 45,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "history_days": {
+                                            "maximum": 30,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "lease_source": {
+                                            "enum": [
+                                              "disabled",
+                                              "local",
+                                              "opnsense"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "listen_address": {
+                                            "maxLength": 45,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "networks": {
+                                            "items": {
+                                              "maxLength": 49,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 128,
+                                            "minItems": 1,
+                                            "type": "array"
+                                          },
+                                          "port": {
+                                            "maximum": 65535,
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          },
+                                          "quiet_end_utc": {
+                                            "maximum": 23,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "quiet_start_utc": {
+                                            "maximum": 23,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "response_mode": {
+                                            "enum": [
+                                              "disabled",
+                                              "dns",
+                                              "alias",
+                                              "both"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "upload_ratio": {
+                                            "maximum": 1000,
+                                            "minimum": 2,
+                                            "type": "integer"
+                                          },
+                                          "upload_threshold_bytes": {
+                                            "maximum": 1099511627776,
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [
+                                          "listen_address",
+                                          "port",
+                                          "exporter",
+                                          "networks"
+                                        ],
+                                        "type": "object"
                                       }
                                     ]
                                   },
@@ -28921,7 +29964,8 @@
                                   },
                                   "type": {
                                     "enum": [
-                                      "dns"
+                                      "dns",
+                                      "flow_audit"
                                     ],
                                     "type": "string"
                                   }
@@ -28935,7 +29979,7 @@
                                 ],
                                 "type": "object"
                               },
-                              "maxItems": 1,
+                              "maxItems": 2,
                               "type": "array"
                             },
                             "worker_id": {
@@ -30980,6 +32024,109 @@
                                           "transports"
                                         ],
                                         "type": "object"
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "devices": {
+                                            "additionalProperties": {
+                                              "maxLength": 64,
+                                              "minLength": 1,
+                                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                              "type": "string"
+                                            },
+                                            "maxProperties": 1024,
+                                            "propertyNames": {
+                                              "maxLength": 45,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "type": "object"
+                                          },
+                                          "exclude_peers": {
+                                            "items": {
+                                              "maxLength": 49,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 128,
+                                            "type": "array"
+                                          },
+                                          "exporter": {
+                                            "maxLength": 45,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "history_days": {
+                                            "maximum": 30,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "lease_source": {
+                                            "enum": [
+                                              "disabled",
+                                              "local",
+                                              "opnsense"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "listen_address": {
+                                            "maxLength": 45,
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "networks": {
+                                            "items": {
+                                              "maxLength": 49,
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "maxItems": 128,
+                                            "minItems": 1,
+                                            "type": "array"
+                                          },
+                                          "port": {
+                                            "maximum": 65535,
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          },
+                                          "quiet_end_utc": {
+                                            "maximum": 23,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "quiet_start_utc": {
+                                            "maximum": 23,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "response_mode": {
+                                            "enum": [
+                                              "disabled",
+                                              "dns",
+                                              "alias",
+                                              "both"
+                                            ],
+                                            "type": "string"
+                                          },
+                                          "upload_ratio": {
+                                            "maximum": 1000,
+                                            "minimum": 2,
+                                            "type": "integer"
+                                          },
+                                          "upload_threshold_bytes": {
+                                            "maximum": 1099511627776,
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [
+                                          "listen_address",
+                                          "port",
+                                          "exporter",
+                                          "networks"
+                                        ],
+                                        "type": "object"
                                       }
                                     ]
                                   },
@@ -31008,7 +32155,8 @@
                                   },
                                   "type": {
                                     "enum": [
-                                      "dns"
+                                      "dns",
+                                      "flow_audit"
                                     ],
                                     "type": "string"
                                   }
@@ -31022,7 +32170,7 @@
                                 ],
                                 "type": "object"
                               },
-                              "maxItems": 1,
+                              "maxItems": 2,
                               "type": "array"
                             },
                             "worker_id": {
@@ -32532,6 +33680,109 @@
                                               "transports"
                                             ],
                                             "type": "object"
+                                          },
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "devices": {
+                                                "additionalProperties": {
+                                                  "maxLength": 64,
+                                                  "minLength": 1,
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                                                  "type": "string"
+                                                },
+                                                "maxProperties": 1024,
+                                                "propertyNames": {
+                                                  "maxLength": 45,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              "exclude_peers": {
+                                                "items": {
+                                                  "maxLength": 49,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 128,
+                                                "type": "array"
+                                              },
+                                              "exporter": {
+                                                "maxLength": 45,
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              "history_days": {
+                                                "maximum": 30,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "lease_source": {
+                                                "enum": [
+                                                  "disabled",
+                                                  "local",
+                                                  "opnsense"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "listen_address": {
+                                                "maxLength": 45,
+                                                "minLength": 1,
+                                                "type": "string"
+                                              },
+                                              "networks": {
+                                                "items": {
+                                                  "maxLength": 49,
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 128,
+                                                "minItems": 1,
+                                                "type": "array"
+                                              },
+                                              "port": {
+                                                "maximum": 65535,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              },
+                                              "quiet_end_utc": {
+                                                "maximum": 23,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "quiet_start_utc": {
+                                                "maximum": 23,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "response_mode": {
+                                                "enum": [
+                                                  "disabled",
+                                                  "dns",
+                                                  "alias",
+                                                  "both"
+                                                ],
+                                                "type": "string"
+                                              },
+                                              "upload_ratio": {
+                                                "maximum": 1000,
+                                                "minimum": 2,
+                                                "type": "integer"
+                                              },
+                                              "upload_threshold_bytes": {
+                                                "maximum": 1099511627776,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "listen_address",
+                                              "port",
+                                              "exporter",
+                                              "networks"
+                                            ],
+                                            "type": "object"
                                           }
                                         ]
                                       },
@@ -32560,7 +33811,8 @@
                                       },
                                       "type": {
                                         "enum": [
-                                          "dns"
+                                          "dns",
+                                          "flow_audit"
                                         ],
                                         "type": "string"
                                       }
@@ -32574,7 +33826,7 @@
                                     ],
                                     "type": "object"
                                   },
-                                  "maxItems": 1,
+                                  "maxItems": 2,
                                   "type": "array"
                                 },
                                 "worker_id": {

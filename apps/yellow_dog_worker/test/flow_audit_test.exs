@@ -155,7 +155,7 @@ defmodule YellowDog.Worker.FlowAuditTest do
     owner = self()
 
     {:ok, upstream} =
-      FakeDnsServer.start_link(@loopback, 0, fn query ->
+      FakeDnsServer.start(@loopback, 0, fn query ->
         send(owner, :upstream)
         a = Record.new("cached.test.", 1, 1, 60, {192, 0, 2, 53})
         header = %{query.header | qr: 1, ra: 1, ancount: 1, arcount: 0}

@@ -124,7 +124,7 @@ defmodule YellowDog.Worker.FlowAuditSinkholeTest do
     owner = self()
 
     {:ok, upstream} =
-      FakeDnsServer.start_link(@loopback, 0, fn query ->
+      FakeDnsServer.start(@loopback, 0, fn query ->
         send(owner, :upstream_query)
         block(ctx.table)
         header = %{query.header | qr: 1, ra: 1, ancount: 1}
