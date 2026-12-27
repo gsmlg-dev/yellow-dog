@@ -15,36 +15,43 @@ defmodule YellowDog.Worker.Test.FakeDnsServer do
 
   # DNS needs the same number on both transports. Keep both bound while
   # selecting the collector's UDP port so the OS cannot return it twice.
+  # Close in the caller before rebinding. Waiting for a temporary server to
+  # exit can race the release of its sockets by the runtime.
   def available_ports(ip) do
-    {:ok, dns} = start(ip, 0, fn _ -> :drop end)
+    {:ok, dns} = bind(ip, 0, 10)
 
     try do
       {:ok, udp} = :gen_udp.open(0, ip: ip, active: false)
       {:ok, audit_port} = :inet.port(udp)
       :gen_udp.close(udp)
-      {port(dns), audit_port}
+      {dns.port, audit_port}
     after
-      GenServer.stop(dns)
+      :gen_tcp.close(dns.listen)
+      :gen_udp.close(dns.udp)
     end
   end
 
   @impl true
-  def init({ip, port, handler}), do: bind(ip, port, handler, 10)
+  def init({ip, port, handler}) do
+    with {:ok, sockets} <- bind(ip, port, 10) do
+      server = self()
+      spawn_link(fn -> accept_loop(sockets.listen, handler, server) end)
+      {:ok, Map.put(sockets, :handler, handler)}
+    end
+  end
 
   # With port 0 the OS picks the UDP port; the TCP side may find it taken, so retry.
-  defp bind(ip, port, handler, attempts) do
+  defp bind(ip, port, attempts) do
     {:ok, udp} = :gen_udp.open(port, [:binary, ip: ip, active: true])
     {:ok, bound} = :inet.port(udp)
 
     case :gen_tcp.listen(bound, [:binary, ip: ip, active: false, packet: 2, reuseaddr: true]) do
       {:ok, listen} ->
-        server = self()
-        spawn_link(fn -> accept_loop(listen, handler, server) end)
-        {:ok, %{udp: udp, listen: listen, port: bound, handler: handler}}
+        {:ok, %{udp: udp, listen: listen, port: bound}}
 
       {:error, :eaddrinuse} when port == 0 and attempts > 1 ->
         :gen_udp.close(udp)
-        bind(ip, port, handler, attempts - 1)
+        bind(ip, port, attempts - 1)
 
       {:error, reason} ->
         :gen_udp.close(udp)
