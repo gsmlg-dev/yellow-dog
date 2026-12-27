@@ -67,7 +67,7 @@ defmodule FlowAuditLoad do
     count = send_batch(sender, port, base, start, profile, t, 0)
     elapsed = max(clock() - t, 1)
     # Allow loopback packets to arrive, then require stable drained counters.
-    drained = drain(pid, state.endpoint)
+    drained = drain(pid, state.endpoint, first.generation)
     drain_ms = clock() - t - elapsed
     send(reader.pid, :stop)
     samples = Task.await(reader, 60_000)
@@ -80,10 +80,7 @@ defmodule FlowAuditLoad do
     decoded = drained.records - Map.get(before, :records, 0)
     admitted = drained.datagrams - before.datagrams
     rejected = drained.overload - before.overload
-    true = decoded == admitted * @per_packet and admitted > 0
-    true = received == admitted + dropped + rejected and received <= count
-    true = peak <= 512 and drained.pending == 0
-    true = :ets.info(state.window.flows, :size) <= 16_384
+    unaccounted = received - admitted - dropped - rejected
 
     measurements = %{
       sent: count,
@@ -93,6 +90,7 @@ defmodule FlowAuditLoad do
       before_abyss: count - received,
       transport_drops: dropped,
       queue_rejected: rejected,
+      unaccounted_after_receive: unaccounted,
       admitted: admitted,
       records: decoded,
       window_dropped: drained.window_dropped - before.window_dropped,
@@ -105,6 +103,10 @@ defmodule FlowAuditLoad do
     }
 
     emit(label, Map.merge(measurements, memory(pid, state)))
+    true = decoded == admitted * @per_packet and admitted > 0
+    true = unaccounted == 0 and received <= count
+    true = peak <= 512 and drained.pending == 0
+    true = :ets.info(state.window.flows, :size) <= 16_384
     start + count
   end
 
@@ -149,15 +151,19 @@ defmodule FlowAuditLoad do
     end
   end
 
-  defp drain(pid, endpoint) do
+  # Abyss counts admission drops separately from callback failures. A gap in
+  # accounting must fail the balance check above, even when both queues drain.
+  defp drain(pid, endpoint, generation) do
     await(fn ->
       {:ok, a} = Abyss.Endpoint.info(endpoint)
       Process.sleep(100)
       {:ok, b} = Abyss.Endpoint.info(endpoint)
       c = counters(pid)
 
-      a.received == b.received and c.pending == 0 and
-        b.received == c.datagrams + c.overload + b.dropped
+      true = a.generation == generation and b.generation == generation
+
+      a.received == b.received and b.received == c.transport_received and
+        b.input_count == 0 and c.pending == 0
     end)
 
     counters(pid)

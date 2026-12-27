@@ -242,7 +242,9 @@ unpaced burst of 5,000. Set `FLOW_AUDIT_PPS` (1–10,000), `FLOW_AUDIT_SECONDS`
 (1–900) and `FLOW_AUDIT_BURST` (1–100,000) to vary the load.
 
 Each JSON result separates packets missing before Abyss, transport drops,
-queue rejections, decoded records and window drops. Compare sent and admitted
+queue rejections, decoded records and window drops. After both queues drain,
+any received packets missing from the admission and rejection counters appear
+in `unaccounted_after_receive` and fail the run. Compare sent and admitted
 counts over elapsed time plus drain time. A saturated window can discard older
 records even at zero packet loss. The script checks the counter balance, size
 limits, queue drain and attribution of a fresh connection after overload.
