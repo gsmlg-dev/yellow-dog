@@ -41,6 +41,9 @@ defmodule YellowDog.Worker.FlowAudit.Leases do
   @spec new() :: t()
   def new, do: %__MODULE__{key: :crypto.strong_rand_bytes(32)}
 
+  @doc "True when no current, past or retired binding can change attribution."
+  def empty?(%__MODULE__{addresses: addresses}), do: map_size(addresses) == 0
+
   @doc "Install a complete local snapshot. Valid expired rows count as absent."
   @spec replace(t(), list(), Acl.t(), non_neg_integer()) ::
           {:ok, t()} | {:error, :invalid_leases}

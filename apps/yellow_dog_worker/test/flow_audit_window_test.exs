@@ -343,7 +343,78 @@ defmodule YellowDog.Worker.FlowAudit.WindowTest do
     assert length(rows) == 32
   end
 
-  test "limits both ETS tables, truncates to the most recent 32 peers and frees capacity" do
+  test "full flow windows retain ties, aggregate existing keys and admit newer flow ends" do
+    t = @now - 1_000
+    records = for port <- 1..16_384, do: connection(t, port)
+    w = Window.ingest(window(), records, @now)
+    oldest = :ets.first(w.flows)
+    assert w.dropped == 0
+
+    w = Window.ingest(w, [connection(t - 1, 20_000), connection(t, 20_001), hd(records)], @now)
+    assert w.dropped == 2
+    assert :ets.first(w.flows) == oldest
+    assert [{^oldest, 200, 2}] = :ets.lookup(w.flows, oldest)
+    assert elem(:ets.last(w.flows), 4) == 16_384
+
+    w = Window.ingest(w, [flow(@v6, @peer6, @now, @now)], @now)
+    assert w.dropped == 3
+    assert w.loss_at == @now
+    assert :ets.info(w.flows, :size) == 16_384
+    refute :ets.member(w.flows, oldest)
+    assert {@now, @now, @v6, @peer6, _, _, _, _, true} = :ets.last(w.flows)
+  end
+
+  test "full DNS windows keep ties and refreshed keys without growing the age index" do
+    t = @now - 1_000
+    answers = for i <- 0..8_191, do: {{203, 0, div(i, 256), rem(i, 256)}, 60}
+    w = Window.observe(window(), @client, "original.test", answers, t)
+    assert {^t, first} = :ets.first(w.dns_age)
+    {_, peer} = first
+
+    w =
+      w
+      |> Window.observe(@v6, "late.test", [{@peer6, 60}], t - 1)
+      |> Window.observe(@v6, "equal.test", [{@peer6, 60}], t)
+      |> Window.observe(@client, "fresh.test", [{peer, 60}], @now)
+      |> Window.observe(@client, "delayed.test", [{peer, 60}], t - 5)
+
+    assert w.dropped == 2
+    refute :ets.member(w.dns, {@v6, @peer6})
+    assert {^t, stale} = :ets.first(w.dns_age)
+    refute stale == first
+
+    w = Window.observe(w, @v6, "new.test", [{@peer6, 60}], @now)
+    assert w.dropped == 3
+    assert w.loss_at == @now
+    assert :ets.info(w.dns, :size) == 8_192
+    assert :ets.info(w.dns_age, :size) == 8_192
+    refute :ets.member(w.dns, stale)
+    assert :ets.member(w.dns, {@v6, @peer6})
+    assert :ets.member(w.dns_age, {@now, first})
+
+    assert Enum.map(:ets.lookup_element(w.dns, first, 2), &elem(&1, 2)) ==
+             ["fresh.test", "original.test", "delayed.test"]
+  end
+
+  test "pruning moves DNS age to the most recent surviving answer and clears empty keys" do
+    key = {@client, @peer}
+
+    w =
+      window()
+      |> Window.observe(@client, "long.test", [{@peer, 600}], @now - 100)
+      |> Window.observe(@client, "short.test", [{@peer, 1}], @now)
+
+    assert :ets.tab2list(w.dns_age) == [{{@now, key}}]
+    w = Window.prune(w, @now + 2_102_000)
+    assert :ets.tab2list(w.dns_age) == [{{@now - 100, key}}]
+    assert [{_, _, "long.test"}] = :ets.lookup_element(w.dns, key, 2)
+    w = Window.prune(w, @now + 2_701_000)
+    assert :ets.info(w.dns_age, :size) == 0
+    assert :ets.info(w.dns, :size) == 0
+    assert w.dropped == 0
+  end
+
+  test "limits both histories, truncates to the most recent 32 peers and frees capacity" do
     records =
       for i <- 0..16_384,
           do: flow(@client, {203, 0, div(i, 256), rem(i, 256)}, @now - i, @now - i)
@@ -365,5 +436,6 @@ defmodule YellowDog.Worker.FlowAudit.WindowTest do
     Window.prune(state, @now + 2_200_000)
     assert :ets.info(state.flows, :size) == 0
     assert :ets.info(state.dns, :size) == 0
+    assert :ets.info(state.dns_age, :size) == 0
   end
 end

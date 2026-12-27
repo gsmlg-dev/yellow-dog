@@ -216,12 +216,34 @@ one-way byte counters in each direction. A long flow contributes its entire
 count when exported. This view can miss late, sampled or dropped traffic.
 
 The Worker keeps at most 512 pending inputs, 16,384 flow keys and 8,192
-client/peer DNS histories of eight answers each. Answer TTLs are capped at
-one day. Expired history is retained for 35 more minutes for delayed exports
+client/peer DNS histories of eight answers each. At capacity, a strictly newer
+flow end or DNS observation displaces the oldest key. Ties retain the existing
+key. Either displacement or rejection counts as a drop and degrades coverage.
+The DNS age index holds one entry per history. Answer TTLs are capped at
+one day. Expired history can remain for 35 more minutes for delayed exports
 without extending validity. Cleanup runs every 15 seconds. Inspect the active
 service counters in `YellowDog.Worker.status/0` for source rejections,
 missing templates and overload. The displayed drop count combines discarded
 inputs, sets and evictions. It cannot measure packets lost before receipt.
+
+#### Reproduce the collector load test
+
+From the umbrella root in the development shell, run
+`MIX_ENV=test mix run --no-start scripts/e2e/flow_audit_load.exs`.
+The script starts a temporary collector on IPv4 loopback and seeds 8,192 DNS
+keys. Each NetFlow v9 datagram has six IPv4 and four IPv6 TCP pairs. The
+default run targets 250 datagrams per second for 30 seconds, then sends an
+unpaced burst of 5,000. Set `FLOW_AUDIT_PPS` (1–10,000), `FLOW_AUDIT_SECONDS`
+(1–900) and `FLOW_AUDIT_BURST` (1–100,000) to vary the load.
+
+Each JSON result separates packets missing before Abyss, transport drops,
+queue rejections, decoded records and window drops. Compare sent and admitted
+counts over elapsed time plus drain time. A saturated window can discard older
+records even at zero packet loss. The script checks the counter balance, size
+limits, queue drain and attribution of a fresh connection after overload.
+It reports the collector process memory sampled every 25 ms, separate ETS
+storage and snapshot durations including completions beyond the one-second
+production deadline. These are local test observations, not sizing guarantees.
 
 Stopping, changing collector settings or restarting discards observations.
 The committed plan still contains static device labels and addresses.

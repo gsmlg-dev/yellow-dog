@@ -37,7 +37,7 @@ defmodule YellowDog.Worker.FlowAudit.Detector do
     events
     |> Enum.filter(fn e ->
       e.start <= e.stop and e.stop >= since and e.stop <= now_ms + @clock_ms and
-        not Acl.allowed?(detector.excluded, e.peer)
+        (detector.excluded.rules == [] or not Acl.allowed?(detector.excluded, e.peer))
     end)
     |> Enum.group_by(&{&1.identity, &1.device, Map.get(&1, :subject)})
     |> Enum.flat_map(fn {subject, records} ->

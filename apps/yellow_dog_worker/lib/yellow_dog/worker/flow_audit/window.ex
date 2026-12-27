@@ -2,9 +2,13 @@ defmodule YellowDog.Worker.FlowAudit.Window do
   @moduledoc """
   Five minutes of one-way flow counters, grouped by device and remote address.
 
-  The calling collector owns both private ETS tables. Keep the returned window
+  The calling collector owns the private ETS tables. Keep the returned window
   for its counters and replace the owner when a new binding configuration takes
   effect. A name is only a candidate from this client's answer history.
+
+  At capacity, a new key displaces the oldest key only if its flow end or
+  DNS observation is strictly newer. Equal timestamps retain existing keys
+  to avoid churning counters and histories within a single export batch.
   """
 
   alias YellowDog.Worker.Dns.Acl
@@ -27,6 +31,7 @@ defmodule YellowDog.Worker.FlowAudit.Window do
     :devices,
     :since,
     :dns,
+    :dns_age,
     :flows,
     :leases,
     :detector,
@@ -52,6 +57,7 @@ defmodule YellowDog.Worker.FlowAudit.Window do
       detector: Detector.new(config),
       since: now_ms,
       dns: :ets.new(:answers, [:private, :set]),
+      dns_age: :ets.new(:answer_age, [:private, :ordered_set]),
       flows: :ets.new(:flows, [:private, :ordered_set])
     }
   end
@@ -85,7 +91,7 @@ defmodule YellowDog.Worker.FlowAudit.Window do
     end
   end
 
-  defp remember(window, key, entry) do
+  defp remember(window, key, {at, _, _} = entry) do
     history = :ets.lookup_element(window.dns, key, 2, [])
 
     cond do
@@ -93,14 +99,50 @@ defmodule YellowDog.Worker.FlowAudit.Window do
         window
 
       history == [] and :ets.info(window.dns, :size) >= @max_dns_keys ->
-        dropped(loss(window, elem(entry, 0)))
+        {oldest, stale} = :ets.first(window.dns_age)
+
+        if at > oldest do
+          :ets.delete(window.dns_age, {oldest, stale})
+          :ets.delete(window.dns, stale)
+          put_history(window, key, [], [entry])
+        end
+
+        dropped(loss(window, at))
 
       true ->
-        newest = Enum.sort([entry | history], :desc)
-        :ets.insert(window.dns, {key, Enum.take(newest, @max_history)})
-        if length(newest) > @max_history, do: dropped(window), else: window
+        newest =
+          if history == [] or entry > hd(history),
+            do: [entry | history],
+            else: Enum.sort([entry | history], :desc)
+
+        if length(newest) > @max_history do
+          put_history(window, key, history, Enum.take(newest, @max_history))
+          dropped(window)
+        else
+          put_history(window, key, history, newest)
+          window
+        end
     end
   end
+
+  # Exactly one age key per DNS history. A short TTL can expire before an
+  # older long-lived answer, so pruning can move this key backwards too.
+  defp put_history(window, key, previous, entries) do
+    old = newest_at(previous)
+    new = newest_at(entries)
+
+    if old != new do
+      if old, do: :ets.delete(window.dns_age, {old, key})
+      if new, do: :ets.insert(window.dns_age, {{new, key}})
+    end
+
+    if entries == [],
+      do: :ets.delete(window.dns, key),
+      else: :ets.insert(window.dns, {key, entries})
+  end
+
+  defp newest_at([]), do: nil
+  defp newest_at([{at, _, _} | _]), do: at
 
   def ingest(window, records, now_ms) do
     Enum.reduce(records, window, &add(&2, &1, now_ms))
@@ -149,6 +191,13 @@ defmodule YellowDog.Worker.FlowAudit.Window do
       :ets.update_counter(window.flows, key, [{2, r.bytes}, {3, 1}], {key, 0, 0})
       window
     else
+      oldest = :ets.first(window.flows)
+
+      if r.ended_at_ms > elem(oldest, 0) do
+        :ets.delete(window.flows, oldest)
+        :ets.insert(window.flows, {key, r.bytes, 1})
+      end
+
       dropped(loss(window, r.exported_at_ms))
     end
   end
@@ -178,8 +227,7 @@ defmodule YellowDog.Worker.FlowAudit.Window do
       fn {key, entries}, _ ->
         case Enum.reject(entries, fn {_, expiry, _} -> expiry + @grace_ms < now_ms end) do
           ^entries -> :ok
-          [] -> :ets.delete(window.dns, key)
-          remaining -> :ets.insert(window.dns, {key, remaining})
+          remaining -> put_history(window, key, entries, remaining)
         end
       end,
       :ok,
@@ -198,17 +246,28 @@ defmodule YellowDog.Worker.FlowAudit.Window do
 
   def snapshot(window, now_ms, dns_provider) do
     {dns_status, covered_since} = coverage(window, dns_provider, now_ms)
-    answers = index_answers(window)
+    # With no identity history the ETS keys already match the lookup scope.
+    # Reindex only when a label or lease could join or split addresses.
+    answers =
+      if map_size(window.devices) == 0 and Leases.empty?(window.leases),
+        do: :direct,
+        else: index_answers(window)
 
-    {groups, events} =
+    {groups, events, _labels} =
       :ets.foldl(
         fn
           {{last, first, client, peer, local_port, port, protocol, flags, outbound}, bytes, count},
-          {groups, events}
+          {groups, events, labels}
           when last >= now_ms - @window_ms and last <= now_ms + @clock_ms ->
             subject = subject(window, client, first)
-            {identity, device} = display(subject, client)
-            history = Map.get(answers, {subject, peer}, [])
+            {identity, device, labels} = display(subject, client, labels)
+
+            history =
+              case answers do
+                :direct -> :ets.lookup_element(window.dns, {client, peer}, 2, [])
+                index -> Map.get(index, {subject, peer}, [])
+              end
+
             names = candidates(history, first)
             {up, down} = if outbound, do: {bytes, 0}, else: {0, bytes}
             group = {last, up, down, count, names}
@@ -232,12 +291,12 @@ defmodule YellowDog.Worker.FlowAudit.Window do
               dns?: names != [] or length(history) >= @max_history
             }
 
-            {Map.update(groups, key, group, &merge(&1, group)), [event | events]}
+            {Map.update(groups, key, group, &merge(&1, group)), [event | events], labels}
 
           _, acc ->
             acc
         end,
-        {%{}, []},
+        {%{}, [], %{}},
         window.flows
       )
 
@@ -352,8 +411,20 @@ defmodule YellowDog.Worker.FlowAudit.Window do
     end
   end
 
-  defp display({source, label}, _) when source in [:static, :lease], do: {source, label}
-  defp display(_, client), do: {:ip, address(client)}
+  defp display({source, label}, _, labels) when source in [:static, :lease],
+    do: {source, label, labels}
+
+  # Format repeated IPs once per snapshot, without caching their lease owner.
+  defp display(_, client, labels) do
+    case labels do
+      %{^client => label} ->
+        {:ip, label, labels}
+
+      _ ->
+        label = address(client)
+        {:ip, label, Map.put(labels, client, label)}
+    end
+  end
 
   defp index_answers(window) do
     :ets.foldl(
@@ -389,6 +460,9 @@ defmodule YellowDog.Worker.FlowAudit.Window do
   defp merge({t1, u1, d1, n1, a}, {t2, u2, d2, n2, b}) do
     {max(t1, t2), u1 + u2, d1 + d2, n1 + n2, newest_names(a ++ b)}
   end
+
+  defp newest_names([]), do: []
+  defp newest_names([_] = names), do: names
 
   defp newest_names(names) do
     names |> Enum.sort(:desc) |> Enum.uniq_by(&elem(&1, 1)) |> Enum.take(3)
