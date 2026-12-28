@@ -2,18 +2,31 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   use YellowDog.ManagementUI, :live_view
 
   alias YellowDog.Management.{
+    Access,
     Database,
     DnsCertificates,
     Domain,
     ExportScope,
+    FlowAlerts,
+    FlowAudit,
     ProfileCatalog,
     WorkerConnections
   }
 
   alias YellowDog.ManagementUI.Hooks.CurrentPath
-  alias YellowDog.ManagementUI.{DnsSettings, ServicePaths, Submission, WorkerConnection}
+
+  alias YellowDog.ManagementUI.{
+    DnsSettings,
+    FlowAuditSettings,
+    FlowDefense,
+    PubSub,
+    ServicePaths,
+    Submission,
+    WorkerConnection
+  }
 
   @observation_fields ~w(connection_status last_seen_at reported_capabilities reported_services applied_revision applied_digest apply_error actual_state)
+  @flow_history_refresh_ms 30_000
 
   @impl true
   def mount(_params, _session, socket) do
@@ -24,6 +37,12 @@ defmodule YellowDog.ManagementUI.WorkerLive do
        page_title: "Worker",
        worker: nil,
        service: nil,
+       flow_snapshot: nil,
+       flow_defense: nil,
+       flow_history: [],
+       flow_history_due: nil,
+       flow_subscription: nil,
+       flow_notice: 0,
        references: nil,
        certificates: [],
        preview: nil,
@@ -61,35 +80,67 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   @impl true
   def handle_info(:refresh_connection, socket) do
     if socket.assigns.refresh_timer, do: Process.cancel_timer(socket.assigns.refresh_timer)
-    socket = assign(socket, :refresh_timer, Process.send_after(self(), :refresh_connection, 5000))
+
+    socket =
+      socket
+      |> assign(:refresh_timer, Process.send_after(self(), :refresh_connection, 5000))
+      |> watch_flow_alerts()
 
     case Database.read(fn ->
            with %{"id" => id} <- socket.assigns.worker,
                 {:ok, worker} <- Domain.get_worker(id),
-                do: {:ok, worker}
+                do: {:ok, worker, flow_snapshot(socket, worker)}
          end) do
-      {:ok, {:ok, worker}} ->
+      {:ok, {:ok, worker, snapshot}} ->
         # Polling changes observations only; editor revisions, input and preview stay fixed.
         {:noreply,
-         assign(socket,
+         socket
+         |> assign(
            worker: Map.merge(socket.assigns.worker, Map.take(worker, @observation_fields)),
+           flow_snapshot: snapshot,
            observation_error: nil
-         )}
+         )
+         |> refresh_flow_history()
+         |> FlowDefense.refresh()}
 
       {:error, error} ->
-        {:noreply, assign(socket, :observation_error, message(error))}
+        {:noreply,
+         assign(socket, flow_snapshot: nil, flow_defense: nil, observation_error: message(error))}
 
       {:ok, _} ->
         {:noreply,
-         assign(
-           socket,
-           :observation_error,
-           "Worker observations could not be refreshed. Showing last known state."
+         assign(socket,
+           flow_snapshot: nil,
+           flow_defense: nil,
+           observation_error:
+             "Worker observations could not be refreshed. Showing last known state."
          )}
     end
   end
 
+  # Counts are scoped to the currently open Worker. Never carry queued messages
+  # across a live patch to another Worker or send evidence to an unrelated tab.
+  def handle_info({:flow_alerts, id, count}, socket) do
+    socket = watch_flow_alerts(socket)
+
+    if is_binary(id) and id == socket.assigns.flow_subscription and is_integer(count) and
+         count > 0 do
+      {:noreply,
+       socket
+       |> assign(flow_notice: socket.assigns.flow_notice + count, flow_history_due: nil)
+       |> refresh_flow_history()}
+    else
+      {:noreply, socket}
+    end
+  end
+
   @impl true
+  def handle_event("dismiss_flow_notice", _params, socket),
+    do: {:noreply, assign(socket, :flow_notice, 0)}
+
+  def handle_event("flow_defense:" <> action, params, socket),
+    do: {:noreply, FlowDefense.respond(socket, action, params)}
+
   def handle_event("rotate_token", %{"_submission" => intent}, socket) do
     if socket.assigns.worker != nil and socket.assigns.live_action == :connection and
          Submission.current?(socket, intent) do
@@ -198,13 +249,16 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   defp allowed_event?(socket, "save_service"),
     do:
       socket.assigns.worker != nil and
-        (socket.assigns.live_action == :dns or
+        (socket.assigns.live_action in [:dns, :flow_audit] or
            (socket.assigns.live_action == :dns_policy and socket.assigns.service != nil))
 
   defp allowed_event?(socket, "confirm_target"),
     do:
       socket.assigns.worker != nil and socket.assigns.live_action in [:targets, :target] and
         socket.assigns.preview != nil
+
+  defp allowed_event?(%{assigns: %{live_action: :flow_audit} = assigns}, "set_service_run_state"),
+    do: not assigns.dirty and not is_nil(published_state(assigns.target, assigns.service))
 
   defp allowed_event?(socket, "set_service_run_state"),
     do: socket.assigns.live_action == :services and socket.assigns.service != nil
@@ -236,12 +290,13 @@ defmodule YellowDog.ManagementUI.WorkerLive do
     socket = assign(socket, service_form: to_form(params, as: "service"), dirty: true)
     service = socket.assigns.service
     previous = (service && service["config"]) || %{}
+    type = service_type(socket.assigns.live_action)
 
     with {:ok, config, state} <-
-           saved_dns_settings(socket.assigns.live_action, params, previous, service) do
+           saved_settings(socket.assigns.live_action, params, previous, service) do
       command_params = %{
-        "instance_id" => (service && service["instance_id"]) || "dns",
-        "type" => "dns",
+        "instance_id" => (service && service["instance_id"]) || type,
+        "type" => type,
         "desired_state" => state,
         "config" => config
       }
@@ -286,13 +341,18 @@ defmodule YellowDog.ManagementUI.WorkerLive do
 
   defp handle_submission(_event, _params, socket), do: {:noreply, socket}
 
-  defp saved_dns_settings(:dns, params, previous, _service) do
+  defp service_type(:flow_audit), do: "flow_audit"
+  defp service_type(_), do: "dns"
+
+  defp saved_settings(:flow_audit, params, _, _), do: FlowAuditSettings.settings(params)
+
+  defp saved_settings(:dns, params, previous, _service) do
     with {:ok, config} <- DnsSettings.config(params, previous) do
       {:ok, config, params["desired_state"]}
     end
   end
 
-  defp saved_dns_settings(:dns_policy, params, previous, service) do
+  defp saved_settings(:dns_policy, params, previous, service) do
     {:ok, Map.put(previous, "allow_query", lines(params["allow_query"])),
      service["desired_state"]}
   end
@@ -328,7 +388,8 @@ defmodule YellowDog.ManagementUI.WorkerLive do
               "Target prepared and published. Worker application is not yet confirmed."
 
             "set_service_run_state" ->
-              "DNS state published. Waiting for the Worker to report its runtime state."
+              label = if socket.assigns.live_action == :flow_audit, do: "Flow Audit", else: "DNS"
+              "#{label} state published. Waiting for the Worker to report its runtime state."
 
             _ ->
               "Configuration saved. Service changes require preview and explicit publication."
@@ -351,7 +412,60 @@ defmodule YellowDog.ManagementUI.WorkerLive do
      |> put_flash(:error, message(error))}
   end
 
+  defp flow_snapshot(%{assigns: %{live_action: :flow_audit, caller: caller}}, worker),
+    do: FlowAudit.snapshot(caller, worker)
+
+  defp flow_snapshot(_, _), do: nil
+
+  defp watch_flow_alerts(socket) do
+    previous = socket.assigns.flow_subscription
+    caller = socket.assigns.caller
+
+    id =
+      if connected?(socket) and socket.assigns.worker != nil and
+           "audit:read" in caller.scopes and Access.authorize(caller, "config:read") == :ok and
+           Access.authorize(caller, "audit:read") == :ok do
+        socket.assigns.worker["id"]
+      end
+
+    if previous == id do
+      socket
+    else
+      if previous, do: Phoenix.PubSub.unsubscribe(PubSub, "flow_alerts:" <> previous)
+      if id, do: Phoenix.PubSub.subscribe(PubSub, "flow_alerts:" <> id)
+      socket = assign(socket, flow_subscription: id, flow_notice: 0)
+
+      if id,
+        do: socket,
+        else: assign(socket, flow_snapshot: nil, flow_history: [], flow_history_due: nil)
+    end
+  end
+
+  # Existing incidents can change or expire without generating another notice.
+  defp refresh_flow_history(%{assigns: %{live_action: :flow_audit}} = socket) do
+    now = System.monotonic_time(:millisecond)
+
+    if is_nil(socket.assigns.flow_history_due) or now >= socket.assigns.flow_history_due do
+      assign(socket,
+        flow_history: FlowAlerts.recent(socket.assigns.caller, socket.assigns.worker["id"]),
+        flow_history_due: now + @flow_history_refresh_ms
+      )
+    else
+      socket
+    end
+  end
+
+  defp refresh_flow_history(socket), do: socket
+
   defp load(socket) do
+    socket =
+      assign(socket,
+        flow_snapshot: nil,
+        flow_history: [],
+        flow_history_due: nil,
+        flow_defense: nil
+      )
+
     case Database.read(fn -> load_available(socket) end) do
       {:ok, loaded} ->
         assign(loaded, :loaded_scope, {socket.assigns.live_action, socket.assigns.scope})
@@ -381,15 +495,15 @@ defmodule YellowDog.ManagementUI.WorkerLive do
             )
           end
 
-        assign(socket, :observation_error, message(error))
+        socket |> assign(:observation_error, message(error)) |> watch_flow_alerts()
     end
   end
 
   defp load_available(socket) do
     case Domain.get_worker(socket.assigns.scope["server_id"]) do
       {:ok, worker} ->
-        service = Enum.find(worker["services"], &(&1["type"] == "dns"))
         action = socket.assigns.live_action
+        service = Enum.find(worker["services"], &(&1["type"] == service_type(action)))
 
         references =
           if action == :dns_policy and service do
@@ -414,21 +528,28 @@ defmodule YellowDog.ManagementUI.WorkerLive do
           field_errors: [],
           navigation_servers: Enum.map(Domain.list_workers(), &%{id: &1["id"], name: &1["name"]}),
           worker_form: to_form(Map.take(worker, ~w(name profile_name)), as: "worker"),
-          service_form: dns_form(action, service)
+          flow_snapshot: flow_snapshot(socket, worker),
+          service_form: service_form(action, service)
         )
+        |> watch_flow_alerts()
+        |> refresh_flow_history()
+        |> FlowDefense.refresh()
 
       {:error, error} ->
         socket |> put_flash(:error, message(error)) |> push_navigate(to: "/server")
     end
   end
 
-  defp dns_form(:dns, service), do: to_form(DnsSettings.form_params(service), as: "service")
+  defp service_form(:flow_audit, service),
+    do: to_form(FlowAuditSettings.form_params(service), as: "service")
 
-  defp dns_form(:dns_policy, %{"config" => config}) do
+  defp service_form(:dns, service), do: to_form(DnsSettings.form_params(service), as: "service")
+
+  defp service_form(:dns_policy, %{"config" => config}) do
     to_form(%{"allow_query" => Enum.join(config["allow_query"] || [], "\n")}, as: "service")
   end
 
-  defp dns_form(_action, _service), do: nil
+  defp service_form(_action, _service), do: nil
 
   defp published_state(nil, _service), do: nil
   defp published_state(_target, nil), do: nil
@@ -456,7 +577,9 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   defp message(error),
     do: "#{error[:code] || error["code"]}: #{error[:message] || error["message"]}"
 
-  defp tab(action) when action in [:services, :dns, :new_service, :edit_service], do: :services
+  defp tab(action) when action in [:services, :dns, :flow_audit, :new_service, :edit_service],
+    do: :services
+
   defp tab(action) when action in [:targets, :target], do: :targets
   defp tab(action), do: action
 
@@ -495,13 +618,22 @@ defmodule YellowDog.ManagementUI.WorkerLive do
 
   defp service_summary(nil), do: "absent"
 
+  defp service_summary(%{"type" => "flow_audit", "config" => config} = service) do
+    days = Map.get(config, "history_days", 0)
+    history = if days > 0, do: "#{days}d with notifications", else: "off"
+
+    "#{service["desired_state"]}, NetFlow v9 on #{config["listen_address"]}, UDP #{config["port"]}, " <>
+      "exporter #{config["exporter"]}, leases #{config["lease_source"] || "disabled"}, history #{history}, " <>
+      "manual response #{config["response_mode"] || "disabled"}"
+  end
+
   defp service_summary(service),
     do: "#{service["desired_state"]}, #{DnsSettings.listener_summary(service["config"])}"
 
   @impl true
   def render(assigns) do
     state = published_state(assigns.target, assigns.service)
-    assigns = assign(assigns, dns_published_state: state, dns_running?: state == "running")
+    assigns = assign(assigns, published_state: state, running?: state == "running")
 
     ~H"""
     <Layouts.app
@@ -538,6 +670,19 @@ defmodule YellowDog.ManagementUI.WorkerLive do
             Last reported applied revision: {@worker["applied_revision"] || "None"}
           </p>
         </header>
+        <div :if={@flow_notice > 0} id="flow-alert-notification" class="management-actions">
+          <p role="status">
+            {@flow_notice} new Flow Audit {if @flow_notice == 1, do: "alert", else: "alerts"} for this Worker.
+          </p>
+          <.link
+            :if={@live_action != :flow_audit}
+            patch={ServicePaths.server_path(@worker["id"], :flow_audit)}
+            class="link"
+          >Review alerts</.link>
+          <button class="btn btn-outline" type="button" phx-click="dismiss_flow_notice">
+            Dismiss
+          </button>
+        </div>
         <nav
           :if={@live_action != :dns_policy}
           aria-label="Worker tabs"
@@ -642,18 +787,52 @@ defmodule YellowDog.ManagementUI.WorkerLive do
                 :if={@service}
                 id="dns-run-toggle"
                 type="button"
-                class={["btn", if(@dns_running?, do: "btn-outline", else: "btn-primary")]}
+                class={["btn", if(@running?, do: "btn-outline", else: "btn-primary")]}
                 phx-click="set_service_run_state"
-                phx-value-state={if @dns_running?, do: "stopped", else: "running"}
+                phx-value-state={if @running?, do: "stopped", else: "running"}
                 phx-value-_submission={@submission_id}
-                phx-disable-with={if @dns_running?, do: "Stopping…", else: "Starting…"}
+                phx-disable-with={if @running?, do: "Stopping…", else: "Starting…"}
               >
-                {if @dns_running?, do: "Stop DNS", else: "Start DNS"}
+                {if @running?, do: "Stop DNS", else: "Start DNS"}
               </button>
             </div>
           </.card>
+          <.card :if={"audit:read" in @caller.scopes} title="Flow Audit">
+            <.link patch={ServicePaths.server_path(@worker["id"], :flow_audit)} class="link">
+              View traffic and configure Flow Audit
+            </.link>
+          </.card>
           <.card :for={label <- ["DHCPv4", "DHCPv6"]} title={label}>
             <p class="management-help">Not yet available</p>
+          </.card>
+        </section>
+        <section :if={@live_action == :flow_audit} id="worker-flow-audit" class="space-y-6">
+          <FlowAuditSettings.summary sample={@flow_snapshot} />
+          <FlowDefense.panel :if={@flow_defense} state={@flow_defense} worker={@worker} />
+          <FlowAuditSettings.history alerts={@flow_history} />
+          <.card title="Flow Audit settings">
+            <div :if={@service} class="management-actions">
+              <p>
+                Published state: {@published_state || "Not yet published"} · Worker: {report(
+                  @worker,
+                  @service
+                )}
+              </p>
+              <button
+                :if={@published_state}
+                id="flow-audit-run-toggle"
+                type="button"
+                class="btn btn-outline"
+                phx-click="set_service_run_state"
+                phx-value-state={if @running?, do: "stopped", else: "running"}
+                phx-value-_submission={@submission_id}
+                phx-disable-with="Publishing…"
+                disabled={@dirty}
+              >
+                {if @running?, do: "Stop Flow Audit", else: "Start Flow Audit"}
+              </button>
+            </div>
+            <FlowAuditSettings.editor form={@service_form} intent={@submission_id} />
           </.card>
         </section>
         <.card :if={@live_action == :dns} title="DNS settings">
@@ -670,10 +849,10 @@ defmodule YellowDog.ManagementUI.WorkerLive do
             DNS data and resolution policy
           </.link>
         </.card>
-        <.card :if={tab(@live_action) == :services and @service} title="DNS status">
+        <.card :if={@live_action in [:dns, :services] and @service} title="DNS status">
           <div id="dns-services">
             <p>Desired state: {@service["desired_state"]}</p>
-            <p>Published state: {@dns_published_state || "Not yet published"}</p>
+            <p>Published state: {@published_state || "Not yet published"}</p>
             <p>Default listening IPs: {DnsSettings.listener_label(@service["config"])}</p>
             <p>{report(@worker, @service)}</p>
             <p :for={{protocol, observation} <- protocol_reports(@worker, @service)}>

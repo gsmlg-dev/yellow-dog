@@ -14,6 +14,7 @@ defmodule YellowDog.ManagementUI.ServicePaths do
     dashboard: "/dashboard",
     connection: "/connection",
     services: "/services",
+    flow_audit: "/flow-audit",
     service_new: "/services/new",
     targets: "/targets",
     dns: "/dns",

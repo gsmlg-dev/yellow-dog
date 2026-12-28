@@ -77,6 +77,7 @@ defmodule YellowDog.ManagementUI.Router do
       live "/server/:server_id/services/new", WorkerLive, :new_service
       live "/server/:server_id/services/:service_id/edit", WorkerLive, :edit_service
       live "/server/:server_id/services", WorkerLive, :services
+      live "/server/:server_id/flow-audit", WorkerLive, :flow_audit
       live "/server/:server_id/targets/:revision", WorkerLive, :target
       live "/server/:server_id/targets", WorkerLive, :targets
       live "/server/:server_id/dns", WorkerLive, :dns

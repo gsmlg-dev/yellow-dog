@@ -56,6 +56,7 @@ defmodule YellowDog.ManagementUI.Hooks.Authorization do
       ["system", "tasks" | _] -> "ui:admin"
       ["management", "servers", "enrollment" | _] -> "ui:admin"
       ["server", _, "connection" | _] -> "ui:admin"
+      ["server", _, "flow-audit" | _] -> "audit:read"
       ["proxy-rules" | _] -> "ui:admin"
       ["tool" | _] -> "ui:admin"
       _ -> "config:read"
@@ -66,7 +67,8 @@ defmodule YellowDog.ManagementUI.Hooks.Authorization do
     module = socket.view |> Module.split() |> List.last()
 
     cond do
-      module == "EventsLive" ->
+      module == "EventsLive" or
+          (module == "WorkerLive" and socket.assigns.live_action == :flow_audit) ->
         "audit:read"
 
       module in ~w(LogsLive BackupsLive CertificatesLive CloudDnsLive CloudProvidersLive ProcessMapLive MacDatabaseLive TasksLive MacLive WhoisLive GeoipLive ProxyRulesLive) ->

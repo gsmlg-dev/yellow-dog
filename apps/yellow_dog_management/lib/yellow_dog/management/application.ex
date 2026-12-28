@@ -11,6 +11,7 @@ defmodule YellowDog.Management.Application do
       YellowDog.Management.Limits,
       {Phoenix.PubSub, name: YellowDog.ManagementUI.PubSub},
       LogStream,
+      YellowDog.Management.FlowAudit,
       {MacDatabase, path: Settings.mac_database_path()},
       {Styx, Application.fetch_env!(:yellow_dog_management, Styx)},
       {YellowDog.Management.TaskScheduler, []}

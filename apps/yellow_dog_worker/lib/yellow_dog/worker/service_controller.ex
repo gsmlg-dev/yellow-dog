@@ -1,16 +1,17 @@
 defmodule YellowDog.Worker.ServiceController do
   @moduledoc "Serializes a single service's preparation, lifecycle and runtime repair."
   use GenServer
-  alias YellowDog.Worker.{DnsAdapter, OwnedShutdown}
+  alias YellowDog.Worker.{DnsAdapter, FlowAudit, OwnedShutdown}
   alias YellowDog.Worker.Dns.{Log, ProtocolAdapter}
 
   # This is the entire executable service allowlist; no input becomes an atom/module.
   defp adapter(%{"type" => "dns", "config" => %{"listen" => _}}), do: {:ok, ProtocolAdapter}
   defp adapter(%{"type" => "dns"}), do: {:ok, DnsAdapter}
+  defp adapter(%{"type" => "flow_audit"}), do: {:ok, FlowAudit}
   defp adapter(_), do: {:error, :unsupported_service}
 
   def requires_quiesce?(from, to) do
-    to["desired_state"] == "stopped" or
+    from["type"] != to["type"] or to["desired_state"] == "stopped" or
       (from["config"] != to["config"] and
          {adapter(from), adapter(to)} != {{:ok, ProtocolAdapter}, {:ok, ProtocolAdapter}})
   end
@@ -43,11 +44,13 @@ defmodule YellowDog.Worker.ServiceController do
        log_metadata: %{},
        resources: [],
        runtime: nil,
+       repair_requested: nil,
        owned: [],
        applied: nil,
        applied_resources: nil,
        owner: hd(Process.get(:"$ancestors")),
        observer: Keyword.get(opts, :observer),
+       audit_table: Keyword.get(opts, :audit_table),
        data_dir: Keyword.get(opts, :data_dir),
        adapter: nil,
        error: nil,
@@ -59,7 +62,7 @@ defmodule YellowDog.Worker.ServiceController do
   @impl true
   def handle_call({:apply, service, resources, metadata}, _from, state) do
     {reply, state} = install(service, resources, metadata, state)
-    {:reply, reply, state}
+    {:reply, reply, %{state | repair_requested: nil}}
   end
 
   def handle_call(
@@ -90,6 +93,7 @@ defmodule YellowDog.Worker.ServiceController do
 
   def handle_call(:status, _from, state) do
     observation = observation(state)
+    track_dns(state, observation)
     stopped = state.service && state.service["desired_state"] == "stopped"
 
     {:reply,
@@ -119,15 +123,24 @@ defmodule YellowDog.Worker.ServiceController do
   @impl true
   def handle_info({:EXIT, pid, reason}, %{runtime: pid} = state) do
     Log.general(state.log_metadata, :service_exited, %{reason: :runtime_exit})
-    Process.send_after(self(), :repair, 200)
+    Process.send_after(self(), {:repair, pid}, 200)
     {:noreply, %{state | error: {:runtime_exit, reason}}}
   end
 
+  # Another plan or an immediate repair can replace the runtime before the
+  # delay elapses. A stale retry must not start a second plan transition.
+  def handle_info({:repair, pid}, %{runtime: pid} = state), do: handle_info(:repair, state)
+  def handle_info({:repair, _previous}, state), do: {:noreply, state}
+
   def handle_info(:repair, %{suspended: true} = state), do: {:noreply, state}
+
+  # The observer can still be applying the first request when the timer fires.
+  def handle_info(:repair, %{runtime: pid, repair_requested: pid} = state) when is_pid(pid),
+    do: {:noreply, state}
 
   def handle_info(:repair, %{observer: observer} = state) when is_pid(observer) do
     send(observer, {:repair_service, self()})
-    {:noreply, state}
+    {:noreply, %{state | repair_requested: state.runtime}}
   end
 
   def handle_info(:repair, state) do
@@ -216,7 +229,11 @@ defmodule YellowDog.Worker.ServiceController do
 
   # Stamp only the adapter's copy. The normalized plan, digest and reported service
   # remain untouched, even for a revision-only update or a recovered target.
-  defp adapter_service(state), do: Map.put(state.service, :log_metadata, state.log_metadata)
+  defp adapter_service(state) do
+    state.service
+    |> Map.put(:log_metadata, state.log_metadata)
+    |> Map.put(:audit_table, state.audit_table)
+  end
 
   defp start_runtime(state) do
     case state.adapter.start_link(
@@ -253,9 +270,27 @@ defmodule YellowDog.Worker.ServiceController do
         {{:error, reason}, %{observed | error: reason}}
 
       true ->
+        track_dns(state, current)
         {:ok, %{observed | applied: state.service, applied_resources: expected, error: nil}}
     end
   end
+
+  # No calls into DNS from the collector. A restart or recovery resets its
+  # warm-up clock. A dead provider is ignored even after an abrupt exit.
+  defp track_dns(%{adapter: adapter, runtime: pid, audit_table: table}, observation)
+       when adapter in [DnsAdapter, ProtocolAdapter] and is_pid(pid) and is_reference(table) do
+    operational =
+      observation[:ready] == true and observation[:operational] != false and
+        (is_nil(observation[:protocols]) or
+           Enum.any?(observation[:protocols], fn {_, s} -> s["state"] == "running" end))
+
+    case :ets.lookup(table, :dns_provider) do
+      [{:dns_provider, ^pid, _, ^operational}] -> :ok
+      _ -> :ets.insert(table, {:dns_provider, pid, System.system_time(:millisecond), operational})
+    end
+  end
+
+  defp track_dns(_, _), do: :ok
 
   defp stop_runtime(state) do
     case OwnedShutdown.stop(state.runtime, state.owned) do

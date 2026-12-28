@@ -42,6 +42,7 @@ defmodule YellowDog.Worker.ConnectionTest do
   alias YellowDog.Worker.{Connection, ServiceManager}
   alias YellowDog.Worker.ConnectionTest.FakeSocket
   alias YellowDog.Worker.Dns.CertificateStore
+  alias YellowDog.Worker.Test.FakeDnsServer
   @moduletag :tmp_dir
   @token String.duplicate("a", 43)
   @tag_message YellowDog.Worker.Connection.Channel
@@ -143,6 +144,72 @@ defmodule YellowDog.Worker.ConnectionTest do
     restored = manager(ctx.tmp_dir)
     assert ServiceManager.status(restored).desired == stopped
     assert ServiceManager.status(restored).origin == :snapshot
+  end
+
+  test "a running collector sends a separate snapshot and stops reporting on disable", ctx do
+    manager = manager(ctx.tmp_dir)
+    conn = connection(manager)
+    {channel, _, _} = join!()
+    {dns_port, port} = FakeDnsServer.available_ports({127, 0, 0, 1})
+    dns = dns_plan(dns_port)
+
+    audit = %{
+      "id" => "audit",
+      "type" => "flow_audit",
+      "desired_state" => "running",
+      "resources" => [],
+      "config" => %{
+        "listen_address" => "127.0.0.1",
+        "port" => port,
+        "exporter" => "127.0.0.1",
+        "networks" => ["127.0.0.0/8"],
+        "devices" => %{"127.0.0.1" => "desktop"}
+      }
+    }
+
+    plan = update_in(dns["services"], &(&1 ++ [audit]))
+    deliver(conn, channel, target(plan))
+
+    assert_receive {:pushed, ^channel, "report", report}, 3000
+    assert report["capabilities"] == ["dns", "flow_audit"]
+    assert report["services"]["audit"] == %{"state" => "running"}
+    refute Map.has_key?(report, "rows")
+    refute Jason.encode!(report) =~ "desktop"
+
+    assert_receive {:pushed, ^channel, "flow_audit",
+                    %{"version" => 2, "service_id" => "audit", "revision" => 1, "rows" => []}},
+                   1000
+
+    send(conn, {@tag_message, channel, "dns_certificates", %{}})
+
+    assert_receive {:pushed, ^channel, "report", %{"apply_error" => "invalid_dns_certificate"}},
+                   3000
+
+    refute_receive {:pushed, ^channel, "flow_audit", _}
+    certificate = dns_certificate("internal-dns", 1)
+    send(conn, {@tag_message, channel, "dns_certificates", %{"certificates" => [certificate]}})
+    assert_receive {:pushed, ^channel, "report", %{"apply_error" => nil}}, 3000
+    assert_receive {:pushed, ^channel, "flow_audit", %{"revision" => 1}}, 1000
+
+    pid = ServiceManager.status(manager).services["dns-primary"].runtime_pid
+
+    stopped =
+      plan
+      |> Map.put("revision", 2)
+      |> put_in(["services", Access.at(1), "desired_state"], "stopped")
+
+    deliver(conn, channel, target(stopped))
+
+    assert_receive {:pushed, ^channel, "report",
+                    %{
+                      "applied_revision" => 2,
+                      "services" => %{"audit" => %{"state" => "stopped"}}
+                    }},
+                   3000
+
+    refute_receive {:pushed, ^channel, "flow_audit", _}
+    assert ServiceManager.status(manager).services["dns-primary"].runtime_pid == pid
+    assert_dns(dns_port)
   end
 
   test "stale, invalid and conflicting targets report apply errors without changing snapshots",
@@ -377,15 +444,10 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert_dns(get_in(plan, ["services", Access.at(0), "config", "port"]))
     assert %{connected: true} = Connection.status(conn)
 
-    # Oversized inbound messages are refused instead of buffered.
-    send_frame(:gen_tcp, socket, [
-      join_ref,
-      nil,
-      topic,
-      "target",
-      String.duplicate("a", 1_048_577)
-    ])
-
+    # The declared size alone must trigger Close before the body is buffered.
+    # Racing a megabyte of unread payload against Close can reset the TCP
+    # connection and hide the code the client actually sent.
+    :ok = :gen_tcp.send(socket, <<0x81, 127, 1_048_577::64>>)
     assert {8, <<1009::16, _::binary>>} = read_frame(:gen_tcp, socket)
     :gen_tcp.close(socket)
     assert_receive {:upgrade, _}, 5000
@@ -414,6 +476,39 @@ defmodule YellowDog.Worker.ConnectionTest do
     :gen_tcp.close(socket)
     assert_receive {:upgrade, _}, 5000
     assert_dns(get_in(plan, ["services", Access.at(0), "config", "port"]))
+  end
+
+  test "policy batches are scoped to the live channel and require secure remote delivery", ctx do
+    manager = manager(ctx.tmp_dir)
+    assert {:ok, _} = ServiceManager.submit_plan(manager, empty_plan(1))
+
+    for url <- ["http://management.example", "https://management.example"] do
+      conn = connection(manager, management_url: url)
+      {channel, _, _} = join!()
+
+      wire = %{
+        "worker_id" => "edge-01",
+        "revision" => 1,
+        "rules" => [],
+        "nonce" => "aaaaaaaa-1234-4321-8765-000000000000",
+        "issued_at_ms" => System.system_time(:millisecond)
+      }
+
+      send(conn, {@tag_message, self(), "flow_policies", wire})
+      refute_receive {:pushed, _, "flow_policy_status", _}, 50
+      send(conn, {@tag_message, channel, "flow_policies", wire})
+
+      if String.starts_with?(url, "https") do
+        assert_receive {:pushed, ^channel, "flow_policy_status",
+                        %{"states" => %{}, "clean" => true}},
+                       2_000
+      else
+        refute_receive {:pushed, _, "flow_policy_status", _}, 100
+        refute :sys.get_state(manager).defense
+      end
+
+      :ok = stop_supervised(Connection)
+    end
   end
 
   test "WSS requires a trusted CA and presents optional mutual TLS credentials", ctx do
@@ -529,12 +624,13 @@ defmodule YellowDog.Worker.ConnectionTest do
     }
 
   defp dns_plan do
+    {port, _} = FakeDnsServer.available_ports({127, 0, 0, 1})
+    dns_plan(port)
+  end
+
+  defp dns_plan(port) do
     {:ok, plan} =
       ConfigSpec.decode(File.read!("../yellow_dog_config_spec/test/fixtures/complete_zone.toml"))
-
-    {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
-    {:ok, {_, port}} = :inet.sockname(listener)
-    :gen_tcp.close(listener)
 
     plan
     |> put_in(["services", Access.at(0), "config", "port"], port)

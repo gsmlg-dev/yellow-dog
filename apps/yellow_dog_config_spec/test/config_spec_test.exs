@@ -627,6 +627,211 @@ defmodule YellowDog.ConfigSpecTest do
     assert {:ok, ^first} = ConfigSpec.decode(reformatted)
   end
 
+  describe "flow audit" do
+    defp audit(extra \\ %{}) do
+      config = %{
+        "listen_address" => "0.0.0.0",
+        "port" => 2055,
+        "exporter" => "192.0.2.1",
+        "networks" => ["2001:0DB8::1/64", "192.0.2.7/24", "192.0.2.0/24"]
+      }
+
+      %{
+        "type" => "flow_audit",
+        "id" => "audit",
+        "desired_state" => "running",
+        "config" => Map.merge(config, extra),
+        "resources" => []
+      }
+    end
+
+    defp with_audit(service) do
+      update_in(plan(), ["services"], &[service | &1])
+    end
+
+    test "one service per type, with no DNS zone references from flow audit" do
+      assert {:ok, plan} = ConfigSpec.normalize_plan(with_audit(audit()))
+      assert [audit, dns] = plan["services"]
+      assert audit["config"]["devices"] == %{}
+      assert audit["config"]["networks"] == ["192.0.2.0/24", "2001:db8::/64"]
+      assert dns["type"] == "dns"
+      assert {:ok, text} = ConfigSpec.encode(plan)
+      assert {:ok, ^plan} = ConfigSpec.decode(text)
+
+      assert {:ok, _} =
+               ConfigSpec.normalize_plan(%{plan | "services" => [audit], "resources" => []})
+
+      assert {:error, [%{code: :invalid_value, path: ["services", 0, "resources"]}]} =
+               ConfigSpec.normalize_plan(with_audit(%{audit | "resources" => dns["resources"]}))
+
+      other = %{audit | "id" => "audit-2", "desired_state" => "stopped"}
+
+      assert {:error, [%{code: :duplicate_service_type}]} =
+               ConfigSpec.normalize_plan(%{plan | "services" => [audit, dns, other]})
+
+      assert {:error, [%{code: :duplicate}]} =
+               ConfigSpec.normalize_plan(with_audit(%{audit | "id" => dns["id"]}))
+    end
+
+    test "literal IP keys survive TOML, equivalent addresses and order produce a stable digest" do
+      devices = %{"192.0.2.42" => "phone-1", "2001:0DB8::A" => "phone-1"}
+
+      raw =
+        with_audit(
+          audit(%{"devices" => devices, "listen_address" => "::", "exporter" => "2001:0DB8::1"})
+        )
+
+      assert {:ok, normalized} = ConfigSpec.normalize_plan(raw)
+      config = hd(normalized["services"])["config"]
+      assert config["devices"] == %{"192.0.2.42" => "phone-1", "2001:db8::a" => "phone-1"}
+      assert config["exporter"] == "2001:db8::1"
+      assert {:ok, text} = ConfigSpec.encode(raw)
+      assert text =~ ~s("192.0.2.42" = "phone-1")
+      assert text =~ ~s("2001:db8::a" = "phone-1")
+      assert {:ok, ^normalized} = ConfigSpec.decode(text)
+      assert {:ok, digest} = ConfigSpec.plan_digest(raw)
+
+      assert {:ok, ^digest} =
+               ConfigSpec.plan_digest(%{
+                 normalized
+                 | "services" => Enum.reverse(normalized["services"])
+               })
+
+      changed =
+        put_in(raw, ["services", Access.at(0), "config", "devices", "192.0.2.42"], "phone-2")
+
+      assert {:ok, changed_digest} = ConfigSpec.plan_digest(changed)
+      refute changed_digest == digest
+      assert {:ok, %{"services" => %{"replaced" => ["audit"]}}} = ConfigSpec.diff(raw, changed)
+    end
+
+    test "optional detection settings normalize without changing existing targets" do
+      assert {:ok, baseline} = ConfigSpec.normalize_plan(with_audit(audit()))
+
+      assert {:ok, ^baseline} =
+               ConfigSpec.normalize_plan(with_audit(audit(ConfigSpec.flow_audit_defaults())))
+
+      policy = %{
+        "lease_source" => "local",
+        "upload_threshold_bytes" => 1_099_511_627_776,
+        "upload_ratio" => 15,
+        "quiet_start_utc" => 23,
+        "quiet_end_utc" => 4,
+        "exclude_peers" => ["2001:DB8:1::9/48", "203.0.113.99/24", "203.0.113.2/24"]
+      }
+
+      assert {:ok, normalized} = ConfigSpec.normalize_plan(with_audit(audit(policy)))
+      config = hd(normalized["services"])["config"]
+      assert config["exclude_peers"] == ["2001:db8:1::/48", "203.0.113.0/24"]
+      assert {:ok, toml} = ConfigSpec.encode(normalized)
+      assert {:ok, ^normalized} = ConfigSpec.decode(toml)
+
+      assert {:ok, %{"services" => %{"replaced" => ["audit"]}}} =
+               ConfigSpec.diff(baseline, normalized)
+    end
+
+    test "only the OPNsense selector and retention limit travel in the service configuration" do
+      assert {:ok, baseline} = ConfigSpec.normalize_plan(with_audit(audit()))
+
+      assert {:ok, ^baseline} =
+               ConfigSpec.normalize_plan(with_audit(audit(%{"history_days" => 0})))
+
+      for days <- [1, 30] do
+        config = %{"lease_source" => "opnsense", "history_days" => days}
+        assert {:ok, text} = ConfigSpec.encode(with_audit(audit(config)))
+        assert {:ok, plan} = ConfigSpec.decode(text)
+        assert Map.take(hd(plan["services"])["config"], Map.keys(config)) == config
+      end
+
+      for key <- ~w(url key secret ca_file families api_key webhook_url) do
+        conf = %{"lease_source" => "opnsense", key => "must-not-leave-worker"}
+        assert {:error, _} = ConfigSpec.normalize_plan(with_audit(audit(conf)))
+      end
+    end
+
+    test "response mode is opt-in and targets never carry individual block instructions" do
+      assert {:ok, original} = ConfigSpec.normalize_plan(with_audit(audit()))
+
+      assert {:ok, ^original} =
+               ConfigSpec.normalize_plan(with_audit(audit(%{"response_mode" => "disabled"})))
+
+      for mode <- ~w(dns alias both) do
+        assert {:ok, text} = ConfigSpec.encode(with_audit(audit(%{"response_mode" => mode})))
+        assert {:ok, plan} = ConfigSpec.decode(text)
+        assert hd(plan["services"])["config"]["response_mode"] == mode
+      end
+
+      for extra <- [
+            %{"response_mode" => true},
+            %{"response_mode" => "auto"},
+            %{"policies" => []},
+            %{"alias" => "block"}
+          ] do
+        assert {:error, _} = ConfigSpec.normalize_plan(with_audit(audit(extra)))
+      end
+    end
+
+    test "rejects unsafe source paths, invalid hours, thresholds, ratios and exemptions" do
+      for {k, values} <- [
+            {"lease_source", ["/etc/hosts", "http://example.com", nil, true]},
+            {"history_days", [nil, false, "7", 2.0, -1, 31]},
+            {"quiet_start_utc", [-1, 24, 2.0]},
+            {"quiet_end_utc", [-1, 24, "08"]},
+            {"upload_ratio", [0, 1, 1001, 2.0]},
+            {"upload_threshold_bytes", [-1, 0, 1_099_511_627_777, "10485760"]},
+            {"exclude_peers",
+             ["*", ["example.com"], ["10.0.0.1/42"], List.duplicate("10.0.0.0/8", 129)]}
+          ],
+          value <- values do
+        assert {:error, [%{path: ["services", 0, "config", ^k | _]}]} =
+                 ConfigSpec.normalize_plan(with_audit(audit(%{k => value})))
+      end
+    end
+
+    test "strictly checks collector, exporter, networks and device identity before publication" do
+      too_many = Map.new(1..1025, &{"2001:db8::#{&1}", "device-#{&1}"})
+
+      for {key, invalid} <- [
+            {"listen_address", ["239.0.0.1", "127.1", "localhost", "fe80::1%eth0"]},
+            {"exporter", ["0.0.0.0", "127.1", "224.0.0.1", "::1", "255.255.255.255", "host"]},
+            {"port", [0, 65536, "2055"]},
+            {"networks",
+             [[], ["10.0.0.1"], ["::/129"], ["10.0.0.1/33"], List.duplicate("10.0.0.0/24", 129)]},
+            {"devices",
+             [
+               [],
+               too_many,
+               %{"2001:db8::1" => "a", "2001:0DB8::1" => "b"},
+               %{"192.0.3.1" => "other"},
+               %{"2001:db8:0:1::1" => "other"},
+               %{"192.0.2.3" => "bad\nlabel"},
+               %{"192.0.2.3" => String.duplicate("a", 65)},
+               %{"192.0.2.3" => 2},
+               %{"bad.key" => "phone"}
+             ]},
+            {"recursion", [false]}
+          ],
+          value <- invalid do
+        assert {:error, [%{path: ["services", 0, "config", ^key | _]}]} =
+                 ConfigSpec.normalize_plan(with_audit(audit(%{key => value})))
+      end
+
+      for ip <- ["::", "ff02::1", "::ffff:192.0.2.1"] do
+        service = audit(%{"listen_address" => "::", "exporter" => ip})
+
+        assert {:error, [%{code: :invalid_address}]} =
+                 ConfigSpec.normalize_plan(with_audit(service))
+      end
+
+      for key <- ~w(listen_address port exporter networks) do
+        partial = update_in(audit(), ["config"], &Map.delete(&1, key))
+
+        assert {:error, [%{code: :missing_field, path: ["services", 0, "config", ^key]}]} =
+                 ConfigSpec.normalize_plan(with_audit(partial))
+      end
+    end
+  end
+
   describe "dns policy config" do
     defp with_dns(extra) do
       base = plan()

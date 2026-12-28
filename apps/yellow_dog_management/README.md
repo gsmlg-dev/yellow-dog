@@ -439,9 +439,98 @@ YELLOW_DOG_WORKER_BOOTSTRAP=/absolute/path/bootstrap.toml bin/yellow_dog_worker 
 New Workers have no services. Configure a DNS instance and its Zone assignments,
 save the desired state, then **Publish configuration**. Saving a service draft
 does not publish it. The Worker validates and applies the complete confirmed
-target through its existing durable execution path. DNS (authoritative zones,
-forward zones and optional recursion) is the only currently implemented service;
-historical profiles do not establish other runtime support.
+target through its existing durable execution path.
+
+**Services → Flow Audit** opens `/server/:server_id/flow-audit` for users with
+`config:read` and `audit:read`. The optional collector defaults to stopped.
+Save the [Worker settings](../yellow_dog_worker/README.md#flow-audit), select
+Running and publish the complete configuration target. A running Worker sends
+a bounded five-minute summary separately from its persistent service report.
+This data includes client labels or IPs, remote IPs and DNS candidates. Protect
+the management connection with TLS. Snapshot rows stay in Management process
+memory for up to 60 seconds of freshness, with a capacity of 128 Workers per
+node. The view refreshes every five seconds. Only current, successfully applied
+targets on connected Workers qualify. Static labels remain configuration data.
+
+The v2 snapshot shows up to 32 device/peer pairs and 24 current alerts. Each
+row distinguishes a static label, a temporary DHCP device ID or an IP address.
+For lease matching, select the local Worker file or
+[OPNsense Kea synchronization](../yellow_dog_worker/README.md#opnsense-kea-synchronization).
+Provision the selected source on the Worker. Management receives temporary
+device IDs and has no access to the gateway credentials or raw lease files.
+
+Possible DNS bypass requires repeated starts without matching DNS evidence.
+The Worker pauses this check while DNS is disabled, warming up or degraded.
+Possible beaconing reports the remote port, protocol, connection count,
+mean interval and jitter. Asymmetric upload checks per-device bytes and ratios
+during the configured UTC hours. Quiet hours can cross midnight, and equal
+start and end hours cover the entire day. The defaults are 10 MiB, an 8:1
+ratio and 00:00–06:00 UTC. Excluding a peer CIDR from alerts keeps its traffic
+visible in the table. Alerts help operators investigate traffic and do not
+change DNS responses or firewall policy.
+
+#### Manual response
+
+Follow the [OPNsense acceptance guide](../../docs/phase1/flow-audit-acceptance.md)
+on an isolated Worker before the first rollout.
+
+Run the Management migrations and upgrade both releases before enabling this
+feature. Under **Services → Flow Audit → Manual response**, choose DNS
+sinkhole, OPNsense Alias or both and publish the running configuration. The
+default is disabled. First provision the [Worker and gateway](../yellow_dog_worker/README.md#temporary-blocks).
+Only UI administrators with `ui:admin`, `config:read`, `audit:read` and
+`targets:publish` can review responses. Alert retention is independent.
+
+Choose a domain from a current v2 traffic row or a remote IP from a row or
+alert. Review the Worker, published revision, impact and expiry, then confirm
+within 60 seconds. The duration is 5, 15 or 60 minutes from preview. Verify
+the affected clients first. Exact-name DNS policies apply to all clients of
+the Worker. A gateway IP rule can cover multiple domains and clients.
+
+Management records intent and waits for an authenticated Worker receipt.
+**Applied to alias** confirms table membership. Check the firewall rule and
+its scope separately. A pre-existing entry is preserved on withdrawal.
+Revoke through the same two-step review, including while a Worker is offline.
+Expiry, revocation and publication of another revision all retire old rules.
+The UI shows removal pending until the Worker acknowledges cleanup. A failed
+application permits cleanup and suspends new blocks. An offline Worker
+receives changes on reconnect. Local DNS expiry continues independently.
+Gateway cleanup may take longer than the requested duration.
+
+Up to 16 outstanding policies per Worker include those awaiting removal.
+The last 48 policies are visible. PostgreSQL stores the exact target during
+the policy lifecycle. The scheduler prunes acknowledged removals one day
+after scheduled expiry. Audit records retain actor, operation and policy
+references without the target. Built-in backups omit policy rows. Protect
+independent backups, and verify outstanding gateway cleanup after a restore.
+
+#### Flow Audit history
+
+Run the Management migrations before rollout. In **Services → Flow Audit**,
+set **Alert retention (days)** and publish the target. The default `history_days`
+of zero disables storage and new notifications. Select 1 through 30 days to
+retain incidents in Management PostgreSQL. Retention starts at the most
+recent observation. Changing the setting affects new target revisions.
+Stopping the service or turning history off leaves earlier incidents
+readable until their original expiry, subject to capacity limits.
+
+Only the current authenticated Worker and applied, running target qualify.
+Management stores the Worker, service, revision, pattern, device identifier
+(possibly a client IP), peer if present, timestamps and rule evidence.
+Raw rows, DNS names and lease data stay out of the incident table.
+Identical signals up to five minutes apart update one incident. Beaconing
+also distinguishes protocol and port. Each Worker keeps at most 512
+incidents and the page shows its latest 24. Expired entries are hidden on
+read. The Management scheduler removes expired rows each minute. Built-in
+backups include the table schema and omit its data. Apply appropriate
+retention to any independent database backups.
+
+New incidents trigger a count-only LiveView notice after commit for users
+viewing that Worker with both read permissions. Dismissing the notice leaves
+history intact. Existing incidents refresh within 30 seconds. This is an
+in-app notification with no external delivery or offline replay. During
+disconnection, incidents that leave the Worker's window before reconnect
+may never reach Management.
 
 The table and dashboard refresh connection and actual service reports. No contact
 for 45 seconds changes the connection to Offline; older service reports are
@@ -530,11 +619,11 @@ Operations and required parameters:
 | Operation | Parameters |
 | --- | --- |
 | `create_worker` | `id`, `name`, `expected_capabilities: ["dns"]` |
-| `update_worker` | `id`, `expected_revision`, editable name/capabilities |
+| `update_worker` | `id`, `expected_revision`, editable name/capabilities (`dns`, `flow_audit`) |
 | `create_zone` | `name`, `records` |
 | `update_zone` | `id`, `expected_revision`, `name`, complete `records` |
 | `delete_zone`, `confirm_zone` | `id`, `expected_revision` |
-| `put_service` | `worker_id`, `expected_revision`, `id` (instance ID), `type: "dns"`, `desired_state`, `config` |
+| `put_service` | `worker_id`, `expected_revision`, `id` (instance ID), `type` of `dns` or `flow_audit`, `desired_state`, `config` |
 | `assign` | `worker_id`, `expected_revision`, `service_id`, `resource_version_id` |
 | `unassign` | `worker_id`, `expected_revision`, `service_id`, `resource_id` |
 | `confirm_target` | `worker_id`, `expected_revision` |

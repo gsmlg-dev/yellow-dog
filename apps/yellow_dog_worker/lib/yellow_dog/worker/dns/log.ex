@@ -144,6 +144,7 @@ defmodule YellowDog.Worker.Dns.Log do
   def finish(nil, _), do: :ok
 
   def finish(trace, send_result) do
+    YellowDog.Worker.FlowAudit.Evidence.finish(trace, send_result)
     elapsed = System.monotonic_time(:microsecond) - trace.started
     code = trace.response[:rcode]
     bucket = Enum.find(@duration_bounds, :infinity, &(elapsed <= &1))

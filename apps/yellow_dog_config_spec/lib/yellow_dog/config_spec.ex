@@ -19,6 +19,17 @@ defmodule YellowDog.ConfigSpec do
   @max_forward_zones 64
   @max_forwarders 8
   @max_listener_addresses 32
+  @max_flow_devices 1_024
+  @flow_defaults %{
+    "lease_source" => "disabled",
+    "response_mode" => "disabled",
+    "history_days" => 0,
+    "upload_threshold_bytes" => 10_485_760,
+    "upload_ratio" => 8,
+    "quiet_start_utc" => 0,
+    "quiet_end_utc" => 6,
+    "exclude_peers" => []
+  }
   @dns_transports ~w(udp tcp dot doq doh)
   @dns_policy_fields ~w(recursion allow_query forward_zones views)
   @max_id_bytes 64
@@ -31,6 +42,9 @@ defmodule YellowDog.ConfigSpec do
   @type error :: %{path: [String.t() | non_neg_integer()], code: atom(), message: String.t()}
 
   def record_types, do: @record_types
+
+  @doc "Runtime defaults omitted from the canonical plan to preserve existing plan digests."
+  def flow_audit_defaults, do: @flow_defaults
 
   @spec normalize_resource(map()) :: {:ok, map()} | {:error, [error()]}
   def normalize_resource(resource) when is_map(resource) do
@@ -81,7 +95,7 @@ defmodule YellowDog.ConfigSpec do
          :ok <- unique(resources, "id", ["resources"]),
          :ok <- references(services, resources),
          :ok <- target_zones(services, resources),
-         :ok <- single_dns_service(services) do
+         :ok <- unique(services, "type", ["services"], :duplicate_service_type) do
       normalized = %{
         "schema_version" => 1,
         "worker_id" => worker_id,
@@ -209,16 +223,17 @@ defmodule YellowDog.ConfigSpec do
   defp service(service, path) when is_map(service) do
     with :ok <- shape(service, ~w(id type desired_state config resources), [], path),
          {:ok, id} <- identity(service["id"], path ++ ["id"]),
-         :ok <- equal(service["type"], "dns", path ++ ["type"]),
+         :ok <- member(service["type"], ~w(dns flow_audit), path ++ ["type"]),
          :ok <- member(service["desired_state"], ~w(running stopped), path ++ ["desired_state"]),
-         {:ok, config} <- dns_config(service["config"], path ++ ["config"]),
+         {:ok, config} <- service_config(service["type"], service["config"], path ++ ["config"]),
+         :ok <- service_resources(service, path ++ ["resources"]),
          {:ok, refs} <- bounded_list(service["resources"], @max_resources, path ++ ["resources"]),
          {:ok, refs} <- map_indexed(refs, &identity/2, path ++ ["resources"]),
          :ok <- unique_values(refs, path ++ ["resources"]) do
       {:ok,
        %{
          "id" => id,
-         "type" => "dns",
+         "type" => service["type"],
          "desired_state" => service["desired_state"],
          "config" => config,
          "resources" => Enum.sort(refs)
@@ -227,6 +242,158 @@ defmodule YellowDog.ConfigSpec do
   end
 
   defp service(_, path), do: err(path, :invalid_type, "service must be a map")
+
+  defp service_resources(%{"type" => "flow_audit", "resources" => refs}, path) when refs != [],
+    do: err(path, :invalid_value, "flow_audit cannot reference DNS resources")
+
+  defp service_resources(_, _), do: :ok
+
+  defp service_config("dns", config, path), do: dns_config(config, path)
+
+  defp service_config("flow_audit", config, path) when is_map(config) do
+    optional = ["devices" | Map.keys(@flow_defaults)]
+
+    with :ok <- shape(config, ~w(listen_address port exporter networks), optional, path),
+         {:ok, options} <- audit_options(Map.merge(@flow_defaults, config), path),
+         {:ok, listener} <-
+           flow_address(config["listen_address"], path ++ ["listen_address"], :listen),
+         {:ok, port} <- integer(config["port"], 1, 65_535, path ++ ["port"]),
+         {:ok, exporter} <- flow_address(config["exporter"], path ++ ["exporter"], :peer),
+         :ok <- same_family(listener, exporter, path ++ ["exporter"]),
+         {:ok, networks} <- flow_networks(config["networks"], path ++ ["networks"]),
+         {:ok, devices} <-
+           flow_devices(Map.get(config, "devices", %{}), networks, path ++ ["devices"]) do
+      {:ok,
+       Map.merge(options, %{
+         "listen_address" => tuple_ntoa(listener),
+         "port" => port,
+         "exporter" => tuple_ntoa(exporter),
+         "networks" => networks,
+         "devices" => devices
+       })}
+    end
+  end
+
+  defp service_config("flow_audit", _, path), do: err(path, :invalid_type, "config must be a map")
+
+  defp audit_options(config, path) do
+    with :ok <-
+           member(config["lease_source"], ~w(disabled local opnsense), path ++ ["lease_source"]),
+         {:ok, _} <- integer(config["history_days"], 0, 30, path ++ ["history_days"]),
+         :ok <-
+           member(config["response_mode"], ~w(disabled dns alias both), path ++ ["response_mode"]),
+         {:ok, _} <-
+           integer(
+             config["upload_threshold_bytes"],
+             1,
+             1_099_511_627_776,
+             path ++ ["upload_threshold_bytes"]
+           ),
+         {:ok, _} <- integer(config["upload_ratio"], 2, 1000, path ++ ["upload_ratio"]),
+         {:ok, _} <- integer(config["quiet_start_utc"], 0, 23, path ++ ["quiet_start_utc"]),
+         {:ok, _} <- integer(config["quiet_end_utc"], 0, 23, path ++ ["quiet_end_utc"]),
+         {:ok, peers} <-
+           bounded_list(config["exclude_peers"], @max_allow_query, path ++ ["exclude_peers"]),
+         {:ok, cidrs} <- map_indexed(peers, &flow_network/2, path ++ ["exclude_peers"]) do
+      options =
+        config
+        |> Map.take(Map.keys(@flow_defaults))
+        |> Map.put("exclude_peers", Enum.sort(Enum.uniq(cidrs)))
+        |> Map.reject(fn {key, value} -> @flow_defaults[key] == value end)
+
+      {:ok, options}
+    end
+  end
+
+  defp same_family(listener, exporter, path) do
+    if tuple_size(listener) == tuple_size(exporter),
+      do: :ok,
+      else: err(path, :invalid_address, "exporter and listener must use the same address family")
+  end
+
+  defp flow_address(value, path, role) do
+    with true <-
+           is_binary(value) and byte_size(value) <= 45 and
+             Regex.match?(~r/\A[0-9a-fA-F:.]+\z/, value),
+         {:ok, ip} <- :inet.parse_strict_address(String.to_charlist(value)),
+         true <- valid_flow_address?(ip, role) do
+      {:ok, ip}
+    else
+      _ -> err(path, :invalid_address, "expected a unicast IPv4 or IPv6 address")
+    end
+  end
+
+  defp valid_flow_address?(ip, role) when ip in [{0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}],
+    do: role == :listen
+
+  defp valid_flow_address?({first, _, _, _}, _), do: first in 1..223
+  defp valid_flow_address?({0, 0, 0, 0, 0, 0xFFFF, _, _}, _), do: false
+  defp valid_flow_address?({first, _, _, _, _, _, _, _}, _), do: first < 0xFF00
+
+  defp flow_networks(value, path) do
+    with {:ok, list} <- bounded_list(value, @max_allow_query, path),
+         :ok <- nonempty_addresses(list, path),
+         {:ok, cidrs} <- map_indexed(list, &flow_network/2, path) do
+      {:ok, cidrs |> Enum.uniq() |> Enum.sort()}
+    end
+  end
+
+  defp flow_network(value, path) do
+    if is_binary(value) and byte_size(value) <= 49 and
+         Regex.match?(~r/\A[0-9a-fA-F:.]+\/[0-9]{1,3}\z/, value),
+       do: cidr(value, path),
+       else: err(path, :invalid_cidr, "expected an IPv4 or IPv6 network in CIDR notation")
+  end
+
+  defp flow_devices(devices, networks, path)
+       when is_map(devices) and map_size(devices) <= @max_flow_devices do
+    prefixes = Enum.map(networks, &network_prefix/1)
+
+    Enum.reduce_while(devices, {:ok, %{}}, fn {address, label}, {:ok, acc} ->
+      with {:ok, ip} <- flow_address(address, path, :peer),
+           key = tuple_ntoa(ip),
+           :ok <- local_device(ip, prefixes, path ++ [key]),
+           :ok <- unique_device(acc, key, path),
+           {:ok, id} <- identity(label, path ++ [key]) do
+        {:cont, {:ok, Map.put(acc, key, id)}}
+      else
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp flow_devices(devices, _, path) when is_map(devices),
+    do: err(path, :too_many, "devices exceeds #{@max_flow_devices} entries")
+
+  defp flow_devices(_, _, path), do: err(path, :invalid_type, "devices must be a map")
+
+  @doc false
+  def local_address?(ip, networks) do
+    local_device(ip, Enum.map(networks, &network_prefix/1), []) == :ok
+  end
+
+  defp network_prefix(cidr) do
+    [address, length] = String.split(cidr, "/")
+    {:ok, ip} = :inet.parse_strict_address(String.to_charlist(address))
+    shift = tuple_width(ip) - String.to_integer(length)
+    {tuple_size(ip), shift, Bitwise.bsr(tuple_to_bits(ip), shift)}
+  end
+
+  defp local_device(ip, prefixes, path) do
+    bits = tuple_to_bits(ip)
+
+    if Enum.any?(prefixes, fn {family, shift, prefix} ->
+         tuple_size(ip) == family and Bitwise.bsr(bits, shift) == prefix
+       end),
+       do: :ok,
+       else: err(path, :invalid_address, "device address is outside the configured networks")
+  end
+
+  defp unique_device(devices, key, path) do
+    if Map.has_key?(devices, key),
+      do: err(path ++ [key], :duplicate, "duplicate device address after normalization"),
+      else: :ok
+  end
 
   defp dns_config(%{"listen" => listen} = config, path) do
     with :ok <- shape(config, ~w(listen), ["transports" | @dns_policy_fields], path),
@@ -738,12 +905,6 @@ defmodule YellowDog.ConfigSpec do
     if overlapping?, do: err(path, code, "DNS zone names must be unique within a view"), else: :ok
   end
 
-  defp single_dns_service(services) when length(services) <= 1, do: :ok
-
-  defp single_dns_service(_) do
-    err(["services"], :duplicate_service_type, "a Worker can configure only one DNS service")
-  end
-
   defp shape(map, required, optional, path) do
     keys = Map.keys(map)
     missing = required -- keys
@@ -1035,9 +1196,12 @@ defmodule YellowDog.ConfigSpec do
     "{ " <>
       (value
        |> Enum.sort_by(&elem(&1, 0))
-       |> Enum.map_join(", ", fn {key, item} -> "#{key} = #{toml(item)}" end)) <>
+       |> Enum.map_join(", ", fn {key, item} -> "#{toml_key(key)} = #{toml(item)}" end)) <>
       " }"
   end
+
+  # Device IP addresses must remain single literal keys, including IPv4 dots.
+  defp toml_key(key), do: if(String.contains?(key, [".", ":"]), do: toml(key), else: key)
 
   defp err(path, code, message), do: {:error, [%{path: path, code: code, message: message}]}
 end

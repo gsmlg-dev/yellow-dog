@@ -9,9 +9,7 @@ WorkerPlans through `YellowDog.Worker.submit_plan/2`, the same path as local rel
 
 Worker owns network-service execution, including Netboot and Identity. Management
 authors service configuration but does not run provisioning or identity/trust
-services. Only DNS is currently implemented here; restoring the
-architecture does not require adding the remaining services or fixing runtime
-failures. This ownership decision is not a claim of functional acceptance.
+services. The executable service types are DNS and optional Flow Audit.
 
 ## Build and run
 
@@ -44,11 +42,11 @@ The Worker opens a WebSocket to `GET /api/worker/connect` (`ws://` for `http`,
 `wss://` for `https`) and joins the Phoenix channel `worker:<worker_id>`. The
 upgrade request carries only the Worker ID; the token is sent only in the join
 payload, so proxy access logs never record it. Management pushes each confirmed
-target as soon as it is published; the Worker applies it, reports observed DNS
+target as soon as it is published; the Worker applies it, reports observed service
 states immediately and every 15 seconds within Management's 45-second contact
 expiry. Lost connections and rejected joins reconnect with exponential backoff
 from 1 to 30 seconds. There is no HTTP polling; `poll_interval_ms` is no longer
-accepted. Only DNS is executable. HTTPS verifies the server certificate and
+accepted. HTTPS verifies the server certificate and
 hostname. Optional `tls_ca_file`, `tls_cert_file`, and `tls_key_file` configure a
 private CA and client certificate; client certificate and key must be provided
 together. TLS file paths resolve relative to the bootstrap. Plain HTTP (`ws://`)
@@ -177,6 +175,251 @@ See [DNS Views and cloud synchronization](../../docs/phase1/management-data-work
 C0 bounds a plan to 1 MiB, 64 services, 256 resources and 1,024 records per zone;
 IDs and domain/record fields have additional shared bounds. Input digests are
 recomputed. No configuration string is converted to an executable module or atom.
+
+### Flow Audit
+
+Use the [OPNsense acceptance guide](../../docs/phase1/flow-audit-acceptance.md)
+to check a live collector with `YellowDog.Worker.flow_audit_check/0`, correlate
+one test connection and verify expiry and cleanup in an isolated lab.
+
+A plan can include one `flow_audit` alongside DNS. Omit it or select
+`stopped` to disable collection. See [the complete loopback plan](examples/flow_audit.toml).
+The collector uses Abyss UDP, requires an empty service resource list and never
+changes resolver policy or firewall rules.
+
+1. Set `listen_address` to the Worker's LAN address, `port` to a free UDP port
+   and `exporter` to the exact source IP used by the gateway. Use the same
+   address family for both endpoints. Limit access to the gateway at the network
+   boundary. A UDP source address alone cannot authenticate the sender.
+2. List the local IPv4 and IPv6 CIDRs in `networks`. Only records crossing this
+   boundary count. Map stable client addresses to optional `devices` labels
+   (up to 1,024 addresses). A shared label explicitly groups addresses and their
+   DNS evidence, including IPv4 and IPv6 addresses of a dual-stack device.
+   Give unrelated clients distinct labels.
+   Unbound clients and flows starting before a binding was active use their IP.
+3. On OPNsense export NetFlow **v9** to this listener from a single observation
+   point that sees original client addresses in both directions. Avoid counting
+   the same traffic on multiple interfaces. Synchronize clocks. A data set
+   arriving before its template is counted and dropped. Check for template
+   refresh and active/inactive export timeouts if there are no recent rows.
+4. To see domain candidates, serve DNS on this Worker and preserve each
+   client's source address. A cache hit counts for the client receiving it.
+   Only successful local sends or UDP handoffs of complete A/AAAA answers
+   qualify. A CNAME chain uses its shortest TTL. The lookup uses the flow
+   start time with 999 ms tolerance for the v9 timestamp precision. A match
+   cannot prove which site the client visited. An empty list is inconclusive.
+
+Use `YellowDog.Worker.flow_audit/0` on the Worker or open **Services → Flow Audit**
+in Management. Rows cover flows ending within five minutes, ordered by recency,
+up to 32 device/peer pairs and three names each. Upload and download sum the
+one-way byte counters in each direction. A long flow contributes its entire
+count when exported. This view can miss late, sampled or dropped traffic.
+
+The listener requests a 1 MiB UDP buffer (subject to OS limits) and uses
+one ordered Abyss endpoint with a 128-item queue. The Worker keeps at most
+512 pending inputs, 16,384 flow keys and 8,192
+client/peer DNS histories of eight answers each. At capacity, a strictly newer
+flow end or DNS observation displaces the oldest key. Ties retain the existing
+key. Either displacement or rejection counts as a drop and degrades coverage.
+The DNS age index holds one entry per history. Answer TTLs are capped at
+one day. Expired history can remain for 35 more minutes for delayed exports
+without extending validity. Cleanup runs every 15 seconds. Inspect the active
+service counters in `YellowDog.Worker.status/0` for source rejections,
+missing templates and overload. The displayed drop count combines discarded
+inputs, sets and evictions. It cannot measure packets lost before receipt.
+The local check separates `transport_received` and `transport_dropped` for
+the current socket generation from Worker `pending` and `overload` (including
+DNS observations). Compare deltas only while the listener stays up.
+
+#### Reproduce the collector load test
+
+From the umbrella root in the development shell, run
+`MIX_ENV=test mix run --no-start scripts/e2e/flow_audit_load.exs`.
+The script starts a temporary collector on IPv4 loopback and seeds 8,192 DNS
+keys. Each NetFlow v9 datagram has six IPv4 and four IPv6 TCP pairs. The
+default run targets 250 datagrams per second for 30 seconds, then sends an
+unpaced burst of 5,000. Set `FLOW_AUDIT_PPS` (1–10,000), `FLOW_AUDIT_SECONDS`
+(1–900) and `FLOW_AUDIT_BURST` (1–100,000) to vary the load.
+
+Each JSON result separates packets missing before Abyss, transport drops,
+queue rejections, decoded records and window drops. After both queues drain,
+any received packets missing from the admission and rejection counters appear
+in `unaccounted_after_receive` and fail the run. Compare sent and admitted
+counts over elapsed time plus drain time. A saturated window can discard older
+records even at zero packet loss. The script checks the counter balance, size
+limits, queue drain and attribution of a fresh connection after overload.
+It reports the collector process memory sampled every 25 ms, separate ETS
+storage and snapshot durations including completions beyond the one-second
+production deadline. These are local test observations, not sizing guarantees.
+
+Stopping, changing collector settings or restarting discards observations.
+The committed plan still contains static device labels and addresses.
+On a managed Worker the summary travels in a separate `flow_audit` event
+after service reports. Use HTTPS/WSS and restrict audit access. DNS log
+redaction and sampling are independent of this explicitly enabled feature.
+
+#### DHCP identities
+
+Set `lease_source` to `local` to read `flow-audit-leases.json` in the private
+Worker `data_dir` at startup and every 15 seconds. The default is `disabled`.
+Use a trusted producer to atomically rename a full snapshot into place. Give
+only the Worker and producer access to the file. This mode is file-only.
+The Worker leaves the input in place on shutdown.
+
+The normalized JSON format is a list of objects with exactly four fields.
+
+| Field | Meaning |
+| --- | --- |
+| `ip` | IPv4 or IPv6 unicast address in `networks`, unique within the snapshot |
+| `mac` | Six-byte unicast address such as `02:00:00:00:00:08` |
+| `starts_at_ms` | Inclusive Unix timestamp in milliseconds, no later than import time |
+| `expires_at_ms` | Exclusive Unix timestamp in milliseconds, at most 366 days into the future |
+
+A complete [Kea lease command response](https://kea.readthedocs.io/en/latest/arm/hooks.html#the-lease4-get-all-lease6-get-all-commands)
+from `lease4-get-all` or `lease6-get-all` also works. Supply one reply object or
+an array with one reply per family. Restrict exports to the monitored subnets
+and supported finite lifetimes. The importer maps `ip-address`, `hw-address`,
+`cltt` and `valid-lft`, where the last two fields are seconds. It skips inactive
+leases, delegated prefixes and leases without a MAC. It never infers identity
+from DUIDs or hostnames. Merge pages at the producer before publishing a
+normalized snapshot. A page is incomplete and is rejected.
+
+A snapshot is limited to 512 KiB and 1,024 lease rows. An empty list ends all
+active leases. A missing or rejected file leaves the previous intervals in
+effect until expiry and pauses DNS bypass detection. A successful import
+resumes matching. Producer freshness matters because a missed early release
+can otherwise leave an address associated with its old owner until expiry.
+
+Static labels take precedence. On unlabelled addresses, the Worker looks up
+the owner independently at DNS response time and flow start time. It tracks
+renewals, handovers and gaps. The same MAC gets the same temporary device
+ID across IPs and address families. IDs change on collector restart. The raw
+MAC remains local to the input. Ended leases remain available for 40 minutes
+to attribute delayed flows, with limits of 64 intervals per address and 8,192
+intervals total. The Worker keeps a boundary timestamp for older gaps while
+DNS history could still exist.
+
+#### OPNsense Kea synchronization
+
+Select `lease_source = "opnsense"` to poll the gateway directly. The Worker
+needs no lease export job. Configure a dedicated [OPNsense API key](https://docs.opnsense.org/development/how-tos/api.html)
+with the narrowest available lease search privileges. Restrict its use to
+the Worker network. Keep the private data directory accessible only to the
+service owner. Atomically install a regular file `flow-audit-opnsense.json`
+there with mode 0600 or 0400, at most 8 KiB. Do not put secrets in the plan.
+
+| JSON property | Value |
+| --- | --- |
+| `url` | HTTPS origin such as `https://gateway.example.test:8443`. No credentials, base path, query or fragment. |
+| `key`, `secret` | Strings from the dedicated API credential. |
+| `ca_file` | Optional absolute path to a trusted PEM CA file. Omit to use system trust. The hostname or IP must match the certificate. |
+| `families` | Optional array of monitored families, e.g. `[4]`, `[6]` or `[4,6]`. Defaults to the families in `networks`. |
+
+The Worker rereads the file at start and every 15 seconds. One linked task
+per collector makes read-only POST searches to `/api/kea/leases4/search`
+and/or `/api/kea/leases6/search`. TLS verification is mandatory. Redirects
+are rejected. The request budget is eight seconds across both families,
+with a hard ten-second timeout. Stopping the collector cancels the request.
+
+Each [search response](https://github.com/opnsense/core/blob/26.7/src/opnsense/mvc/app/controllers/OPNsense/Kea/Api/LeasesController.php)
+must be a complete first page with matching counts, up to 1 MiB per family.
+The Worker computes the last lease start from
+[`expire - valid_lifetime` in seconds](https://github.com/opnsense/core/blob/26.7/src/opnsense/scripts/kea/get_kea_leases.py)
+and imports at most 1,024 active finite leases with MACs on monitored
+networks. It ignores delegated prefixes, inactive entries and hostnames.
+If any selected family fails, the Worker rejects the entire refresh.
+An empty grid can also indicate a backend failure. The Worker reports it
+as unavailable and preserves previous leases until expiry. Select only
+families served by Kea. During an outage an early release may go unseen.
+DNS bypass checks pause and require another 60 seconds of healthy coverage
+after recovery. Other collection continues.
+
+#### Interpreting alerts
+
+Every snapshot rechecks all five minutes of traffic before limiting the display
+to 32 pairs and 24 recent alerts. A corrected lease or delayed DNS evidence can
+clear an alert. The Worker keeps this state in memory. A managed Worker
+can opt into [incident history](../yellow_dog_management/README.md#flow-audit-history)
+with `history_days` in the published configuration. Standalone Workers
+have no database or durable alert queue. All settings below belong to the
+audit service's `config`.
+
+| Pattern | Condition for review |
+| --- | --- |
+| Possible DNS bypass | At least three distinct outbound starts to one peer spanning 30 seconds, with no matching DNS evidence for that device and peer. Only starts after a 60-second warm-up count. A functioning local DNS service and recent address responses are required. |
+| Asymmetric upload | Sum bytes for each device across peers. The default requires at least 10 MiB uploaded and upload at least eight times download. Only flows fully inside the quiet period count. |
+| Possible beaconing | At least six distinct starts to a peer on the same transport and destination port over at least one minute. Across the last 64 starts, interval standard deviation must be at most 10% of the mean and each interval within 20% of it. |
+
+Set `upload_threshold_bytes` (1 through 1 TiB), `upload_ratio` (2 through
+1,000), `quiet_start_utc` and `quiet_end_utc` (0 through 23). The default
+period runs from 00:00 to 06:00 UTC, excluding the end. Midnight wrap is
+supported. Equal hours select the whole day. The configured period is a
+proxy for inactivity. The collector has no access to screen-lock state.
+
+`exclude_peers` accepts up to 128 CIDRs and only affects alerts. The two
+connection-based rules also skip remote ports 53 and 123. They use TCP flows
+with SYN or UDP conversations with known ports. Abutting exports for the
+same five-tuple are collapsed. The decoder ignores exact retransmissions
+among the last 32 accepted data packets per exporter and Source ID.
+
+Missing observations can cause false positives. Queue or table capacity loss
+pauses bypass detection for five minutes. A saturated answer history suppresses
+this check for the affected pair. Check gateway clock sync, DNS visibility,
+NAT, background backups and keepalives before interpreting an alert. The
+collector cannot prove intent. Alerts never trigger blocks automatically.
+
+#### Temporary blocks
+
+`response_mode` defaults to `disabled`. On a managed Worker, publish `dns`,
+`alias` or `both` to allow [manual response](../yellow_dog_management/README.md#manual-response).
+Use a verified HTTPS Management URL (WSS). Plain WebSocket policy delivery is
+limited to literal loopback addresses `127.0.0.1` and `::1` for local tests.
+Keep the clocks synchronized. The Worker accepts full sets for its applied
+revision, issued up to 60 seconds ago or at most five seconds ahead.
+Standalone TOML and committed snapshots never carry live policies.
+
+DNS returns NXDOMAIN for **exact names** on forwarded and recursive lookups
+across clients of this Worker. Query ACLs and authoritative data take
+precedence. The Worker checks the rule before consulting its upstream cache
+and again after resolution. The synthetic reply stays out of that cache.
+Expiry is checked per query even during a Management outage. Clients can
+still use cached results, direct connections and other resolvers.
+
+#### OPNsense external alias
+
+1. Create and enable a dedicated **External (advanced)** alias on OPNsense.
+   Install and test a destination block rule for the intended clients,
+   interfaces and IP families. Make this Worker the sole writer. Ensure that
+   losing access to a shared destination cannot cut off gateway management.
+2. Create a separate API credential from the read-only Kea credential.
+   Limit access to the Worker and required [firewall API](https://docs.opnsense.org/development/api/core/firewall.html)
+   operations under `/api/firewall/`. The Worker reads `alias/get_alias_u_u_i_d`,
+   `alias/get_item`, `alias_util/aliases` and `alias_util/list`. It POSTs to
+   `alias_util/find_references`, `alias_util/add` and `alias_util/delete`.
+3. Atomically install `flow-audit-alias.json` in the private Worker `data_dir`
+   as a regular file with mode 0400 or 0600, at most 8 KiB. Set the JSON
+   properties `url`, `key`, `secret`, optional `ca_file` as described for
+   [Kea](#opnsense-kea-synchronization), and `alias` to the exact table name.
+   Omit `families`. Keep all gateway credentials out of published plans.
+4. Confirm a short block against a controlled test IP. Verify the table,
+   rule hits and a new connection, then revoke and check removal. Alias
+   acknowledgement verifies membership only. The Worker never creates rules,
+   reloads the firewall, flushes the table or terminates existing sessions.
+
+The Worker checks the alias type, UUID and active table, skips pre-existing
+addresses and reads changes back. It journals the gateway scope and addresses
+in `flow-audit-alias-state.json` before adding them. Preserve this private file
+and directory across upgrades. Never run two Workers with the same identity
+or share the alias with another writer. After journal loss, inspect the alias
+and remove any orphaned addresses manually.
+
+The Worker reconciles changes, expiry and outstanding cleanup approximately
+every 15 seconds, with an immediate attempt when the desired set changes.
+If the Worker stops or the gateway is unreachable, an address can outlive
+its expiry. On restart the journal authorizes cleanup only. Management must
+resend current policies to apply them. Keep the original gateway, alias UUID,
+credentials and data directory available until withdrawals are acknowledged.
+Before retiring a Worker, revoke all policies and verify the live table.
 
 ### DoH behind a reverse proxy
 

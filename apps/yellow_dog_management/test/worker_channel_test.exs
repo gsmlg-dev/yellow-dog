@@ -418,6 +418,90 @@ defmodule YellowDog.ManagementUI.WorkerChannelTest do
       assert closed?(tcp)
     end
 
+    test "an applied Worker can send ephemeral traffic separately over the same socket", %{
+      port: port
+    } do
+      {:ok, %{"worker" => worker, "token" => token}} = WorkerConnections.create("Flow wire")
+      id = worker["id"]
+      service_id = "office-egress"
+
+      dns = mutate("put_service", DomainFixtures.service(id, worker["revision"]))
+
+      attrs =
+        DomainFixtures.flow_audit(id, dns["worker_revision"])
+        |> Map.put("instance_id", service_id)
+        |> put_in(["config", "lease_source"], "local")
+
+      flow = mutate("create_service", attrs)
+
+      target =
+        mutate("confirm_target", %{
+          "worker_id" => id,
+          "expected_revision" => flow["worker_revision"]
+        })
+
+      topic = "worker:" <> id
+      assert {101, tcp} = upgrade(port, "/api/worker/connect?vsn=2.0.0&worker_id=#{id}")
+      join = ["1", "1", topic, "phx_join", payload(token, report(id))]
+      :ok = :gen_tcp.send(tcp, client_frame(0x1, Jason.encode!(join)))
+      messages = for _ <- 1..2, do: tcp |> read_frame() |> elem(1) |> Jason.decode!()
+
+      assert ["1", nil, ^topic, "target", %{"target" => pushed}] =
+               Enum.find(messages, &(Enum.at(&1, 3) == "target"))
+
+      assert pushed["digest"] == target["digest"]
+
+      running = %{
+        report(id)
+        | "capabilities" => ["dns", "flow_audit"],
+          "services" => %{service_id => %{"state" => "running"}, "dns" => %{"state" => "running"}},
+          "applied_revision" => target["revision"],
+          "applied_digest" => target["digest"]
+      }
+
+      assert %{"status" => "ok"} = wire_reply(tcp, topic, "2", "report", running)
+      sample = DomainFixtures.flow_sample_v2(target, service_id)
+      level = Logger.level()
+      Logger.configure(level: :debug)
+
+      log =
+        try do
+          capture_log([level: :debug], fn ->
+            assert %{"status" => "ok"} = wire_reply(tcp, topic, "3", "flow_audit", sample)
+          end)
+        after
+          Logger.configure(level: level)
+        end
+
+      refute log =~ "cdn.example.test"
+      refute log =~ "office-laptop"
+      refute log =~ "dhcp-0123456789abcdef"
+      refute log =~ "beaconing"
+      page = "/server/#{id}/flow-audit"
+      body = get(Phoenix.ConnTest.build_conn(), page).resp_body
+      assert body =~ "cdn.example.test"
+      assert body =~ "dhcp-0123456789abcdef"
+      assert body =~ "Possible DNS bypass"
+      assert body =~ "8 TCP connections to port 443"
+      assert body =~ "12000000 B up and 50 B down"
+      assert {:ok, worker} = Domain.get_worker(id)
+      assert worker["reported_services"] == running["services"]
+
+      full = full_snapshot(sample)
+      assert byte_size(Jason.encode!(["1", "3.1", topic, "flow_audit", full])) < 65_536
+      assert %{"status" => "ok"} = wire_reply(tcp, topic, "3.1", "flow_audit", full)
+      overflow = %{full | "alerts" => [hd(full["alerts"]) | full["alerts"]]}
+      assert %{"status" => "error"} = wire_reply(tcp, topic, "3.2", "flow_audit", overflow)
+
+      failed = %{running | "apply_error" => "apply_failed"}
+      assert %{"status" => "ok"} = wire_reply(tcp, topic, "4", "report", failed)
+      assert %{"status" => "error"} = wire_reply(tcp, topic, "5", "flow_audit", sample)
+      refute get(Phoenix.ConnTest.build_conn(), page).resp_body =~ "cdn.example.test"
+      assert %{"status" => "ok"} = wire_reply(tcp, topic, "6", "report", running)
+      refute get(Phoenix.ConnTest.build_conn(), page).resp_body =~ "cdn.example.test"
+      :gen_tcp.close(tcp)
+    end
+
     test "rejects frames over 64 KiB", %{port: port} do
       id = Ecto.UUID.generate()
       assert {101, tcp} = upgrade(port, "/api/worker/connect?vsn=2.0.0&worker_id=#{id}")
@@ -432,6 +516,47 @@ defmodule YellowDog.ManagementUI.WorkerChannelTest do
       :ok = :gen_tcp.send(tcp, client_frame(0x1, oversized))
       assert closed?(tcp)
     end
+  end
+
+  # Use full-width names, peer addresses and counters to exercise the real
+  # WebSocket frame limit without increasing the gateway budget.
+  defp full_snapshot(sample) do
+    max = 18_446_744_073_709_551_615
+    domain = Enum.map_join([63, 63, 63, 61], ".", &String.duplicate("a", &1))
+    device = String.duplicate("x", 64)
+    peer = "2001:db80:1000:2000:3000:4000:5000:6000"
+
+    row =
+      Map.merge(hd(sample["rows"]), %{
+        "device" => device,
+        "peer" => peer,
+        "domains" => List.duplicate(domain, 3),
+        "upload_bytes" => max,
+        "download_bytes" => max,
+        "flows" => max
+      })
+
+    alert =
+      Map.merge(List.last(sample["alerts"]), %{
+        "device" => device,
+        "identity" => "static",
+        "peer" => peer
+      })
+
+    %{
+      sample
+      | "rows" => List.duplicate(row, 32),
+        "alerts" => List.duplicate(alert, 24),
+        "captured_at_ms" => sample["captured_at_ms"] + 1
+    }
+  end
+
+  defp wire_reply(tcp, topic, ref, event, payload) do
+    body = Jason.encode!(["1", ref, topic, event, payload])
+    :ok = :gen_tcp.send(tcp, client_frame(0x1, body))
+    assert {0x1, reply} = read_frame(tcp)
+    assert ["1", ^ref, ^topic, "phx_reply", response] = Jason.decode!(reply)
+    response
   end
 
   defp start_listener do
