@@ -1,17 +1,18 @@
 # 使用 flake 部署 Yellow Dog Worker（NixOS / Linux x86_64）
 
 Worker 执行网络服务；Management 保存配置、管理 Worker 凭据并接收实际运行状态。
-当前可执行的服务只有 authoritative DNS。此部署使用原生 Nix 包和 systemd，
+支持 DNS、可选的 Flow Audit 以及分别启用的 DHCPv4 和 DHCPv6。此部署使用原生 Nix 包和 systemd，
 不需要 Worker 容器、PostgreSQL 或本机 Elixir 安装。
 
 ## 引入 flake 和模块
 
 将 Yellow Dog 加入目标仓库的 flake inputs，并导入 `nixosModules.worker`。
-`v1.2.7` 包含本模块和匿名初始化功能；保留 flake.lock 中固定的提交。
+在 `flake.lock` 中固定经过验收的提交。原生 DHCP 需要同时包含该功能的 Worker 和 Management。
+旧版 `v1.2.7` 只能用于早期功能。
 
 ```nix
 # flake.nix
-inputs.yellow-dog.url = "github:gsmlg-dev/yellow-dog/v1.2.7";
+inputs.yellow-dog.url = "github:gsmlg-dev/yellow-dog/<verified-revision>";
 
 # 目标主机的 nixosSystem modules 中
 modules = [
@@ -41,6 +42,21 @@ modules = [
 Erlang release 所需的随机 cookie，并关闭 Erlang distribution。
 无需额外维护 Erlang cookie；此服务配置不启用远程 Erlang RPC。
 
+## 原生 DHCP 上线前检查
+
+两族默认关闭。先在独立测试接口上按[验收和回滚清单](../phase1/native-dhcp-cutover.md)
+核对原有租约、保留地址、地址池边界和唯一分配者。接口应有固定服务地址，
+IPv6 还应有链路本地地址，路由器负责发送 RA。若接口重建或地址变化，重新确认
+绑定并抓包验证，不要仅依赖控制台状态。
+
+- 仅在目标 LAN 接口允许所需的入站 UDP 端口。双栈示例为
+  `networking.firewall.interfaces."lan0".allowedUDPPorts = [ 67 547 ];`。
+  将 `lan0` 替换为实际接口，单栈运行时只开放对应端口。
+- 远程管理使用 HTTPS/WSS。即使经 VPN，使用明文 HTTP 也无法下发含 DHCP 的
+  目标或读取实时租约。优先在首次注册前设置正确的 HTTPS 地址。
+- 保留完整的 `/var/lib/yellow-dog-worker`，包括各族初始化标记和租约快照。
+  回滚 NixOS generation 不会撤销已发租约。切回旧服务时要保护全部仍有效的地址。
+
 ## 管理端和连接配置
 
 Management 必须运行包含 Worker 注册、token 和 `/api/worker/connect` 的代码
@@ -58,10 +74,10 @@ Management 必须运行包含 Worker 注册、token 和 `/api/worker/connect` �
 Worker 的完整最小 bootstrap：
 
 ```toml
-management_url = "http://VPN_MANAGEMENT_ADDRESS:4270"
+management_url = "https://management.example.com"
 ```
 
-也可以填写 HTTPS 地址。将文件保存到运行时路径后，按上面的 `bootstrapFile`
+将示例地址换成证书覆盖的实际域名。将文件保存到运行时路径后，按上面的 `bootstrapFile`
 启用 NixOS 服务。无需手工输入名称、ID、token 或 `data_dir`：模块提供
 `STATE_DIRECTORY=/var/lib/yellow-dog-worker`，Worker 在此持久保存私有
 `connection.toml`（0600）及业务快照。直接运行包时，默认状态目录为
@@ -83,7 +99,7 @@ management_url = "http://VPN_MANAGEMENT_ADDRESS:4270"
 ```toml
 worker_id = "由 Management 生成的 ID"
 data_dir = "/var/lib/yellow-dog-worker"
-management_url = "http://VPN_MANAGEMENT_ADDRESS:4270"
+management_url = "https://management.example.com"
 token = "由 Management 生成的 token"
 ```
 
@@ -123,7 +139,7 @@ bootstrap 由 systemd 复制到临时 credentials 目录。**显式 `data_dir`�
 ```
 
 已有 `GaoOS.apps.yellow-dog` 管理端模块继续管理 Management；这个 Worker
-模块是独立服务，在需要执行 DNS 的主机上单独启用。
+模块是独立服务，在需要执行网络服务的主机上单独启用。
 
 ### 可选私有 CA 和 mTLS
 

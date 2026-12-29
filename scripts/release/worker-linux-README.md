@@ -4,7 +4,7 @@ This package contains the Worker, Erlang runtime and native socket library.
 Elixir, Erlang, Nix, PostgreSQL and Docker are not required on the Worker host.
 The supported baseline is Debian 12 x86_64 (glibc 2.36 and OpenSSL 3).
 Alpine/musl and other architectures are not supported by this package.
-Only DNS (authoritative zones, forward zones and optional recursion) is currently executable.
+Worker supports DNS, optional Flow Audit and opt-in DHCPv4 and DHCPv6.
 
 Install the system libraries and durability helpers on Debian 12:
 
@@ -30,15 +30,15 @@ cd yellow-dog-worker
 
 Upgrade Management to this release and apply its database migrations first.
 In Management → Workers (`/management/servers`), enable **Allow anonymous Worker
-initialization** (off by default). For direct VPN access, save this as `bootstrap.toml`:
+initialization** (off by default). Use your HTTPS endpoint in `bootstrap.toml`.
 
 ```toml
-management_url = "http://VPN_MANAGEMENT_ADDRESS:4270"
+management_url = "https://management.example.com"
 ```
 
-Management must listen on an address reachable from the VPN. No client certificate
-is required for direct VPN HTTP access. HTTPS, private CA and mutual TLS are optional;
-an HTTPS gateway that requires client certificates still requires them.
+The server certificate must cover this hostname. Remote DHCP targets and lease
+queries require HTTPS/WSS, including over a VPN. A gateway requiring client
+certificates still requires them during anonymous initialization.
 
 Worker generates its ID and token once and saves private `connection.toml` (0600)
 in its state directory (0700). The default is `$STATE_DIRECTORY`, otherwise
@@ -78,6 +78,20 @@ Use a local Linux filesystem for `data_dir`; keep it between restarts and upgrad
 Only one Worker may own a data directory. DNS ports below 1024 require OS privileges;
 use an unprivileged port when trying the package. Stop foreground execution with
 Ctrl-C (then `a` if Erlang displays a break menu), or send SIGTERM from a service manager.
+
+## Optional DHCP
+
+Start on an isolated test link. Confirm the sole allocator for each family
+and keep outstanding addresses out of the new pools and reservations. Restrict
+UDP 67 and 547 to the configured LAN interface. Verify IPv4 broadcast and
+unicast renewal, IPv6 multicast, link-local replies and router advertisements
+from the router. Preserve the full Worker data directory including lease
+snapshots and `dhcpv4.initialized` and `dhcpv6.initialized` across upgrades.
+Protect all live grants when rolling back to a different server.
+
+For a local test, `examples/dhcp-loopback.toml` uses high loopback ports.
+Use a separate bootstrap with `worker_id = "lan-node"`, an absolute path to
+that plan as `source` and an empty, private test directory as `data_dir`.
 
 ## Local configuration
 

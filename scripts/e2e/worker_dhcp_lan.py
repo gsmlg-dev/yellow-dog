@@ -148,21 +148,38 @@ def prepare(root, first, last):
     )
 
 
+def release_command(binary, root):
+    # In the hosted VM only the fixtures need network administration.
+    # Give the release the same single capability as the NixOS unit.
+    uid = int(os.environ.get("SUDO_UID", 0))
+    if not uid:
+        return [binary]
+    gid = int(os.environ["SUDO_GID"])
+    root.parent.chmod(0o711)
+    for path in [root, root / "bootstrap.toml", root / "plan.toml"]:
+        if path.exists():
+            os.chown(path, uid, gid, follow_symlinks=False)
+    return ["setpriv", "--reuid", str(uid), "--regid", str(gid), "--clear-groups",
+            "--bounding-set=-all,+net_bind_service", "--inh-caps=+net_bind_service",
+            "--ambient-caps=+net_bind_service", "--no-new-privs", binary]
+
+
 @contextmanager
 def worker(binary, root, origin):
+    command = release_command(binary, root)
     env = dict(PATH=os.environ["PATH"], HOME=str(root), LANG="C.UTF-8",
                YELLOW_DOG_WORKER_BOOTSTRAP=str(root / "bootstrap.toml"),
                RELEASE_DISTRIBUTION="name", RELEASE_NODE=f"yd_{root.name}@127.0.0.1",
                RELEASE_COOKIE=secrets.token_hex(32), ERL_FLAGS="+S 2:2 +A 2")
 
     def rpc(code):
-        result = subprocess.run([binary, "rpc", code], env=env, text=True, capture_output=True,
+        result = subprocess.run([*command, "rpc", code], env=env, text=True, capture_output=True,
                                 timeout=15)
         if result.returncode:
             raise RuntimeError(result.stderr[-1200:] or result.stdout[-1200:])
         return result.stdout.strip()
 
-    proc = subprocess.Popen([binary, "start"], env=env, start_new_session=True)
+    proc = subprocess.Popen([*command, "start"], env=env, start_new_session=True)
     try:
         deadline = time.monotonic() + 40
         error = "not ready"
@@ -179,6 +196,12 @@ def worker(binary, root, origin):
         else:
             raise RuntimeError(f"{root.name} not ready from {origin}: {error}")
 
+        if len(command) > 1:
+            status = Path(f"/proc/{proc.pid}/status").read_text()
+            fields = dict(line.split(":", 1) for line in status.splitlines())
+            assert int(fields["Uid"].split()[1]) != 0
+            assert int(fields["CapEff"], 16) == 1 << 10  # CAP_NET_BIND_SERVICE
+            print("PASS non-root Worker with CAP_NET_BIND_SERVICE only", flush=True)
         print(f"PASS {root.name} ready from {origin}", flush=True)
         yield proc, rpc
     finally:
@@ -240,7 +263,9 @@ def exercise(binary, root, enter, other, busybox):
         assert assert_leases(rpc, active) == renewed
         client(enter, "renew", *active)
         print("PASS snapshot-only restart retained both leases and the DUID", flush=True)
-        (new / "plan.toml").write_text(plan(102, 108, revision=2))
+        candidate = new / "plan.toml"
+        candidate.write_text(plan(102, 108, revision=2))
+        candidate.chmod(0o644)
         rpc('{:error, %{recovery: :ok}} = YellowDog.Worker.reload()')
         assert_leases(rpc, active)
         client(enter, "renew", *active)

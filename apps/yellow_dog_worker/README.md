@@ -50,9 +50,11 @@ from 1 to 30 seconds. There is no HTTP polling; `poll_interval_ms` is no longer
 accepted. HTTPS verifies the server certificate and
 hostname. Optional `tls_ca_file`, `tls_cert_file`, and `tls_key_file` configure a
 private CA and client certificate; client certificate and key must be provided
-together. TLS file paths resolve relative to the bootstrap. Plain HTTP (`ws://`)
-is not restricted by the Worker; use it only on loopback or a private network
-such as a VPN, because the join payload (and token) then travels unencrypted. Redirects are refused; inbound messages are bounded to 1 MiB.
+together. TLS file paths resolve relative to the bootstrap. Use HTTPS for remote
+Workers. Plain HTTP (`ws://`) sends the join token in clear text. The Worker
+rejects DHCP plans, lease queries and Flow Audit policies on remote plaintext
+connections, even over a VPN.
+Redirects are refused. Inbound messages are bounded to 1 MiB.
 
 An empty first boot waits for Management without starting services. Restart restores
 the last committed snapshot before reconnecting. Connection loss or a rejected
@@ -273,6 +275,11 @@ unshare --map-root-user --net --pid --fork --kill-child --mount-proc -- \
   python3 -B scripts/e2e/worker_dhcp_lan.py \
   _build/prod/rel/yellow_dog_worker/bin/yellow_dog_worker "$(command -v busybox)"
 ```
+
+On the GitHub-hosted runner the fixture creates the network, then runs the
+release as the original unprivileged user and verifies its only effective
+capability is `CAP_NET_BIND_SERVICE`. The local user-namespace command above
+uses namespace root for the release.
 
 The test checks a managed RA from a separate test sender, DHCPv4 broadcast
 and unicast renewal, DHCPv6 multicast and link-local delivery, silence on

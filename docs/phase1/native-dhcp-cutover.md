@@ -28,8 +28,10 @@ An untested physical link or storage path remains a deployment gate.
 - [ ] Deploy matching releases. Set `YELLOW_DOG_WORKER_BOOTSTRAP` to the
   [Worker bootstrap](../../apps/yellow_dog_worker/README.md#build-and-run).
   Stage both families as `stopped`. For local TOML, change the complete source
-  plan and invoke `YellowDog.Worker.reload()` on the running node. For
-  [Management](../../apps/yellow_dog_management/README.md#native-dhcp), use WSS,
+  plan and invoke `YellowDog.Worker.reload()` when local runtime access
+  is available. The [NixOS module](../deployment/worker-nixos.md) disables
+  Erlang distribution. Use Management for connected changes on that setup.
+  For [Management](../../apps/yellow_dog_management/README.md#native-dhcp), use WSS,
   preview and publish the complete target, then verify applied revision and
   digest. Restarting restores the committed plan. Disconnecting Management
   leaves the Worker serving that plan.
