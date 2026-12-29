@@ -1,8 +1,8 @@
 defmodule YellowDog.Worker.Dhcp.Store do
   @moduledoc """
   One bounded snapshot per Worker and address family, independent of plan
-  revisions and service names. The runtime is its only writer. The presence
-  of the directory distinguishes a missing snapshot from first startup.
+  revisions and service names. The runtime is its only writer. A marker outside
+  the family directory distinguishes storage loss from first startup.
   """
   alias YellowDog.Worker.Dhcp.Pool
   alias YellowDog.Worker.FileOps
@@ -13,15 +13,17 @@ defmodule YellowDog.Worker.Dhcp.Store do
   def open(root, type, config, now) when type in ["dhcpv4", "dhcpv6"] do
     dir = Path.join(root, type)
     path = Path.join(dir, "leases.v1")
+    marker = dir <> ".initialized"
 
-    with :ok <- initialize(dir, type, now),
+    with :ok <- initialize(dir, marker, type, now),
          {:ok, %File.Stat{type: :regular, size: size}} when size <= @max_size <- File.lstat(path),
          {:ok, data} <- File.read(path),
          {:ok, written, state} <- decode(data, type),
          :ok <- if(now < written, do: :clock_rollback, else: :ok),
          active = Pool.prune(state, now),
          true <- Pool.compatible?(active, config),
-         :ok <- FileOps.sync_path(dir) do
+         :ok <- sync_directory(dir),
+         :ok <- mark_initialized(marker) do
       {:ok, path, active}
     else
       :clock_rollback -> {:error, :dhcp_clock_rollback}
@@ -30,7 +32,7 @@ defmodule YellowDog.Worker.Dhcp.Store do
     end
   end
 
-  defp initialize(dir, type, now) do
+  defp initialize(dir, marker, type, now) do
     case File.lstat(dir) do
       {:ok, %File.Stat{type: :directory}} ->
         :ok
@@ -38,14 +40,33 @@ defmodule YellowDog.Worker.Dhcp.Store do
       {:error, :enoent} ->
         staging = temporary(dir)
 
-        with :ok <- File.mkdir(staging),
+        with {:error, :enoent} <- File.lstat(marker),
+             :ok <- File.mkdir(staging),
              :ok <- save(Path.join(staging, "leases.v1"), Pool.new(duid(type)), now),
              :ok <- File.rename(staging, dir) do
-          FileOps.sync_path(Path.dirname(dir))
+          sync_directory(Path.dirname(dir))
         end
 
       _ ->
         {:error, :invalid_directory}
+    end
+  end
+
+  # Existing stores are adopted only after validating their snapshot. The
+  # writer cannot authorize replies until both the directory and the marker
+  # are durable. Retry the parent sync even if a previous attempt left a file.
+  defp mark_initialized(marker) do
+    case File.lstat(marker) do
+      {:ok, %File.Stat{type: :regular, size: 0}} ->
+        sync_directory(Path.dirname(marker))
+
+      {:error, :enoent} ->
+        with :ok <- FileOps.write_private_synced(marker, <<>>) do
+          sync_directory(Path.dirname(marker))
+        end
+
+      _ ->
+        {:error, :invalid_marker}
     end
   end
 
@@ -75,13 +96,24 @@ defmodule YellowDog.Worker.Dhcp.Store do
          true <- byte_size(bytes) <= @max_size,
          :ok <- FileOps.write_private_synced(tmp, bytes),
          :ok <- FileOps.rename(tmp, path),
-         :ok <- FileOps.sync_path(Path.dirname(path)),
+         :ok <- sync_directory(Path.dirname(path)),
          {:ok, ^bytes} <- FileOps.read(path) do
       :ok
     else
       _ ->
         File.rm(tmp)
         {:error, :dhcp_commit_failed}
+    end
+  end
+
+  # The temporary file is fsynced before rename. Only its containing
+  # directory needs an fsync for the new entry. A filesystem-wide sync per
+  # grant would wait for unrelated writers on the same volume.
+  defp sync_directory(dir) do
+    with {:ok, fd} <- :file.open(dir, [:read, :raw, :directory]) do
+      result = :file.sync(fd)
+      closed = :file.close(fd)
+      if result == :ok, do: closed, else: result
     end
   end
 

@@ -132,6 +132,24 @@ defmodule YellowDog.Worker.Dhcp.StoreTest do
     refute File.exists?(ctx.path)
   end
 
+  test "a damaged or symlinked marker is rejected and only valid snapshots are adopted", ctx do
+    marker = Path.join(ctx.root, ctx.family <> ".initialized")
+    assert Bitwise.band(File.stat!(marker).mode, 0o777) == 0o600
+    File.rename!(marker, marker <> ".saved")
+    File.ln_s!(marker <> ".saved", marker)
+    assert {:error, :invalid_dhcp_store} = Store.open(ctx.root, ctx.family, ctx.config, 101)
+
+    File.rm!(marker)
+    File.write!(marker, "invalid")
+    assert {:error, :invalid_dhcp_store} = Store.open(ctx.root, ctx.family, ctx.config, 102)
+    assert File.read!(marker) == "invalid"
+
+    File.rm!(marker)
+    File.write!(ctx.path, "truncated")
+    assert {:error, :invalid_dhcp_store} = Store.open(ctx.root, ctx.family, ctx.config, 103)
+    refute File.exists?(marker)
+  end
+
   test "a valid snapshot from another family or a symlink cannot substitute for local state",
        ctx do
     {other_type, config} = if ctx.family == "dhcpv4", do: {"dhcpv6", @v6}, else: {"dhcpv4", @v4}

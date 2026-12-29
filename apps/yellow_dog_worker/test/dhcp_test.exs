@@ -97,18 +97,23 @@ defmodule YellowDog.Worker.DhcpTest do
   end
 
   # Independent wire fixtures exercise the actual Abyss endpoint and codec.
-  defp v4(type) do
-    options = if type == 3, do: <<50, 4, 192, 168, 1, 100, 54, 4, 127, 0, 0, 1>>, else: <<>>
+  defp v4(type, client \\ 7) do
+    options = if type in [3, 4], do: <<50, 4, 192, 168, 1, 100, 54, 4, 127, 0, 0, 1>>, else: <<>>
 
-    <<1, 1, 6, 0, 123::32, 0::32, 0::128, 2, 3, 4, 5, 6, 7, 0::80, 0::512, 0::1024, 99, 130, 83,
-      99, 53, 1, type, options::binary, 255>>
+    <<1, 1, 6, 0, 123::32, 0::32, 0::128, 2, 3, 4, 5, 6, client, 0::80, 0::512, 0::1024, 99, 130,
+      83, 99, 53, 1, type, options::binary, 255>>
   end
 
-  defp v6(type, server \\ <<>>) do
+  defp v6(type, server \\ <<>>, client \\ 7) do
     id = if server == <<>>, do: <<>>, else: <<2::16, 18::16, server::binary>>
 
-    <<type, 0, 0, type, 1::16, 10::16, 3::16, 1::16, 2, 3, 4, 5, 6, 7, id::binary, 3::16, 12::16,
-      7::32, 0::64>>
+    address =
+      if type == 9,
+        do: <<5::16, 24::16, 0xFD00::16, 1::16, 0::80, 0x100::16, 0::64>>,
+        else: <<>>
+
+    <<type, 0, 0, type, 1::16, 10::16, 3::16, 1::16, 2, 3, 4, 5, 6, client, id::binary, 3::16,
+      12 + byte_size(address)::16, 7::32, 0::64, address::binary>>
   end
 
   defp acquire(ctx) do
@@ -224,6 +229,157 @@ defmodule YellowDog.Worker.DhcpTest do
     assert {:error, :not_running} = YellowDog.Worker.dhcp_leases("dhcpv6", %{}, restored)
   end
 
+  defp second_offers(ctx, duid, client) do
+    assert {:ok, %{yiaddr: {192, 168, 1, 101}}} =
+             DHCPv4.Message.decode(exchange(ctx.c4, v4(1, client)))
+
+    assert <<2, 0, 0, 1, 2::16, 18::16, ^duid::binary-size(18), 1::16, 10::16, _::80, 3::16,
+             40::16, 7::32, _::64, 5::16, 24::16, 0xFD00::16, 1::16, 0::80, 0x101::16,
+             _::binary>> = exchange(ctx.c6, v6(1, <<>>, client))
+  end
+
+  defp leases(pid) do
+    for family <- ~w(dhcpv4 dhcpv6) do
+      assert {:ok, %{"leases" => [lease], "total" => 1}} =
+               YellowDog.Worker.dhcp_leases(family, %{}, pid)
+
+      lease
+    end
+  end
+
+  @tag capture_log: true
+  test "a killed manager loses offers but restores both grants offline without reallocation",
+       ctx do
+    offline = %{ctx | source: nil}
+    pid = manager(offline)
+    assert {:ok, :committed} = ServiceManager.submit_plan(pid, ctx.plan)
+    duid = acquire(ctx)
+    confirmed = leases(pid)
+    second_offers(ctx, duid, 8)
+
+    monitors =
+      for {_, service} <- ServiceManager.status(pid).services do
+        assert %{leases: 1, offers: 1} = service.active
+        Process.monitor(service.runtime_pid)
+      end
+
+    Process.exit(pid, :kill)
+    for ref <- monitors, do: assert_receive({:DOWN, ^ref, :process, _, _}, 5_000)
+    silent(ctx.c4, v4(1))
+    silent(ctx.c6, v6(1))
+
+    restored = manager(offline)
+    assert %{ready: true, origin: :snapshot, services: services} = ServiceManager.status(restored)
+    for id <- ~w(lan4 lan6), do: assert(%{leases: 1, offers: 0} = services[id].active)
+    assert leases(restored) == confirmed
+    second_offers(ctx, duid, 9)
+    assert duid == acquire(ctx)
+    assert leases(restored) == confirmed
+  end
+
+  @tag capture_log: true
+  test "each writer can crash and repair without restarting the other family", ctx do
+    pid = manager(ctx)
+    assert ServiceManager.status(pid).ready
+    duid = acquire(ctx)
+    confirmed = leases(pid)
+
+    for {id, peer} <- [{"lan4", "lan6"}, {"lan6", "lan4"}] do
+      before = ServiceManager.status(pid).services
+      writer = before[id].runtime_pid
+      Process.exit(writer, :kill)
+      assert %{leases: 1, offers: 0} = await_repair(pid, id, writer, 100)
+      assert ServiceManager.status(pid).services[peer].runtime_pid == before[peer].runtime_pid
+      assert leases(pid) == confirmed
+      assert duid == acquire(ctx)
+    end
+  end
+
+  test "DECLINE quarantine survives an offline restart for both families", ctx do
+    pid = manager(ctx)
+    assert ServiceManager.status(pid).ready
+    duid = acquire(ctx)
+
+    silent(ctx.c4, v4(4))
+
+    assert <<7, 0, 0, 9, 2::16, 18::16, ^duid::binary-size(18), 1::16, 10::16, _::80, 13::16,
+             2::16, 0::16>> = exchange(ctx.c6, v6(9, duid))
+
+    assert :ok = GenServer.stop(pid)
+    restored = manager(%{ctx | source: nil})
+    assert %{ready: true, services: services} = ServiceManager.status(restored)
+    for id <- ~w(lan4 lan6), do: assert(%{leases: 0, declined: 1} = services[id].active)
+    second_offers(ctx, duid, 8)
+  end
+
+  test "upgrading existing family snapshots adds markers without rewriting grants", ctx do
+    pid = manager(ctx)
+    assert ServiceManager.status(pid).ready
+    duid = acquire(ctx)
+    confirmed = leases(pid)
+    assert :ok = GenServer.stop(pid)
+
+    # P1 stored the same leases.v1 format but no family markers.
+    snapshots =
+      for family <- ~w(dhcpv4 dhcpv6) do
+        marker = Path.join(ctx.dir, family <> ".initialized")
+        path = Path.join([ctx.dir, family, "leases.v1"])
+        File.rm!(marker)
+        {marker, path, File.read!(path)}
+      end
+
+    restored = manager(%{ctx | source: nil})
+    assert %{ready: true, origin: :snapshot} = ServiceManager.status(restored)
+    assert leases(restored) == confirmed
+
+    for {marker, path, bytes} <- snapshots do
+      assert File.read!(marker) == ""
+      assert File.read!(path) == bytes
+    end
+
+    assert duid == acquire(ctx)
+  end
+
+  for {family, id, damage} <- [
+        {"dhcpv4", "lan4", :missing_file},
+        {"dhcpv6", "lan6", :truncated_file},
+        {"dhcpv4", "lan4", :missing_directory},
+        {"dhcpv6", "lan6", :missing_directory}
+      ] do
+    @tag capture_log: true, family: family, service_id: id, damage: damage
+    test "#{family} #{damage} prevents dual-stack replies until the original state returns",
+         ctx do
+      pid = manager(ctx)
+      assert ServiceManager.status(pid).ready
+      duid = acquire(ctx)
+      confirmed = leases(pid)
+      assert :ok = GenServer.stop(pid)
+
+      dir = Path.join(ctx.dir, ctx.family)
+      path = if ctx.damage == :missing_directory, do: dir, else: Path.join(dir, "leases.v1")
+      File.rename!(path, path <> ".saved")
+      if ctx.damage == :truncated_file, do: File.write!(path, "truncated")
+
+      offline = manager(%{ctx | source: nil})
+
+      assert %{ready: false, origin: :snapshot, services: services} =
+               ServiceManager.status(offline)
+
+      assert services[ctx.service_id].error == :invalid_dhcp_store
+      silent(ctx.c4, v4(1))
+      silent(ctx.c6, v6(1))
+
+      if ctx.damage == :truncated_file,
+        do: assert(File.read!(path) == "truncated"),
+        else: refute(File.exists?(path))
+
+      File.rename!(path <> ".saved", path)
+      assert {:ok, _} = ServiceManager.submit_plan(offline, ctx.plan)
+      assert leases(offline) == confirmed
+      assert duid == acquire(ctx)
+    end
+  end
+
   test "incompatible active lease rolls the plan back and preserves both bindings", ctx do
     pid = manager(ctx)
     assert ServiceManager.status(pid).ready
@@ -238,22 +394,38 @@ defmodule YellowDog.Worker.DhcpTest do
     assert duid == acquire(ctx)
   end
 
-  test "a failed lease write cannot ACK and the runtime recovers after the store returns", ctx do
-    pid = manager(ctx)
-    assert %{ready: true, services: services} = ServiceManager.status(pid)
-    runtime = services["lan4"].runtime_pid
-    ref = Process.monitor(runtime)
+  defp pending_request(ctx, "dhcpv4") do
     assert {:ok, %{yiaddr: {192, 168, 1, 100}}} = DHCPv4.Message.decode(exchange(ctx.c4, v4(1)))
-    dir = Path.join(ctx.dir, "dhcpv4")
-    File.rename!(dir, dir <> ".saved")
-    File.write!(dir, "write failure")
-    assert :ok = send_packet(ctx.c4, v4(3))
-    assert_receive {:DOWN, ^ref, :process, ^runtime, :dhcp_commit_failed}, 5_000
-    File.rm!(dir)
-    File.rename!(dir <> ".saved", dir)
-    assert {:error, :timeout} = :gen_udp.recv(elem(ctx.c4, 0), 0, 150)
-    assert %{leases: 0, offers: 0} = await_repair(pid, runtime, 100)
-    acquire(ctx)
+    {ctx.c4, v4(3)}
+  end
+
+  defp pending_request(ctx, "dhcpv6") do
+    assert <<2, 0, 0, 1, 2::16, 18::16, duid::binary-size(18), _::binary>> =
+             exchange(ctx.c6, v6(1))
+
+    {ctx.c6, v6(3, duid)}
+  end
+
+  for {family, id} <- [{"dhcpv4", "lan4"}, {"dhcpv6", "lan6"}] do
+    @tag capture_log: true, family: family, service_id: id
+    test "#{family} withholds the reply on a failed lease write and recovers with the store",
+         ctx do
+      pid = manager(ctx)
+      assert %{ready: true, services: services} = ServiceManager.status(pid)
+      runtime = services[ctx.service_id].runtime_pid
+      ref = Process.monitor(runtime)
+      {client, request} = pending_request(ctx, ctx.family)
+      dir = Path.join(ctx.dir, ctx.family)
+      File.rename!(dir, dir <> ".saved")
+      File.write!(dir, "write failure")
+      assert :ok = send_packet(client, request)
+      assert_receive {:DOWN, ^ref, :process, ^runtime, :dhcp_commit_failed}, 5_000
+      File.rm!(dir)
+      File.rename!(dir <> ".saved", dir)
+      assert {:error, :timeout} = :gen_udp.recv(elem(client, 0), 0, 150)
+      assert %{leases: 0, offers: 0} = await_repair(pid, ctx.service_id, runtime, 100)
+      acquire(ctx)
+    end
   end
 
   test "large clock changes suspend replies without expiring the live pool", ctx do
@@ -333,17 +505,17 @@ defmodule YellowDog.Worker.DhcpTest do
     assert [%{data: %{data: {192, 0, 2, 53}}}] = DNS.Message.from_iodata(reply).anlist
   end
 
-  defp await_repair(_, _, 0), do: flunk("DHCP listener was not repaired")
+  defp await_repair(_, _, _, 0), do: flunk("DHCP listener was not repaired")
 
-  defp await_repair(pid, previous, attempts) do
+  defp await_repair(pid, id, previous, attempts) do
     case ServiceManager.status(pid) do
-      %{ready: true, services: %{"lan4" => %{runtime_pid: next, active: active}}}
+      %{ready: true, services: %{^id => %{runtime_pid: next, active: active}}}
       when next != previous ->
         active
 
       _ ->
         Process.sleep(50)
-        await_repair(pid, previous, attempts - 1)
+        await_repair(pid, id, previous, attempts - 1)
     end
   end
 end
