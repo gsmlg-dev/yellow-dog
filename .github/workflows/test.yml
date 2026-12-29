@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
 
     steps:
@@ -29,7 +29,7 @@ jobs:
           otp-version: '28'
 
       - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y postgresql util-linux coreutils
+        run: sudo apt-get update && sudo apt-get install -y postgresql util-linux coreutils inotify-tools
 
       - name: Locate PostgreSQL tools
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
@@ -51,4 +51,4 @@ jobs:
           mix deps.get
 
       - name: Run Phase 1 product tests with fresh PostgreSQL
-        run: scripts/e2e/phase1_postgres.sh mix cmd --app yellow_dog_config_spec --app yellow_dog_management --app yellow_dog_worker mix test
+        run: scripts/e2e/phase1_postgres.sh mix cmd --app yellow_dog_config_spec --app yellow_dog_management --app yellow_dog_proxy_rules --app yellow_dog_worker mix test

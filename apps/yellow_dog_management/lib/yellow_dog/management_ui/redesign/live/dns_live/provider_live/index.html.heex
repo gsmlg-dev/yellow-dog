@@ -10,7 +10,7 @@
       </div>
       <div class="flex items-center gap-3">
         <.link navigate={~p"/server/dns/providers/new"} class="btn btn-primary btn-sm gap-2">
-          <.dm_mdi name="plus" class="w-4 h-4" /> Add Provider
+          <.dm_icon name="ui:add" class="w-4 h-4" /> Add Provider
         </.link>
         <button
           phx-click="refresh"
@@ -18,7 +18,7 @@
           title="Refresh"
           aria-label="Refresh"
         >
-          <.dm_mdi name="refresh" class="h-5 w-5" />
+          <.dm_icon name="ui:refresh" class="h-5 w-5" />
         </button>
       </div>
     </div>
@@ -172,7 +172,7 @@
                         title="Sync Now"
                         disabled={!provider.enabled || provider.status != :running}
                       >
-                        <.dm_mdi name="sync" class="w-4 h-4" />
+                        <.dm_icon name="ui:sync" class="w-4 h-4" />
                       </button>
                       <button
                         phx-click="toggle_enabled"
@@ -181,8 +181,8 @@
                         class="btn btn-ghost btn-xs"
                         title={if provider.enabled, do: "Disable", else: "Enable"}
                       >
-                        <.dm_mdi
-                          name={if provider.enabled, do: "pause", else: "play"}
+                        <.dm_icon
+                          name={if provider.enabled, do: "ui:pause", else: "ui:play"}
                           class="w-4 h-4"
                         />
                       </button>
@@ -204,7 +204,7 @@
                           class="btn btn-ghost btn-xs text-error"
                           title="Delete"
                         >
-                          <.dm_mdi name="delete" class="w-4 h-4" />
+                          <.dm_icon name="ui:trash" class="w-4 h-4" />
                         </button>
                       <% end %>
                     </div>
@@ -218,7 +218,7 @@
     <% else %>
       <div class="card bg-surface shadow-xl">
         <div class="card-body text-center py-12">
-          <.dm_mdi name="cloud-sync" class="mx-auto h-16 w-16 text-on-surface-variant" />
+          <.dm_icon name="ui:cloud-sync" class="mx-auto h-16 w-16 text-on-surface-variant" />
           <h3 class="mt-4 text-xl font-semibold">No DNS Providers Configured</h3>
           <p class="mt-2 text-on-surface-variant">
             Add a provider to synchronize DNS zones with external services like
@@ -226,7 +226,7 @@
           </p>
           <div class="mt-6">
             <.link navigate={~p"/server/dns/providers/new"} class="btn btn-primary gap-2">
-              <.dm_mdi name="plus" class="w-5 h-5" /> Add Provider
+              <.dm_icon name="ui:add" class="w-5 h-5" /> Add Provider
             </.link>
           </div>
         </div>

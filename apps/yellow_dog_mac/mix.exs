@@ -30,7 +30,7 @@ defmodule YellowDog.MAC.MixProject do
   defp deps do
     [
       {:telemetry, "~> 1.0"},
-      {:ex_doc, ">= 0.0.0", only: [:dev, :test], runtime: false},
+      {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]

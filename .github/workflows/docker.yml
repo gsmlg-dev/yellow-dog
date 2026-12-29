@@ -3,6 +3,23 @@ name: Nix Product Images
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/docker.yml
+      - default.nix
+      - nix/management-assets.nix
+      - devenv.lock
+      - flake.nix
+      - flake.lock
+      - config/config.exs
+      - mix.exs
+      - mix.lock
+      - apps/*/mix.exs
+      - package.json
+      - package-lock.json
+      - apps/*/package.json
+      - apps/yellow_dog_management/assets/**
   workflow_dispatch:
     inputs:
       publish:
@@ -46,7 +63,26 @@ jobs:
           [ ! -L result ] && exit 1
           echo "path=$(realpath result)" >> "$GITHUB_OUTPUT"
 
+      - name: Verify the proxy rule watcher is packaged only with Management
+        run: |
+          release=$(nix build --accept-flake-config --no-link --print-out-paths .#packages.${{ matrix.system }}.yellow_dog_${{ matrix.product }})
+          if [[ "${{ matrix.product }}" == management ]]; then
+            # The immutable Nix release requires a cookie even for a local eval.
+            RELEASE_COOKIE=$(openssl rand -hex 32)
+            export RELEASE_COOKIE RELEASE_DISTRIBUTION=none
+            "$release/bin/yellow_dog_management" eval '
+              "/nix/store/" <> _ = System.find_executable("inotifywait")
+            '
+          else
+            nix path-info --recursive "$release" > "$RUNNER_TEMP/worker-closure"
+            if grep -F -- '-inotify-tools-' "$RUNNER_TEMP/worker-closure"; then
+              echo "Worker unexpectedly includes inotify-tools" >&2
+              exit 1
+            fi
+          fi
+
       - name: Upload image
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: container-${{ matrix.product }}-${{ matrix.arch }}

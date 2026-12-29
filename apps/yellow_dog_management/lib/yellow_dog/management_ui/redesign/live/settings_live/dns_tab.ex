@@ -87,7 +87,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.DnsTab do
           </div>
           <!-- Configuration Info -->
           <div class="alert alert-info">
-            <.dm_mdi name="information" class="shrink-0 w-6 h-6" />
+            <.dm_icon name="ui:info-circle" class="shrink-0 w-6 h-6" />
             <div class="text-sm">
               <p class="font-medium">DNS Configuration Notes:</p>
               <ul class="list-disc list-inside mt-1 space-y-1">
@@ -108,7 +108,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.DnsTab do
               ]}
               disabled={!@changeset.valid?}
             >
-              <.dm_mdi name="content-save" class="h-5 w-5 mr-2" /> Save Configuration
+              <.dm_icon name="ui:save" class="h-5 w-5 mr-2" /> Save Configuration
             </button>
 
             <%= if Map.has_key?(@pending_changes, :dns) do %>
@@ -118,7 +118,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.DnsTab do
                 phx-disable-with="Applying..."
                 class="btn btn-success"
               >
-                <.dm_mdi name="refresh" class="h-5 w-5 mr-2" /> Apply Changes & Restart Service
+                <.dm_icon name="ui:refresh" class="h-5 w-5 mr-2" /> Apply Changes & Restart Service
               </button>
             <% end %>
           </div>
@@ -143,7 +143,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.DnsTab do
               phx-disable-with="Reloading..."
               class="btn btn-outline btn-sm gap-2"
             >
-              <.dm_mdi name="refresh" class="w-4 h-4" /> Reload All
+              <.dm_icon name="ui:refresh" class="w-4 h-4" /> Reload All
             </button>
             <!-- Reload Views -->
             <button
@@ -152,7 +152,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.DnsTab do
               phx-disable-with="Reloading..."
               class="btn btn-outline btn-sm gap-2"
             >
-              <.dm_mdi name="eye" class="w-4 h-4" /> Reload Views
+              <.dm_icon name="ui:eye" class="w-4 h-4" /> Reload Views
             </button>
             <!-- Reload ACLs -->
             <button
@@ -161,7 +161,7 @@ defmodule YellowDog.ManagementUI.Redesign.SettingsLive.DnsTab do
               phx-disable-with="Reloading..."
               class="btn btn-outline btn-sm gap-2"
             >
-              <.dm_mdi name="lock" class="w-4 h-4" /> Reload ACLs
+              <.dm_icon name="ui:lock" class="w-4 h-4" /> Reload ACLs
             </button>
           </div>
 

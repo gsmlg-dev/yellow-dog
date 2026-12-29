@@ -59,13 +59,14 @@ defmodule YellowDog.Management.DataWorkflowTest do
        %{conn: conn} do
     zone = mutate("create_zone", DomainFixtures.zone())
     {:ok, view, _} = live(conn, "/management/zones/#{zone["id"]}/edit")
-    changed = Map.put(zone, "name", "unsaved.test.")
-    view |> form("#zone-form", zone: fields(changed)) |> render_change()
+    view |> form("#zone-settings-form", settings: %{default_ttl: "900"}) |> render_change()
     click(view, "confirm_zone", %{"id" => zone["id"]})
     assert Domain.list_versions(zone["id"]) == []
-    assert render(view) =~ "Save or explicitly discard"
-    assert has_element?(view, "#zone-name[value='unsaved.test.']")
-    view |> element("button[phx-click='discard_content']") |> render_click()
+    refute has_element?(view, "#zone-confirm-version")
+    assert has_element?(view, "#zone-default-ttl[value='900']")
+    view |> element("button[phx-click='reload_settings']") |> render_click()
+    assert has_element?(view, "#zone-default-ttl[value='300']")
+    view |> element("a", "Versions") |> render_click()
     click(view, "confirm_zone", %{"id" => zone["id"]})
     assert [version] = Domain.list_versions(zone["id"])
     assert version["content"]["name"] == "example.test."
@@ -92,19 +93,17 @@ defmodule YellowDog.Management.DataWorkflowTest do
     view |> element("button[phx-click='add_assignment_worker']") |> render_click()
     assert has_element?(view, "#zone-assignments-form[data-editor-dirty='true']")
     assert has_element?(view, "option[value='#{service["id"]}'][selected]")
-    view |> element("a", "Content") |> render_click()
-    view |> form("#zone-form", zone: fields(zone)) |> render_submit()
+    {:ok, records, _} = live(conn, record_edit_path(zone))
+    records |> form("#record-form", record: %{ttl: "900"}) |> render_submit()
+    assert_patch(records, "/management/zones/#{zone["id"]}/records")
     assert has_element?(view, "#zone-assignments-form[data-editor-dirty='true']")
     assert has_element?(view, "option[value='#{version["id"]}'][selected]")
 
-    view
-    |> form("#zone-form", zone: fields(Map.put(zone, "name", "pending.test.")))
-    |> render_change()
-
-    view |> element("a", "Application scope") |> render_click()
+    {:ok, records, _} = live(conn, record_edit_path(zone))
+    records |> form("#record-form", record: %{ttl: "1800"}) |> render_change()
     view |> form("#zone-assignments-form") |> render_submit()
-    assert has_element?(view, "#zone-name[value='pending.test.']")
-    assert has_element?(view, "#zone-form[data-editor-dirty='true']")
+    assert has_element?(records, "[name='record[ttl]'][value='1800']")
+    assert has_element?(records, "#record-form[data-editor-dirty='true']")
     assert {:ok, snapshot} = Domain.get_zone_assignments(zone["id"])
     assert [%{"service_id" => service_id}] = snapshot["assignments"]
     assert service_id == service["id"]
@@ -148,23 +147,29 @@ defmodule YellowDog.Management.DataWorkflowTest do
     {:ok, view, _} = live(conn, "/management/zones/#{zone["id"]}/application")
     view |> element("button[phx-click='add_assignment_worker']") |> render_click()
     assignment_request = form_params(view, "zone-assignments-form")
-    content_request = %{"zone" => fields(zone), "_submission" => form_token(view, "zone-form")}
+    {:ok, records, _} = live(conn, record_edit_path(zone))
+    address = Enum.find(zone["records"], &(&1["type"] == "A"))
+    input = Map.put(address, "ttl", "900")
+    content_request = %{"record" => input, "_submission" => form_token(records, "record-form")}
 
-    render_submit(view, "save", content_request)
+    render_submit(records, "save", content_request)
+    assert_patch(records, "/management/zones/#{zone["id"]}/records")
     render_submit(view, "save_assignments", assignment_request)
     assert [%{"service_id" => service_id}] = Domain.list_assignments(worker["id"])
     assert service_id == service["id"]
 
-    changed = fields(DomainFixtures.zone("queued-edit.test."))
-    render_change(view, "validate", %{"zone" => changed})
-    content_request = %{"zone" => changed, "_submission" => form_token(view, "zone-form")}
+    {:ok, records, _} = live(conn, record_edit_path(zone))
+    changed = Map.put(input, "ttl", "1800")
+    render_change(records, "validate", %{"record" => changed})
+    content_request = %{"record" => changed, "_submission" => form_token(records, "record-form")}
     assignment_request = form_params(view, "zone-assignments-form")
     render_submit(view, "save_assignments", assignment_request)
-    render_submit(view, "save", content_request)
-    assert {:ok, %{"name" => "queued-edit.test.", "revision" => 3}} = Domain.get_zone(zone["id"])
+    render_submit(records, "save", content_request)
+    assert {:ok, %{"revision" => 3, "records" => saved}} = Domain.get_zone(zone["id"])
+    assert %{"ttl" => 1800} = Enum.find(saved, &(&1["type"] == "A"))
     receipts = Repo.all(YellowDog.Management.Idempotency)
     render_submit(view, "save_assignments", assignment_request)
-    render_submit(view, "save", content_request)
+    render_submit(records, "save", content_request)
     assert Repo.all(YellowDog.Management.Idempotency) == receipts
   end
 
@@ -180,19 +185,19 @@ defmodule YellowDog.Management.DataWorkflowTest do
 
     zone = List.first(Domain.list_zones())
     render_patch(view, "/management/zones/#{zone["id"]}/edit")
-    changed = fields(Map.put(zone, "name", "retained-history.test."))
-    render_change(view, "validate", %{"zone" => changed})
-    view |> form("#zones-filter-form", filter: %{name: "history1"}) |> render_change()
+    view |> form("#zone-settings-form", settings: %{default_ttl: "900"}) |> render_change()
     expected = "/management/zones/#{zone["id"]}/edit?page=1&search=history1"
-    assert_patch(view, expected)
-    assert has_element?(view, "#zone-name[value='retained-history.test.']")
-    assert has_element?(view, "#zone-form[data-editor-dirty='true']")
+    render_patch(view, expected)
+    assert has_element?(view, "#zone-default-ttl[value='900']")
+    assert has_element?(view, "#zone-settings-form[data-editor-dirty='true']")
     {:ok, fresh, _} = live(build_conn(), expected)
+    fresh |> element("a", "Cancel") |> render_click()
+    assert_patch(fresh, "/management/zones?page=1&search=history1")
     assert has_element?(fresh, "#zone-filter[value='history1']")
     assert has_element?(fresh, "#zone-count[data-displayed='11']")
     render_patch(view, "/management/zones/#{zone["id"]}/edit")
-    assert has_element?(view, "#zone-filter[value='']")
-    assert has_element?(view, "#zone-name[value='retained-history.test.']")
+    assert has_element?(view, "a[href='/management/zones']", "Cancel")
+    assert has_element?(view, "#zone-default-ttl[value='900']")
   end
 
   test "content save cannot rebase or replace a pending assignment retry", %{conn: conn} do
@@ -221,10 +226,10 @@ defmodule YellowDog.Management.DataWorkflowTest do
     render_submit(view, "save_assignments", request)
     assert has_element?(view, "#zone-assignment-error", "revision")
 
-    render_submit(view, "save", %{
-      "zone" => fields(zone),
-      "_submission" => form_token(view, "zone-form")
-    })
+    {:ok, records, _} = live(conn, record_edit_path(zone))
+    records |> form("#record-form", record: %{ttl: "900"}) |> render_submit()
+    assert_patch(records, "/management/zones/#{zone["id"]}/records")
+    assert {:ok, %{"revision" => 2}} = Domain.get_zone(zone["id"])
 
     receipts = Repo.all(YellowDog.Management.Idempotency)
     audits = Repo.all(YellowDog.Management.Audit)
@@ -306,6 +311,7 @@ defmodule YellowDog.Management.DataWorkflowTest do
 
     socket =
       Phoenix.Component.assign(socket,
+        live_action: :application,
         zone: zone,
         versions: [version],
         assignment_zone_id: zone["id"],
@@ -443,6 +449,11 @@ defmodule YellowDog.Management.DataWorkflowTest do
     after
       0 -> acc
     end
+  end
+
+  defp record_edit_path(zone) do
+    index = Enum.find_index(zone["records"], &(&1["type"] == "A"))
+    "/management/zones/#{zone["id"]}/records/#{index}/edit"
   end
 
   defp fields(zone),

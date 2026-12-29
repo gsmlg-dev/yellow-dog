@@ -1,5 +1,5 @@
 defmodule YellowDog.Management.ConfigCompiler do
-  @moduledoc "Exports a committed DNS/Zone target without contacting a Worker; Views and IP artifacts are excluded."
+  @moduledoc "Exports a committed WorkerPlan without contacting a Worker or including runtime observations."
 
   alias YellowDog.ConfigSpec
   alias YellowDog.Management.Domain

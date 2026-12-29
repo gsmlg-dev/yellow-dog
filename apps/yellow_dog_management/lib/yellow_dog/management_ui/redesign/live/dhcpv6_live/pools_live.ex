@@ -203,7 +203,7 @@ defmodule YellowDog.ManagementUI.Redesign.Dhcpv6Live.PoolsLive do
             <p class="text-on-surface-variant">Manage IPv6 address pools for DHCP allocation</p>
           </div>
           <button class="btn btn-primary" phx-click="show_new_form">
-            <.dm_mdi name="plus" class="w-5 h-5" /> Add Pool
+            <.dm_icon name="ui:add" class="w-5 h-5" /> Add Pool
           </button>
         </div>
 
@@ -234,7 +234,7 @@ defmodule YellowDog.ManagementUI.Redesign.Dhcpv6Live.PoolsLive do
         <!-- Service Status Alert -->
         <%= unless @service_running do %>
           <div class="alert alert-info">
-            <.dm_mdi name="alert-circle-outline" class="w-6 h-6 shrink-0" />
+            <.dm_icon name="ui:error-circle" class="w-6 h-6 shrink-0" />
             <div>
               <h3 class="font-bold">DHCPv6 Service Not Running</h3>
               <div class="text-sm">
@@ -248,13 +248,13 @@ defmodule YellowDog.ManagementUI.Redesign.Dhcpv6Live.PoolsLive do
         <%= if Enum.empty?(@pools) do %>
           <div class="card bg-surface-container">
             <div class="card-body items-center text-center py-12">
-              <.dm_mdi name="server-network" class="w-16 h-16 text-on-surface-variant" />
+              <.dm_icon name="ui:server-network" class="w-16 h-16 text-on-surface-variant" />
               <h2 class="card-title text-on-surface-variant">No Address Pools</h2>
               <p class="text-on-surface-variant">
                 Create your first address pool to start allocating IPv6 addresses
               </p>
               <button class="btn btn-primary mt-4" phx-click="show_new_form">
-                <.dm_mdi name="plus" class="w-5 h-5" /> Add Pool
+                <.dm_icon name="ui:add" class="w-5 h-5" /> Add Pool
               </button>
             </div>
           </div>
@@ -322,7 +322,7 @@ defmodule YellowDog.ManagementUI.Redesign.Dhcpv6Live.PoolsLive do
                           phx-value-pool-name={pool.name}
                           title="Edit pool"
                         >
-                          <.dm_mdi name="pencil" class="w-4 h-4" />
+                          <.dm_icon name="ui:edit" class="w-4 h-4" />
                         </button>
                         <button
                           class="btn btn-ghost btn-sm text-error"
@@ -332,7 +332,7 @@ defmodule YellowDog.ManagementUI.Redesign.Dhcpv6Live.PoolsLive do
                           data-confirm="Are you sure you want to delete this pool?"
                           title="Delete pool"
                         >
-                          <.dm_mdi name="delete" class="w-4 h-4" />
+                          <.dm_icon name="ui:trash" class="w-4 h-4" />
                         </button>
                       </div>
                     </td>

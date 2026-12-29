@@ -30,7 +30,7 @@ defmodule YellowDog.Console.ServerLive.SelectorLive do
 
         <.card title="Registered Servers">
           <div :if={@servers == []} class="py-10 text-center text-on-surface-variant">
-            <.dm_mdi name="server-off" class="mx-auto mb-3 h-12 w-12" />
+            <.dm_icon name="ui:server-off" class="mx-auto mb-3 h-12 w-12" />
             <p class="text-lg">No servers registered</p>
             <p class="mt-1 text-sm">Register a Server in Management before opening service pages.</p>
           </div>

@@ -37,6 +37,7 @@ Pi is a terminal-based agent that thrives on concise context. When initiated:
 ### Restrictions & Safety Rules
 *   **CRITICAL**: NEVER use `:gen_udp` directly in product code (except inside `ex_dns`/`ex_dhcp` protocol libraries, or the `DhcpSocket.UdpFallback` dev/test fallback in `yellow_dog_dhcp_client`). All UDP servers must use the Hex `:abyss` abstraction.
 *   **CRITICAL**: NEVER override UI design tokens or replicate component internals of `@duskmoon-dev/core` or `duskmoon_phoenix`. Adhere strictly to the Upstream Issue Protocol when bugs are found in these components.
+*   Use DuskMoon original icons through `<.dm_icon name="ui:search" />` and canonical `ui:` IDs in menus. Request missing artwork in `duskmoon-dev/design` through the upstream issue workflow. Do not use third-party icon sets.
 *   **CRITICAL**: Avoid raw Tailwind CSS utility classes in Phoenix LiveView templates if they are not provided by `@duskmoon-dev/core` tokens.
 
 ### Preferred Workflow
@@ -86,7 +87,7 @@ When tackling complex tasks, the main Pi agent should emulated specific sub-agen
 
 | Category | Apps Path | Description / Key Modules |
 | :--- | :--- | :--- |
-| **Management (Phase 1)** | `apps/yellow_dog_management` | Independent PostgreSQL configuration domain, DuskMoon UI/API without built-in login on port 4270, checked-in local CSS, logical Workers, immutable versions and TOML export; no Worker service execution. |
+| **Management (Phase 1)** | `apps/yellow_dog_management` | Independent PostgreSQL configuration domain, DuskMoon UI/API without built-in login on port 4270, local CSS and JS built with DuskmoonBundler, logical Workers, immutable versions and TOML export; no Worker service execution. |
 | **Worker (Phase 1)** | `apps/yellow_dog_worker` | Owns network-service execution, including Netboot and Identity; local TOML or opt-in token-authenticated Management WebSocket target push, durable snapshots and DNS (authoritative, forward, optional recursion); no Management application/PG/legacy Agent dependency. Other service implementations are deferred. |
 | **Shared contract** | `apps/yellow_dog_config_spec` | One pure WorkerPlan codec, validator, digest and shared fixtures for both products. |
 | **Legacy Management** | `apps/yellow_dog_management_core`, `apps/yellow_dog_server_agent`, `apps/yellow_dog_sync`, `apps/yellow_dog_tasks` | Retained reusable source outside the supported Phase 1 build. |
@@ -181,7 +182,9 @@ end
 <!-- Good approach: Using only standard duskmoon_phoenix components and design tokens -->
 <.card class="bg-surface-container-low border border-outline-variant rounded-lg p-6">
   <div class="flex justify-between items-center mb-4">
-    <h2 class="text-title-large text-on-surface">DHCPv4 Active Leases</h2>
+    <h2 class="text-title-large text-on-surface">
+      <.dm_icon name="ui:network" /> DHCPv4 Active Leases
+    </h2>
     <.badge status={:info}>Active: <%= Enum.count(@leases) %></.badge>
   </div>
   

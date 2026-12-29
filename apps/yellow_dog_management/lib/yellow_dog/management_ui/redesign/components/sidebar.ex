@@ -22,51 +22,51 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
   @server_navigation [
     {"Dashboard",
      [
-       %{label: "Services", icon: "view-dashboard", destination: :dashboard, exact: true},
-       %{label: "Settings", icon: "cog", destination: :settings}
+       %{label: "Services", icon: "ui:dashboard", destination: :dashboard, exact: true},
+       %{label: "Settings", icon: "ui:settings", destination: :settings}
      ]},
     {"DNS",
      [
-       %{label: "Overview", icon: "web", destination: :dns, exact: true},
-       %{label: "Zones", icon: "folder-outline", destination: :dns_zones},
-       %{label: "Views", icon: "eye", destination: :dns_views},
-       %{label: "ACL", icon: "shield-lock", destination: :dns_acl},
-       %{label: "Metrics", icon: "chart-line", destination: :dns_metrics},
-       %{label: "Providers", icon: "cloud-sync", destination: :dns_providers}
+       %{label: "Overview", icon: "ui:globe", destination: :dns, exact: true},
+       %{label: "Zones", icon: "ui:folder", destination: :dns_zones},
+       %{label: "Views", icon: "ui:eye", destination: :dns_views},
+       %{label: "ACL", icon: "ui:shield-lock", destination: :dns_acl},
+       %{label: "Metrics", icon: "ui:chart-line", destination: :dns_metrics},
+       %{label: "Providers", icon: "ui:cloud-sync", destination: :dns_providers}
      ]},
     {"DHCPv4",
      [
-       %{label: "Overview", icon: "server-network", destination: :dhcpv4, exact: true},
-       %{label: "Leases", icon: "file-document", destination: :dhcpv4_leases},
-       %{label: "Pools", icon: "lan", destination: :dhcpv4_pools}
+       %{label: "Overview", icon: "ui:server-network", destination: :dhcpv4, exact: true},
+       %{label: "Leases", icon: "ui:file-text", destination: :dhcpv4_leases},
+       %{label: "Pools", icon: "ui:network", destination: :dhcpv4_pools}
      ]},
     {"DHCPv6",
      [
-       %{label: "Overview", icon: "server-network", destination: :dhcpv6, exact: true},
-       %{label: "Leases", icon: "file-document", destination: :dhcpv6_leases},
-       %{label: "Pools", icon: "lan", destination: :dhcpv6_pools}
+       %{label: "Overview", icon: "ui:server-network", destination: :dhcpv6, exact: true},
+       %{label: "Leases", icon: "ui:file-text", destination: :dhcpv6_leases},
+       %{label: "Pools", icon: "ui:network", destination: :dhcpv6_pools}
      ]},
     {"mDNS",
      [
-       %{label: "Overview", icon: "wifi", destination: :mdns, exact: true},
-       %{label: "Services", icon: "room-service", destination: :mdns_services},
-       %{label: "Discovery", icon: "radar", destination: :mdns_discovery},
-       %{label: "Monitor", icon: "monitor-eye", destination: :mdns_monitor}
+       %{label: "Overview", icon: "ui:wifi", destination: :mdns, exact: true},
+       %{label: "Services", icon: "ui:hub", destination: :mdns_services},
+       %{label: "Discovery", icon: "ui:radar", destination: :mdns_discovery},
+       %{label: "Monitor", icon: "ui:monitor-eye", destination: :mdns_monitor}
      ]},
     {"Netboot",
      [
-       %{label: "Dashboard", icon: "flash", destination: :netboot, exact: true},
-       %{label: "Devices", icon: "devices", destination: :netboot_devices},
-       %{label: "Boot Profiles", icon: "playlist-check", destination: :netboot_profiles},
-       %{label: "TFTP Server", icon: "folder-network", destination: :netboot_tftp}
+       %{label: "Dashboard", icon: "ui:bolt", destination: :netboot, exact: true},
+       %{label: "Devices", icon: "ui:devices", destination: :netboot_devices},
+       %{label: "Boot Profiles", icon: "ui:list-check", destination: :netboot_profiles},
+       %{label: "TFTP Server", icon: "ui:folder-network", destination: :netboot_tftp}
      ]},
     {"Identity",
      [
-       %{label: "Overview", icon: "key-variant", destination: :identity, exact: true},
-       %{label: "All Hosts", icon: "desktop-classic", destination: :identity_hosts},
-       %{label: "Pending Approvals", icon: "check-decagram", destination: :identity_approvals},
-       %{label: "Tokens", icon: "ticket-account", destination: :identity_tokens},
-       %{label: "Policies", icon: "shield-check", destination: :identity_policies}
+       %{label: "Overview", icon: "ui:key", destination: :identity, exact: true},
+       %{label: "All Hosts", icon: "ui:monitor", destination: :identity_hosts},
+       %{label: "Pending Approvals", icon: "ui:check-circle", destination: :identity_approvals},
+       %{label: "Tokens", icon: "ui:account-token", destination: :identity_tokens},
+       %{label: "Policies", icon: "ui:shield-check", destination: :identity_policies}
      ]}
   ]
 
@@ -145,31 +145,31 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
     <li class="nested-menu-title">Management</li>
     <li>
       <.link navigate="/management" class={active?(@current_path, "/management", :exact)}>
-        <.dm_mdi name="view-dashboard" class="w-5 h-5" />
+        <.dm_icon name="ui:dashboard" class="w-5 h-5" />
         <span>Overview</span>
       </.link>
     </li>
     <li>
       <.link navigate="/management/servers" class={active?(@current_path, "/management/servers")}>
-        <.dm_mdi name="server-network" class="w-5 h-5" />
+        <.dm_icon name="ui:server-network" class="w-5 h-5" />
         <span>Servers</span>
       </.link>
     </li>
     <li>
       <.link navigate="/management/profiles" class={active?(@current_path, "/management/profiles")}>
-        <.dm_mdi name="playlist-check" class="w-5 h-5" />
+        <.dm_icon name="ui:list-check" class="w-5 h-5" />
         <span>Profiles</span>
       </.link>
     </li>
     <li>
       <.link navigate="/management/config" class={active?(@current_path, "/management/config")}>
-        <.dm_mdi name="cog" class="w-5 h-5" />
+        <.dm_icon name="ui:settings" class="w-5 h-5" />
         <span>Config</span>
       </.link>
     </li>
     <li>
       <.link navigate="/management/events" class={active?(@current_path, "/management/events")}>
-        <.dm_mdi name="timeline-text" class="w-5 h-5" />
+        <.dm_icon name="ui:timeline" class="w-5 h-5" />
         <span>Events</span>
       </.link>
     </li>
@@ -207,19 +207,19 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
     <li class="nested-menu-title">Network Tools</li>
     <li>
       <.link navigate="/tool/geoip" class={active?(@current_path, "/tool/geoip")}>
-        <.dm_mdi name="earth" class="w-5 h-5" />
+        <.dm_icon name="ui:globe" class="w-5 h-5" />
         <span>IP Geo Lookup</span>
       </.link>
     </li>
     <li>
       <.link navigate="/tool/whois" class={active?(@current_path, "/tool/whois")}>
-        <.dm_mdi name="magnify" class="w-5 h-5" />
+        <.dm_icon name="ui:search" class="w-5 h-5" />
         <span>Whois Lookup</span>
       </.link>
     </li>
     <li>
       <.link navigate="/tool/mac" class={active?(@current_path, "/tool/mac")}>
-        <.dm_mdi name="ethernet" class="w-5 h-5" />
+        <.dm_icon name="ui:ethernet" class="w-5 h-5" />
         <span>MAC Lookup</span>
       </.link>
     </li>
@@ -230,7 +230,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/tool/diagnostics/dns"
         class={active?(@current_path, "/tool/diagnostics/dns")}
       >
-        <.dm_mdi name="web" class="w-5 h-5" />
+        <.dm_icon name="ui:globe" class="w-5 h-5" />
         <span>DNS</span>
       </.link>
     </li>
@@ -239,7 +239,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/tool/diagnostics/mdns"
         class={active?(@current_path, "/tool/diagnostics/mdns")}
       >
-        <.dm_mdi name="wifi" class="w-5 h-5" />
+        <.dm_icon name="ui:wifi" class="w-5 h-5" />
         <span>mDNS</span>
       </.link>
     </li>
@@ -248,7 +248,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/tool/diagnostics/dhcpv4"
         class={active?(@current_path, "/tool/diagnostics/dhcpv4")}
       >
-        <.dm_mdi name="server-network" class="w-5 h-5" />
+        <.dm_icon name="ui:server-network" class="w-5 h-5" />
         <span>DHCPv4</span>
       </.link>
     </li>
@@ -257,7 +257,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/tool/diagnostics/dhcpv6"
         class={active?(@current_path, "/tool/diagnostics/dhcpv6")}
       >
-        <.dm_mdi name="server-network" class="w-5 h-5" />
+        <.dm_icon name="ui:server-network" class="w-5 h-5" />
         <span>DHCPv6</span>
       </.link>
     </li>
@@ -269,13 +269,13 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
     <li class="nested-menu-title">System</li>
     <li>
       <.link navigate="/system/process-map" class={active?(@current_path, "/system/process-map")}>
-        <.dm_mdi name="sitemap" class="w-5 h-5" />
+        <.dm_icon name="ui:process-tree" class="w-5 h-5" />
         <span>Process Map</span>
       </.link>
     </li>
     <li>
       <.link navigate="/system/tasks" class={active?(@current_path, "/system/tasks")}>
-        <.dm_mdi name="calendar-sync" class="w-5 h-5" />
+        <.dm_icon name="ui:calendar-sync" class="w-5 h-5" />
         <span>Tasks</span>
       </.link>
     </li>
@@ -283,7 +283,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
     <li class="nested-menu-title mt-4">Backups</li>
     <li>
       <.link navigate="/system/backups" class={active?(@current_path, "/system/backups", :exact)}>
-        <.dm_mdi name="database-export" class="w-5 h-5" />
+        <.dm_icon name="ui:database-export" class="w-5 h-5" />
         <span>Data Export</span>
       </.link>
     </li>
@@ -292,7 +292,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/backups/restore"
         class={active?(@current_path, "/system/backups/restore")}
       >
-        <.dm_mdi name="backup-restore" class="w-5 h-5" />
+        <.dm_icon name="ui:archive-restore" class="w-5 h-5" />
         <span>Restore</span>
       </.link>
     </li>
@@ -303,13 +303,13 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/logs/realtime"
         class={active?(@current_path, "/system/logs/realtime")}
       >
-        <.dm_mdi name="pulse" class="w-5 h-5" />
+        <.dm_icon name="ui:activity" class="w-5 h-5" />
         <span>Realtime Logs</span>
       </.link>
     </li>
     <li>
       <.link navigate="/system/logs/tasks" class={active?(@current_path, "/system/logs/tasks")}>
-        <.dm_mdi name="calendar-sync" class="w-5 h-5" />
+        <.dm_icon name="ui:calendar-sync" class="w-5 h-5" />
         <span>Task Log</span>
       </.link>
     </li>
@@ -318,7 +318,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/logs/dns-query"
         class={active?(@current_path, "/system/logs/dns-query")}
       >
-        <.dm_mdi name="web" class="w-5 h-5" />
+        <.dm_icon name="ui:globe" class="w-5 h-5" />
         <span>DNS Query Logs</span>
       </.link>
     </li>
@@ -327,7 +327,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/logs/dhcpv4-activity"
         class={active?(@current_path, "/system/logs/dhcpv4-activity")}
       >
-        <.dm_mdi name="server-network" class="w-5 h-5" />
+        <.dm_icon name="ui:server-network" class="w-5 h-5" />
         <span>DHCPv4 Activity</span>
       </.link>
     </li>
@@ -336,7 +336,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/logs/dhcpv6-activity"
         class={active?(@current_path, "/system/logs/dhcpv6-activity")}
       >
-        <.dm_mdi name="server-network" class="w-5 h-5" />
+        <.dm_icon name="ui:server-network" class="w-5 h-5" />
         <span>DHCPv6 Activity</span>
       </.link>
     </li>
@@ -345,7 +345,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/logs/netboot"
         class={active?(@current_path, "/system/logs/netboot")}
       >
-        <.dm_mdi name="flash" class="w-5 h-5" />
+        <.dm_icon name="ui:bolt" class="w-5 h-5" />
         <span>Netboot Log</span>
       </.link>
     </li>
@@ -354,7 +354,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/logs/identity-audit"
         class={active?(@current_path, "/system/logs/identity-audit")}
       >
-        <.dm_mdi name="key-variant" class="w-5 h-5" />
+        <.dm_icon name="ui:key" class="w-5 h-5" />
         <span>Identity Audit</span>
       </.link>
     </li>
@@ -365,7 +365,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/provider/cloud-dns"
         class={active?(@current_path, "/system/provider/cloud-dns")}
       >
-        <.dm_mdi name="cloud" class="w-5 h-5" />
+        <.dm_icon name="ui:cloud" class="w-5 h-5" />
         <span>Cloud DNS</span>
       </.link>
     </li>
@@ -374,7 +374,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/fingerprint/devices"
         class={active?(@current_path, "/system/fingerprint/devices")}
       >
-        <.dm_mdi name="fingerprint" class="w-5 h-5" />
+        <.dm_icon name="ui:fingerprint" class="w-5 h-5" />
         <span>Device Inventory</span>
       </.link>
     </li>
@@ -383,7 +383,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/fingerprint/fingerprints"
         class={active?(@current_path, "/system/fingerprint/fingerprints")}
       >
-        <.dm_mdi name="database" class="w-5 h-5" />
+        <.dm_icon name="ui:database" class="w-5 h-5" />
         <span>Fingerprints</span>
       </.link>
     </li>
@@ -392,7 +392,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/ip-database"
         class={active?(@current_path, "/system/ip-database")}
       >
-        <.dm_mdi name="earth" class="w-5 h-5" />
+        <.dm_icon name="ui:globe" class="w-5 h-5" />
         <span>IP Database</span>
       </.link>
     </li>
@@ -401,7 +401,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         navigate="/system/mac-database"
         class={active?(@current_path, "/system/mac-database")}
       >
-        <.dm_mdi name="ethernet" class="w-5 h-5" />
+        <.dm_icon name="ui:ethernet" class="w-5 h-5" />
         <span>MAC Database</span>
       </.link>
     </li>
@@ -460,7 +460,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         data-service-navigation
         data-service-target={@target_type}
       >
-        <.dm_mdi name={@item.icon} class="w-5 h-5" />
+        <.dm_icon name={@item.icon} class="w-5 h-5" />
         <span>{@item.label}</span>
       </.link>
       <button
@@ -471,7 +471,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.Sidebar do
         data-service-navigation
         data-service-target={@target_type}
       >
-        <.dm_mdi name={@item.icon} class="w-5 h-5" />
+        <.dm_icon name={@item.icon} class="w-5 h-5" />
         <span>{@item.label}</span>
       </button>
     </li>

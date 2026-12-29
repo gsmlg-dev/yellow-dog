@@ -103,7 +103,7 @@ jobs:
 
   test:
     name: Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout code
@@ -116,7 +116,7 @@ jobs:
           otp-version: '28'
 
       - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y postgresql util-linux coreutils
+        run: sudo apt-get update && sudo apt-get install -y postgresql util-linux coreutils inotify-tools
 
       - name: Locate PostgreSQL tools
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
@@ -134,7 +134,7 @@ jobs:
         run: mix deps.get
 
       - name: Run Phase 1 product tests with fresh PostgreSQL
-        run: scripts/e2e/phase1_postgres.sh mix cmd --app yellow_dog_config_spec --app yellow_dog_management --app yellow_dog_worker mix test
+        run: scripts/e2e/phase1_postgres.sh mix cmd --app yellow_dog_config_spec --app yellow_dog_management --app yellow_dog_proxy_rules --app yellow_dog_worker mix test
 
   # NOTE: Dialyzer is disabled in CI due to resource constraints
   # PLT building requires more memory than GitHub free runners provide

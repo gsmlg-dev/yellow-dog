@@ -136,7 +136,7 @@ defmodule YellowDog.Console.NetbootLive.ManagementComponents do
     ~H"""
     <div class="flex items-center gap-3">
       <.link :if={@back} navigate={@back} class="btn btn-ghost btn-sm btn-circle" aria-label="Back">
-        <.dm_mdi name="arrow-left" class="h-5 w-5" />
+        <.dm_icon name="ui:arrow-left" class="h-5 w-5" />
       </.link>
       <div>
         <div class="flex items-center gap-3">
@@ -158,7 +158,7 @@ defmodule YellowDog.Console.NetbootLive.ManagementComponents do
   def offline_snapshot(assigns) do
     ~H"""
     <div class="alert alert-warning" id="offline-snapshot">
-      <.dm_mdi name="cloud-off-outline" class="h-5 w-5" />
+      <.dm_icon name="ui:cloud-off" class="h-5 w-5" />
       <div>
         <div class="font-semibold">Offline cached snapshot</div>
         <div class="text-sm">
@@ -174,7 +174,7 @@ defmodule YellowDog.Console.NetbootLive.ManagementComponents do
   def operation_error(assigns) do
     ~H"""
     <div class="alert alert-error" id="management-operation-error">
-      <.dm_mdi name="alert-circle" class="h-5 w-5" />
+      <.dm_icon name="ui:error-circle" class="h-5 w-5" />
       <div>{@result.message}</div>
     </div>
     """
@@ -185,7 +185,7 @@ defmodule YellowDog.Console.NetbootLive.ManagementComponents do
   def unavailable(assigns) do
     ~H"""
     <div class="alert alert-info" id="mutation-unavailable">
-      <.dm_mdi name="information-outline" class="h-5 w-5" />
+      <.dm_icon name="ui:info-circle" class="h-5 w-5" />
       <div>{@message}</div>
     </div>
     """

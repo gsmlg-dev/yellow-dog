@@ -8,6 +8,8 @@ deps/
 cover/
 doc/
 node_modules/
+apps/yellow_dog_management/priv/static/management.css
+apps/yellow_dog_management/priv/static/management-live.js
 data/
 .devenv/
 .direnv/

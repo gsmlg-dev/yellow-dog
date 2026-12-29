@@ -494,6 +494,84 @@ defmodule YellowDog.Management.RecordsLiveTest do
     assert has_element?(view, "#record-count", "Showing 0 of 3")
   end
 
+  test "sorting, paging and filtering keep canonical record identities and export every match", %{
+    conn: conn,
+    zone: zone,
+    path: path
+  } do
+    rows =
+      for index <- 1..23 do
+        address("host#{index}.example.test.", "192.0.2.#{index}")
+        |> Map.put("ttl", 100 + index)
+      end
+
+    saved =
+      mutate("update_zone", %{
+        "id" => zone["id"],
+        "expected_revision" => 1,
+        "name" => zone["name"],
+        "records" => zone["records"] ++ rows
+      })
+
+    before_read = read_snapshot()
+    {:ok, view, _} = live(conn, path)
+    filter(view, "host", "A")
+    view |> element("#records-table [phx-value-field=ttl]") |> render_click()
+    assert has_element?(view, "#record-count", "1–20 of 23")
+    assert has_element?(view, "#records-table tbody tr:first-child", "host1.example.test.")
+    view |> element("#records-table [phx-value-field=ttl]") |> render_click()
+    assert has_element?(view, "#records-table tbody tr:first-child", "host23.example.test.")
+    view |> element("#record-next") |> render_click()
+    assert has_element?(view, "#record-count", "21–23 of 23")
+    assert has_element?(view, "#records-table tbody tr:first-child", "host3.example.test.")
+    refute has_element?(view, "#record-next")
+    view |> element("#record-export-csv") |> render_click()
+    assert_push_event(view, "download_csv", %{content: csv})
+    for record <- rows, do: assert(csv =~ record["name"])
+    refute csv =~ "ns1.example.test."
+    assert read_snapshot() == before_read
+
+    index = Enum.find_index(saved["records"], &(&1["name"] == "host3.example.test."))
+    view |> element("#records-table tbody tr:first-child a") |> render_click()
+    assert_patch(view, path <> "/#{index}/edit")
+    view |> form("#record-form", record: %{data: %{address: "192.0.2.99"}}) |> render_submit()
+    assert_patch(view, path)
+    assert has_element?(view, "#record-count", "21–23 of 23")
+    assert {:ok, edited} = Domain.get_zone(zone["id"])
+
+    assert [%{"name" => "host3.example.test.", "data" => %{"address" => "192.0.2.99"}}] =
+             edited["records"] -- saved["records"]
+
+    view |> element("#record-#{index} button") |> render_click()
+    assert_patch(view, path)
+    assert {:ok, deleted} = Domain.get_zone(zone["id"])
+    assert deleted["records"] == List.delete_at(saved["records"], index)
+    view |> element("#record-prev") |> render_click()
+    assert has_element?(view, "#record-count", "1–20 of 22")
+    view |> element("#record-next") |> render_click()
+    filter(view, "host23", "A")
+    assert has_element?(view, "#record-count", "Showing 1 of 25")
+    refute has_element?(view, "#record-prev")
+  end
+
+  test "opening a row after a cloud replacement cannot edit a different record at the old index",
+       %{
+         conn: conn,
+         zone: zone,
+         path: path
+       } do
+    ordinal = Enum.find_index(zone["records"], &(&1["type"] == "A"))
+    {:ok, view, _} = live(conn, path)
+    current = append_record(zone, address("aaa.example.test.", "192.0.2.30"))
+    refute Enum.at(current["records"], ordinal) == Enum.at(zone["records"], ordinal)
+    before_read = read_snapshot()
+    view |> element("#record-#{ordinal} a[title='Edit record']") |> render_click()
+    refute has_element?(view, "#record-form")
+    assert has_element?(view, "#records-table", "aaa.example.test.")
+    assert render(view) =~ "Zone draft changed"
+    assert read_snapshot() == before_read
+  end
+
   test "refresh reads current source while retaining filters and writes no audit receipts", %{
     conn: conn,
     zone: zone,

@@ -21,7 +21,7 @@
             <div class="card-body">
               <h2 class="card-title">
                 <div class="flex items-center gap-2">
-                  <.dm_mdi name="web" class="w-8 h-8 text-primary" />
+                  <.dm_icon name="ui:globe" class="w-8 h-8 text-primary" />
                   <span>Management</span>
                 </div>
               </h2>
@@ -34,7 +34,7 @@
             <div class="card-body">
               <h2 class="card-title">
                 <div class="flex items-center gap-2">
-                  <.dm_mdi name="server-network" class="w-8 h-8 text-success" />
+                  <.dm_icon name="ui:server-network" class="w-8 h-8 text-success" />
                   <span>Servers</span>
                 </div>
               </h2>
@@ -46,11 +46,11 @@
 
         <div class="flex flex-col sm:flex-row gap-4 justify-center">
           <.link navigate={~p"/management"} class="btn btn-primary gap-2">
-            <.dm_mdi name="account-cog" class="w-6 h-6" /> Management
+            <.dm_icon name="ui:user-settings" class="w-6 h-6" /> Management
           </.link>
 
           <.link navigate={~p"/server"} class="btn btn-tertiary gap-2">
-            <.dm_mdi name="server-network" class="w-6 h-6" /> Select Server
+            <.dm_icon name="ui:server-network" class="w-6 h-6" /> Select Server
           </.link>
         </div>
 

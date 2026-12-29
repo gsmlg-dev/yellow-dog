@@ -51,6 +51,25 @@ def record_signatures(records):
     return sorted(json.dumps(record, sort_keys=True) for record in records)
 
 
+def request_digest(audit, params):
+    # UI audit rows omit record data. Check the exact rejected request against its receipt.
+    code = """
+    [operation, actor, params] = Jason.decode!(System.fetch_env!("CATALOG_REQUEST"))
+    canonical = fn recurse, value ->
+      cond do
+        is_map(value) -> value |> Enum.map(fn {key, item} -> {key, recurse.(recurse, item)} end) |> Enum.sort()
+        is_list(value) -> Enum.map(value, &recurse.(recurse, &1))
+        true -> value
+      end
+    end
+    payload = :erlang.term_to_binary({operation, actor, canonical.(canonical, params)}, [:deterministic])
+    IO.puts(Base.encode16(:crypto.hash(:sha256, payload), case: :lower))
+    """
+    request = json.dumps([audit["operation"], audit["actor"], params])
+    return subprocess.check_output([str(binary), "eval", code], env=dict(env, CATALOG_REQUEST=request),
+                                   text=True, timeout=30).strip()
+
+
 def new_rows(before, after, table, identity):
     original = {row[identity]: row for row in before[table]}
     stored = {row[identity]: row for row in after[table]}
@@ -155,17 +174,25 @@ try:
     assert rejected[0]["request"]["id"] == first["id"]
     assert rejected[0]["request"]["expected_revision"] == effects["afterEdit"]["revision"]
     assert rejected[0]["result"]["error"]["code"] == "revision_conflict"
-    assert record_signatures(rejected[0]["request"]["records"]) == record_signatures([record for record in expected_edit if record["name"] != "www.alpha.example.test."])
+    assert "records" not in rejected[0]["request"]
+    stale_records = [record for record in effects["afterEdit"]["records"] if record["name"] != "www.alpha.example.test."]
+    stale_request = dict(rejected[0]["request"], name=first["name"], records=stale_records)
+    failures = [row for row in receipts if "error" in row["result"]]
+    assert len(failures) == 1 and failures[0]["request_digest"] == request_digest(rejected[0], stale_request)
+    failure = failures[0]["result"]["error"]
+    assert failure["code"] == "revision_conflict"
+    assert failure["details"] == {"expected": effects["afterEdit"]["revision"], "actual": effects["afterConcurrent"]["revision"]}
     updates = sorted((row for row in audits if row["operation"] == "update_zone" and "error" not in row["result"]), key=lambda row: row["result"]["revision"])
     assert len(updates) == 4
     for row, key in zip(updates, ["afterBulk", "afterEdit", "afterConcurrent", "afterDelete"]):
         assert row["request"]["id"] == first["id"]
         assert row["request"]["expected_revision"] == effects[key]["revision"] - 1
-        assert row["result"] == effects[key]
+        assert row["result"] == {"id": first["id"], "revision": effects[key]["revision"]}
     deletes = [row for row in audits if row["operation"] == "delete_zone"]
     assert len(deletes) == 1 and deletes[0]["request"]["id"] == second["id"]
-    expected_receipts = [{"error": row["result"]["error"]} if "error" in row["result"] else {"ok": row["result"]} for row in audits]
-    assert sorted(json.dumps(row["result"], sort_keys=True) for row in receipts) == sorted(json.dumps(result, sort_keys=True) for result in expected_receipts)
+    assert deletes[0]["result"] == {"id": second["id"], "deleted": True, "revision": second["revision"] + 1}
+    expected_results = [effects[key] for key in ["afterBulk", "afterEdit", "afterConcurrent", "afterDelete"]]
+    assert record_signatures([row["result"]["ok"] for row in receipts if "ok" in row["result"]]) == record_signatures(expected_results + [deletes[0]["result"]])
     stop(force=True)
     start()
     browser(verify_only=True)

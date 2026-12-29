@@ -21,18 +21,25 @@ defmodule YellowDog.Management.NavigationLiveTest do
   } do
     assert Domain.list_workers() == []
 
-    for {path, section} <- [
-          {"/management/servers", "nodes"},
-          {"/management/zones", "data"},
-          {"/management", "monitoring"},
-          {"/system/process-map", "system"}
+    for {path, section, item_icons} <- [
+          {"/management/servers", "nodes", [workers: "ui:server-network"]},
+          {"/management/zones", "data", [mac_database: "ui:ethernet"]},
+          {"/management", "monitoring",
+           [service_status: "ui:monitor-eye", delivery_status: "ui:cloud-sync"]},
+          {"/system/process-map", "system",
+           [cloud_providers: "ui:cloud-sync", process_map: "ui:process-tree"]}
         ] do
       {:ok, view, html} = live(conn, path)
       document = LazyHTML.from_fragment(html)
 
+      refute has_element?(view, "svg[data-icon-missing], svg[data-icon-provider]")
+
       for label <- ["Main navigation", "Mobile navigation"] do
         links = LazyHTML.query(document, "nav[aria-label='#{label}'] a[data-section]")
         assert LazyHTML.attribute(links, "data-section") == @sections
+
+        assert LazyHTML.attribute(LazyHTML.query(links, "svg"), "data-icon") ==
+                 ~w(ui:server-network ui:database ui:activity ui:settings)
 
         assert has_element?(
                  view,
@@ -61,6 +68,14 @@ defmodule YellowDog.Management.NavigationLiveTest do
              )
 
       assert has_element?(view, "#app-sidebar-navigation details[id][data-nav-group] > summary")
+
+      for {item, icon} <- item_icons do
+        assert has_element?(
+                 view,
+                 "#app-sidebar-navigation [data-nav-item='#{item}'] svg[data-icon='#{icon}']"
+               )
+      end
+
       refute has_element?(view, "#app-sidebar-navigation .management-help")
 
       refute has_element?(view, "#app-sidebar-navigation a[href='#']")

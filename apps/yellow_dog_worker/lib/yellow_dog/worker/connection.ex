@@ -10,7 +10,7 @@ defmodule YellowDog.Worker.Connection do
   """
   use GenServer
   alias YellowDog.ConfigSpec
-  alias YellowDog.Worker.ServiceManager
+  alias YellowDog.Worker.{FlowAudit, ServiceManager}
 
   @connect_timeout 10_000
   @await_interval 50
@@ -90,6 +90,26 @@ defmodule YellowDog.Worker.Connection do
 
   def handle_info(:report, %{phase: :joined} = state),
     do: {:noreply, state |> push_report() |> schedule_report()}
+
+  def handle_info(
+        {__MODULE__.Channel, pid, "flow_policies", payload},
+        %{channel: {pid, _}} = state
+      ) do
+    # Plain WebSocket is only suitable for local loopback tests. Remote
+    # policy delivery requires a verified TLS connection.
+    uri = URI.parse(state.socket_options[:url])
+
+    if uri.scheme == "wss" or uri.host in ["127.0.0.1", "::1"] do
+      safe(fn -> ServiceManager.sync_policies(state.manager, payload, pid) end)
+    end
+
+    {:noreply, state}
+  end
+
+  def handle_info({:flow_policy_status, pid, payload}, %{channel: {pid, _}} = state) do
+    safe(fn -> state.impl.push(pid, "flow_policy_status", payload) end)
+    {:noreply, state}
+  end
 
   def handle_info({__MODULE__.Channel, pid, "target", payload}, %{channel: {pid, _}} = state) do
     target = if is_map(payload), do: Map.get(payload, "target", :invalid), else: :invalid
@@ -242,6 +262,7 @@ defmodule YellowDog.Worker.Connection do
   defp push_report(%{channel: {channel, _}} = state) do
     with {:ok, status} <- manager_status(state) do
       safe(fn -> state.impl.push(channel, "report", report(state, status)) end)
+      push_audit(state, channel, status)
     end
 
     state
@@ -343,13 +364,33 @@ defmodule YellowDog.Worker.Connection do
     end
   end
 
+  # Keep observation data out of heartbeat persistence and administrative logs.
+  defp push_audit(
+         %{apply_error: nil, certificate_error: nil} = state,
+         channel,
+         %{ready: true} = status
+       ) do
+    with %{"id" => id, "desired_state" => "running"} <- audit_service(status.desired),
+         %{ready: true, runtime_pid: pid} when is_pid(pid) <- status.services[id] do
+      safe(fn ->
+        payload = FlowAudit.snapshot(pid)
+        state.impl.push(channel, "flow_audit", payload)
+      end)
+    end
+  end
+
+  defp push_audit(_, _, _), do: :ok
+
+  defp audit_service(nil), do: nil
+  defp audit_service(plan), do: Enum.find(plan["services"], &(&1["type"] == "flow_audit"))
+
   defp report(state, status) do
     plan = status.desired
     digest = if plan, do: elem(ConfigSpec.plan_digest(plan), 1)
 
     %{
       "worker_id" => state.worker_id,
-      "capabilities" => ["dns"],
+      "capabilities" => if(audit_service(plan), do: ["dns", "flow_audit"], else: ["dns"]),
       "services" =>
         Map.new(status.services, fn {id, service} ->
           observed =

@@ -3,7 +3,7 @@
 Final combined-source commands, results, artifact hashes and unexecuted checks are
 recorded in the [Step 3/4 acceptance report](management-step4-acceptance.md).
 
-The HTTP API uses OpenAPI 3.1.2. MCP uses protocol 2025-11-25 and the pinned JavaScript SDK 1.32.1. Both adapters call ApplicationAPI with a verified Caller. Management is a resource server; external authentication and explicitly enabled loopback development mode are owned by the common policy boundary. Adapters are disabled by default.
+The HTTP API uses OpenAPI 3.1.2. MCP uses protocol 2025-11-25 and the JavaScript SDK pinned in [package.json](../../package.json). Both adapters call ApplicationAPI with a verified Caller. Management is a resource server; external authentication and explicitly enabled loopback development mode are owned by the common policy boundary. Adapters are disabled by default.
 
 See [integration security](management-integration-security.md) for exact deployment settings,
 JWT/gateway trust, session lifetime, permissions, limits and legacy-route behavior, and
@@ -85,7 +85,7 @@ Remote credential issuance/rotation, enrollment policy, backup operations, runti
 
 The checked artifact is `docs/phase1/management-openapi.json`. The HTTP endpoint `/api/v1/openapi.json` generates the same document. Each matrix operation ID selects its request schema (`Operations.get(id).input_schema`) and result schema (`Operations.get(id).output_schema`); OpenAPI uses these maps directly with transport path parameters and response envelopes. Required concurrency fields appear in each command's closed input schema.
 
-Run `devenv shell -- env MIX_ENV=test scripts/e2e/management_openapi.sh --check` (or `npm run openapi:validate` inside the prepared toolchain). The script generates a temporary document without starting Management or PostgreSQL, validates OpenAPI 3.1.2 with pinned `@redocly/cli` 2.69.0's specification rules, then compares parsed JSON with the checked artifact. After an intentional registry change, regenerate with `--write` and review the artifact diff. Runtime JSV 0.26.1 validates the same JSON Schema 2020-12 inputs and result maps; no schema uses remote references.
+Run `devenv shell -- env MIX_ENV=test scripts/e2e/management_openapi.sh --check` (or `npm run openapi:validate` inside the prepared toolchain). The script generates a temporary document without starting Management or PostgreSQL, validates OpenAPI 3.1.2 with the specification rules from the pinned `@redocly/cli`, then compares parsed JSON with the checked artifact. After an intentional registry change, regenerate with `--write` and review the artifact diff. At runtime, JSV validates the same JSON Schema 2020-12 inputs and result maps. No schema uses remote references.
 
 Both adapters return `{"data": ..., "correlation_id": "..."}` for successful operations and `{"error": {"code": "...", "message": "...", "details": ...}, "correlation_id": "..."}` for failures. HTTP accepts a single `application/json` Content-Type with UTF-8 charset; misleading JSON prefixes and other charsets fail before mutation. Worker update binds the route's `worker_id` to canonical Domain input `id`. All path identities remain authoritative. Every command requires an Idempotency-Key of 1..128 bytes; all reads are side-effect-free. Integration admission allows at most 32 concurrent facade calls and 10 sync admissions per principal per minute.
 

@@ -9,6 +9,7 @@ defmodule YellowDog.Management.ExportScope do
 
   def description do
     "Exports contain DNS service settings, confirmed authoritative zones, forward zones and enabled Views. " <>
+      "Configured Flow Audit settings include static device labels. Traffic observations are excluded. " <>
       "Named ACLs and IP database artifacts are excluded. " <>
       "Preparing or exporting a target does not deliver or load it on a Worker."
   end

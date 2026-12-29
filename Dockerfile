@@ -1,4 +1,22 @@
-FROM docker.io/library/elixir:1.19-slim AS builder
+ARG MIX_RELEASE_NAME=yellow_dog_worker
+
+# Vize requires glibc 2.43 on GNU/Linux. Build on the host architecture and
+# copy only static files into the Debian release builder.
+FROM --platform=$BUILDPLATFORM docker.io/library/elixir:1.19-slim AS asset-tools
+FROM --platform=$BUILDPLATFORM docker.io/library/ubuntu:26.04 AS management-assets
+COPY --from=asset-tools /usr/local/ /usr/local/
+WORKDIR /app
+ENV MIX_ENV=assets LANG=C.UTF-8
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends build-essential ca-certificates cmake git libtinfo6 libssl3t64 && \
+    rm -rf /var/lib/apt/lists/* && \
+    mix local.hex --force && mix local.rebar --force
+COPY . .
+RUN --mount=type=cache,target=/root/.cache \
+    --mount=type=cache,target=/root/.npm_ex \
+    mix deps.get --only assets --check-locked && mix assets.deploy
+
+FROM docker.io/library/elixir:1.19-slim AS base
 
 ENV MIX_ENV=prod
 WORKDIR /app
@@ -19,6 +37,14 @@ RUN apt-get update && \
     mix local.hex --force && mix local.rebar --force
 
 COPY . .
+
+FROM base AS yellow_dog_worker-builder
+
+FROM base AS yellow_dog_management-builder
+COPY --from=management-assets /app/apps/yellow_dog_management/priv/static/ /management-assets/
+ENV YELLOW_DOG_MANAGEMENT_ASSETS=/management-assets
+
+FROM ${MIX_RELEASE_NAME}-builder AS builder
 RUN mix deps.get --only prod && \
     mix compile --warnings-as-errors && \
     mix release "${MIX_RELEASE_NAME}" --version "${RELEASE_VERSION}" --overwrite
@@ -43,7 +69,7 @@ RUN case "${MIX_RELEASE_NAME}" in \
     apt-get install -y --no-install-recommends \
       ca-certificates coreutils libatomic1 libncursesw6 libstdc++6 openssl util-linux && \
     if [ "${MIX_RELEASE_NAME}" = "yellow_dog_management" ]; then \
-      apt-get install -y --no-install-recommends postgresql-client; \
+      apt-get install -y --no-install-recommends postgresql-client inotify-tools; \
     fi && \
     rm -rf /var/lib/apt/lists/*
 

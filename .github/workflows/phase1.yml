@@ -13,7 +13,7 @@ permissions:
 jobs:
   architecture:
     name: Independent product architecture
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [yellow_dog_config_spec, yellow_dog_worker]
+        app: [yellow_dog_config_spec, yellow_dog_proxy_rules, yellow_dog_worker]
     steps:
       - uses: actions/checkout@v6
       - uses: erlef/setup-beam@v1
@@ -48,11 +48,21 @@ jobs:
           otp-version: '28'
       - run: mix deps.get
       - run: MIX_ENV='test' mix compile --warnings-as-errors
+      - if: matrix.app == 'yellow_dog_proxy_rules'
+        run: sudo apt-get update && sudo apt-get install -y inotify-tools
       - run: mix cmd --app ${{ matrix.app }} mix test
+      - name: Check Flow Audit under sustained load and a burst on loopback
+        if: matrix.app == 'yellow_dog_worker'
+        env:
+          MIX_ENV: test
+          ERL_FLAGS: "+S 2:2"
+        run: |
+          python3 -B scripts/e2e/test_flow_audit_client.py
+          mix run --no-start scripts/e2e/flow_audit_load.exs
 
   management:
     name: Management / PostgreSQL
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -60,7 +70,7 @@ jobs:
         with:
           elixir-version: '1.18'
           otp-version: '28'
-      - run: sudo apt-get update && sudo apt-get install -y postgresql
+      - run: sudo apt-get update && sudo apt-get install -y postgresql inotify-tools
       - run: pg_config --bindir >> "$GITHUB_PATH"
       - run: mix deps.get
       - run: MIX_ENV='test' mix compile --warnings-as-errors
@@ -75,11 +85,11 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - run: node --test apps/yellow_dog_management/test/management_ui_test.mjs apps/yellow_dog_management/test/editor_guard_test.mjs
+      - run: node --test apps/yellow_dog_management/test/management_ui_test.mjs apps/yellow_dog_management/test/editor_guard_test.mjs apps/yellow_dog_management/test/proxy_rules_source_viewer_test.mjs
 
   management-integrations:
     name: Management / OpenAPI and official MCP SDK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     defaults:
       run:
@@ -93,7 +103,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          cache: npm
       - uses: browser-actions/setup-chrome@v2
         id: chrome
         with:
@@ -110,7 +119,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y postgresql util-linux coreutils
       - run: pg_config --bindir >> "$GITHUB_PATH"
       - run: mix deps.get
-      - run: npm ci
+      - run: mix assets.setup
       - name: Validate the generated OpenAPI document and checked contract artifact
         run: env MIX_ENV=test scripts/e2e/management_openapi.sh --check | tee "$RUNNER_TEMP/management-openapi.log"
       - name: Exercise protected OAuth, actual SDK lifecycle, cross-entry writes and restart
@@ -130,7 +139,7 @@ jobs:
 
   releases:
     name: Release / ${{ matrix.app }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -164,7 +173,7 @@ jobs:
 
   file-gate:
     name: Management export / offline Worker
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6

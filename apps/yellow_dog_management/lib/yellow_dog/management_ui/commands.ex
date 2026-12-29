@@ -27,6 +27,9 @@ defmodule YellowDog.ManagementUI.Commands do
     caller = socket.assigns.caller
 
     cond do
+      operation == "save_zone_settings" ->
+        ui_mutation(caller, operation, params, key, "data:write")
+
       operation == "set_service_run_state" ->
         with :ok <- Access.authorize(caller, "nodes:write"),
              :ok <- Access.authorize(caller, "targets:publish"),
@@ -57,10 +60,15 @@ defmodule YellowDog.ManagementUI.Commands do
   end
 
   defp administrative(caller, operation, params, key) do
-    with :ok <- Access.ui_admin(caller), {:ok, key} <- Caller.request_key(caller, key) do
+    with :ok <- Access.ui_admin(caller),
+         do: ui_mutation(caller, operation, params, key, "ui:admin")
+  end
+
+  defp ui_mutation(caller, operation, params, key, scope) do
+    with {:ok, key} <- Caller.request_key(caller, key) do
       Domain.mutate(operation, params, Caller.actor(caller), key,
         caller: caller,
-        scope: "ui:admin",
+        scope: scope,
         context: Caller.audit_context(caller)
       )
     end

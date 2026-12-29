@@ -15,7 +15,7 @@
           pulse
         />
         <.dm_btn variant="ghost" size="sm" class="btn-circle" aria-label="Refresh">
-          <.dm_mdi name="refresh" class="h-5 w-5" />
+          <.dm_icon name="ui:refresh" class="h-5 w-5" />
         </.dm_btn>
       </div>
     </div>
@@ -29,7 +29,7 @@
               <div class="text-2xl font-bold text-primary">{@stats.total_leases}</div>
               <div class="text-xs text-on-surface-variant">All time allocations</div>
             </div>
-            <.dm_mdi name="file-document-outline" class="h-12 w-12 text-primary" />
+            <.dm_icon name="ui:file-text" class="h-12 w-12 text-primary" />
           </div>
         </div>
       </div>
@@ -42,7 +42,7 @@
               <div class="text-2xl font-bold text-success">{@stats.active_leases}</div>
               <div class="text-xs text-on-surface-variant">Currently allocated</div>
             </div>
-            <.dm_mdi name="check-circle-outline" class="h-12 w-12 text-success" />
+            <.dm_icon name="ui:check-circle" class="h-12 w-12 text-success" />
           </div>
         </div>
       </div>
@@ -55,7 +55,7 @@
               <div class="text-2xl font-bold text-warning">{@stats.expired_leases}</div>
               <div class="text-xs text-on-surface-variant">Need renewal</div>
             </div>
-            <.dm_mdi name="clock-outline" class="h-12 w-12 text-warning" />
+            <.dm_icon name="ui:clock" class="h-12 w-12 text-warning" />
           </div>
         </div>
       </div>
@@ -68,7 +68,7 @@
               <div class="text-2xl font-bold text-info">{length(@pools)}</div>
               <div class="text-xs text-on-surface-variant">Configured</div>
             </div>
-            <.dm_mdi name="server-network" class="h-12 w-12 text-info" />
+            <.dm_icon name="ui:server-network" class="h-12 w-12 text-info" />
           </div>
         </div>
       </div>
@@ -77,7 +77,7 @@
     <%= if @last_event do %>
       <div class="alert alert-success shadow-lg">
         <div class="flex items-center gap-2 w-full">
-          <.dm_mdi name="check-circle-outline" class="h-6 w-6 shrink-0" />
+          <.dm_icon name="ui:check-circle" class="h-6 w-6 shrink-0" />
           <div class="flex-1">
             <strong>Lease Allocated:</strong>
             MAC {format_mac(@last_event.metadata.mac)} → IP {format_ip(@last_event.metadata.ip)}
@@ -160,7 +160,7 @@
                 navigate={~p"/server/dhcpv4/pools/#{pool_name}"}
                 class="btn btn-sm btn-ghost gap-2"
               >
-                <.dm_mdi name="eye" class="h-4 w-4" /> View Details
+                <.dm_icon name="ui:eye" class="h-4 w-4" /> View Details
               </.link>
             </:actions>
           </.card>

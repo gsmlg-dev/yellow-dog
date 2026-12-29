@@ -39,10 +39,10 @@ defmodule YellowDog.ManagementUI.Redesign.CloudDnsLive do
           </div>
           <div class="flex items-center gap-2">
             <button phx-click="refresh" class="btn btn-ghost btn-sm">
-              <.dm_mdi name="refresh" class="h-5 w-5" /> Refresh
+              <.dm_icon name="ui:refresh" class="h-5 w-5" /> Refresh
             </button>
             <button phx-click="open_add_connector" class="btn btn-primary btn-sm">
-              <.dm_mdi name="plus" class="h-5 w-5" /> Add Cloud DNS
+              <.dm_icon name="ui:add" class="h-5 w-5" /> Add Cloud DNS
             </button>
           </div>
         </div>
@@ -56,10 +56,10 @@ defmodule YellowDog.ManagementUI.Redesign.CloudDnsLive do
 
             <%= if @connectors == [] do %>
               <div class="text-center py-12 text-on-surface-variant">
-                <.dm_mdi name="cloud-off-outline" class="w-12 h-12 mx-auto mb-3 opacity-50" />
+                <.dm_icon name="ui:cloud-off" class="w-12 h-12 mx-auto mb-3 opacity-50" />
                 <p>No Cloud DNS connectors configured.</p>
                 <button phx-click="open_add_connector" class="btn btn-primary btn-sm mt-4">
-                  <.dm_mdi name="plus" class="h-5 w-5" /> Add Cloud DNS
+                  <.dm_icon name="ui:add" class="h-5 w-5" /> Add Cloud DNS
                 </button>
               </div>
             <% else %>
@@ -94,7 +94,7 @@ defmodule YellowDog.ManagementUI.Redesign.CloudDnsLive do
                           phx-value-name={connector.name}
                           data-confirm={"Delete #{connector.name}?"}
                         >
-                          <.dm_mdi name="delete" class="w-4 h-4" />
+                          <.dm_icon name="ui:trash" class="w-4 h-4" />
                         </button>
                       </td>
                     </tr>
@@ -132,7 +132,7 @@ defmodule YellowDog.ManagementUI.Redesign.CloudDnsLive do
             aria-label="Close"
             phx-click="close_connector_modal"
           >
-            <.dm_mdi name="close" class="h-5 w-5" />
+            <.dm_icon name="ui:close" class="h-5 w-5" />
           </button>
         </div>
 
@@ -236,7 +236,7 @@ defmodule YellowDog.ManagementUI.Redesign.CloudDnsLive do
               Cancel
             </button>
             <button type="submit" class="btn btn-primary" phx-disable-with="Saving...">
-              <.dm_mdi name="content-save" class="w-4 h-4" /> Save Connector
+              <.dm_icon name="ui:save" class="w-4 h-4" /> Save Connector
             </button>
           </div>
         </.form>

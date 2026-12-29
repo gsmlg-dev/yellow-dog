@@ -218,7 +218,7 @@ defmodule YellowDog.ManagementUI.Redesign.Components.RecordForm do
           <%!-- Warnings --%>
           <%= if @warnings != [] do %>
             <div class="alert alert-warning">
-              <.dm_mdi name="alert" class="w-6 h-6" />
+              <.dm_icon name="ui:warning-triangle" class="w-6 h-6" />
               <div>
                 <%= for warning <- @warnings do %>
                   <p>{warning}</p>

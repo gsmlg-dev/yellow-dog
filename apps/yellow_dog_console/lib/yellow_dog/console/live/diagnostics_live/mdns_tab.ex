@@ -32,7 +32,7 @@ defmodule YellowDog.Console.DiagnosticsLive.MdnsTab do
         <h2 class="card-title">mDNS Service Discovery</h2>
 
         <div class="alert alert-info mb-4">
-          <.dm_mdi name="information" class="stroke-current shrink-0 w-6 h-6" />
+          <.dm_icon name="ui:info-circle" class="stroke-current shrink-0 w-6 h-6" />
           <span>Queries are sent to multicast address 224.0.0.251:5353</span>
         </div>
 

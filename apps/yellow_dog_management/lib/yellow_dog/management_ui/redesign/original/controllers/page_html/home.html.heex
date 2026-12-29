@@ -23,7 +23,7 @@
             <div class="card-body">
               <h2 class="card-title">
                 <div class="flex items-center gap-2">
-                  <.dm_mdi name="web" class="w-8 h-8 text-primary" />
+                  <.dm_icon name="ui:globe" class="w-8 h-8 text-primary" />
                   <span>DNS Service</span>
                 </div>
               </h2>
@@ -36,7 +36,7 @@
             <div class="card-body">
               <h2 class="card-title">
                 <div class="flex items-center gap-2">
-                  <.dm_mdi name="server-network" class="w-8 h-8 text-success" />
+                  <.dm_icon name="ui:server-network" class="w-8 h-8 text-success" />
                   <span>DHCP Services</span>
                 </div>
               </h2>
@@ -49,7 +49,7 @@
             <div class="card-body">
               <h2 class="card-title">
                 <div class="flex items-center gap-2">
-                  <.dm_mdi name="wifi" class="w-8 h-8 text-secondary" />
+                  <.dm_icon name="ui:wifi" class="w-8 h-8 text-secondary" />
                   <span>mDNS</span>
                 </div>
               </h2>
@@ -61,15 +61,15 @@
 
         <div class="flex flex-col sm:flex-row gap-4 justify-center">
           <.link navigate={~p"/server/dashboard"} class="btn btn-primary gap-2">
-            <.dm_mdi name="view-dashboard" class="w-6 h-6" /> Service Dashboard
+            <.dm_icon name="ui:dashboard" class="w-6 h-6" /> Service Dashboard
           </.link>
 
           <.link navigate={~p"/server/dns"} class="btn btn-tertiary gap-2">
-            <.dm_mdi name="web" class="w-6 h-6" /> DNS Management
+            <.dm_icon name="ui:globe" class="w-6 h-6" /> DNS Management
           </.link>
 
           <.link navigate={~p"/server/mdns"} class="btn btn-secondary gap-2">
-            <.dm_mdi name="magnify" class="w-6 h-6" /> mDNS Discovery
+            <.dm_icon name="ui:search" class="w-6 h-6" /> mDNS Discovery
           </.link>
         </div>
 

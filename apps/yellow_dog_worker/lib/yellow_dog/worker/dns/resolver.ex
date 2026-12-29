@@ -76,6 +76,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
       {:ok,
        %{
          zones: zones,
+         audit_table: service[:audit_table],
          log_metadata: LogPolicy.metadata(service, Map.get(service, :log_metadata, %{})),
          query_policy: query_policy,
          forward_zones: forward_zones,
@@ -158,7 +159,8 @@ defmodule YellowDog.Worker.Dns.Resolver do
       end
 
     {wire, summary} = encode(query, question, result, trace.protocol)
-    {wire, Log.response(trace, Map.merge(info, summary))}
+    trace = Log.response(trace, Map.merge(info, summary))
+    {wire, YellowDog.Worker.FlowAudit.Evidence.prepare(context[:audit_table], trace, result)}
   catch
     _, _ ->
       Log.internal_error(trace)
@@ -192,7 +194,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
         cache = Cache.scoped(context.cache, {:forward, policy.scope})
         info = %{path: [:forward], forward_zone: zone}
 
-        upstream(cache, key, type, info, fn ->
+        upstream(context[:audit_table], cache, key, type, info, fn ->
           with {:ok, message} <-
                  Forwarder.resolve(servers, key, type, trace: trace, forward_zone: zone) do
             <<code::4>> = message.header.rcode.value
@@ -203,7 +205,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
       policy.recursion and query.header.rd == 1 ->
         cache = Cache.scoped(context.cache, {:recursion, policy.scope})
 
-        upstream(cache, key, type, %{path: [:recursive]}, fn ->
+        upstream(context[:audit_table], cache, key, type, %{path: [:recursive]}, fn ->
           Recursor.resolve(
             key,
             type,
@@ -336,37 +338,54 @@ defmodule YellowDog.Worker.Dns.Resolver do
     end
   end
 
-  # Forwarded and recursive answers: cache first, then the resolver; any failure
-  # is SERVFAIL. Only NOERROR/NXDOMAIN results are cached.
-  defp upstream(cache, key, type, info, resolve) do
-    {result, cache_status} =
-      case cache_get(cache, key, type) do
-        {:ok, cached} ->
-          {{:ok, cached}, :hit}
-
-        :miss ->
-          result = resolve.()
-
-          case result do
-            {:ok, %{rcode: code} = fresh} when code in [0, 3] ->
-              cache_put(cache, key, type, fresh)
-
-            _ ->
-              :ok
-          end
-
-          {result, :miss}
+  # Only eligible external lookups reach here. Keep the selected view's local
+  # authority, delegations and refusals intact. Check again after upstream I/O
+  # so a newly applied policy can suppress a reply already in flight.
+  defp upstream(table, cache, key, type, info, resolve) do
+    with false <- sinkholed?(table, key),
+         :miss <- cache_get(cache, key, type),
+         result = resolve.(),
+         false <- sinkholed?(table, key) do
+      case result do
+        {:ok, %{rcode: code} = fresh} when code in [0, 3] -> cache_put(cache, key, type, fresh)
+        _ -> :ok
       end
 
-    case result do
-      {:ok, %{rcode: rcode, answers: answers, authority: authority}} ->
-        {{rcode, 0, 1, answers, authority, []}, Map.put(info, :cache, cache_status)}
-
-      _ ->
-        {{2, 0, 1, [], [], []},
-         Map.merge(info, %{cache: cache_status, reason: :upstream_failure})}
+      upstream_reply(result, info, :miss)
+    else
+      true -> sinkhole()
+      {:ok, _} = cached -> upstream_reply(cached, info, :hit)
     end
   end
+
+  defp upstream_reply(
+         {:ok, %{rcode: code, answers: answers, authority: authority}},
+         info,
+         status
+       ),
+       do: {{code, 0, 1, answers, authority, []}, Map.put(info, :cache, status)}
+
+  defp upstream_reply(_, info, status),
+    do: {{2, 0, 1, [], [], []}, Map.merge(info, %{cache: status, reason: :upstream_failure})}
+
+  # The map is replaced atomically. Expiry works even when Management is
+  # offline or the cleanup timer has not run yet.
+  defp sinkholed?(table, key) when is_reference(table) do
+    case :ets.lookup_element(table, :sinkholes, 2, nil) do
+      %{^key => expires} when is_integer(expires) ->
+        expires > System.system_time(:millisecond)
+
+      _ ->
+        false
+    end
+  rescue
+    ArgumentError -> false
+  end
+
+  defp sinkholed?(_, _), do: false
+
+  # No SOA or cache write. Revocation exposes the normal resolver immediately.
+  defp sinkhole, do: {{3, 0, 1, [], [], []}, %{path: [:sinkhole], reason: :sinkhole}}
 
   # The cache table may be deleted by an adapter update while a handler still
   # holds the previous context; treat that as a miss / no-op.

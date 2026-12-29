@@ -36,15 +36,15 @@ defmodule YellowDog.Dns.MixProject do
       {:geo_ip_db, in_umbrella: true},
 
       # External dependencies for DNS functionality
-      {:abyss, "~> 1.0.0-rc.20"},
+      {:abyss, "~> 1.0"},
       {:ex_dns, in_umbrella: true},
       {:telemetry, "~> 1.0"},
 
       # TCP server for DNS over TCP
-      {:hell, "~> 1.0.0-rc.20"},
+      {:hell, "~> 1.0"},
 
       # HTTP client for Cloud DNS synchronization
-      {:http_fetch, "~> 1.0.0-rc.20"},
+      {:http_fetch, "~> 1.0"},
       {:jason, "~> 1.4"},
 
       # TOML configuration parsing
@@ -55,7 +55,7 @@ defmodule YellowDog.Dns.MixProject do
 
       # Development and test dependencies
       {:benchee, "~> 1.3", only: [:dev, :test], runtime: false},
-      {:telemetry_metrics, "~> 0.6 or ~> 1.0", override: true},
+      {:telemetry_metrics, "~> 1.0", override: true},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]

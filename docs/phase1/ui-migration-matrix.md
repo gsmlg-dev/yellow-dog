@@ -922,7 +922,7 @@ a mandatory whole-suite green gate. Compilation/format and asset generation are
 supporting checks, not functional evidence.
 
 ```sh
-devenv shell -- npm run assets.management
+devenv shell -- mix assets.build
 devenv shell -- mix do --app yellow_dog_management cmd mix compile --warnings-as-errors
 devenv shell -- mix do --app yellow_dog_management cmd mix format --check-formatted
 devenv shell -- scripts/e2e/phase1_postgres.sh mix do --app yellow_dog_management cmd mix test test/domain_test.exs test/ui_test.exs test/records_live_test.exs test/zone_import_live_test.exs --warnings-as-errors

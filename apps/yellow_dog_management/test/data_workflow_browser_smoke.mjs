@@ -37,8 +37,29 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
     await evaluate(`document.querySelector(${JSON.stringify(form)}).requestSubmit(document.querySelector(${JSON.stringify(button)}))`);
   }
   async function tab(id, area) {
-    await click(`a[data-editor-preserve][href='${detail(id, area)}']`);
+    await click(`nav[aria-label="Zone detail"] a[href='${detail(id, area)}']`);
     await until(() => evaluate(`location.pathname === ${JSON.stringify(detail(id, area))}`), `Zone tab failed: ${area}`);
+  }
+  async function layouts(label) {
+    for (const [width, height, mobile] of [[390, 844, true], [1440, 1000, false]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', {width, height, mobile, deviceScaleFactor:1});
+      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      if (process.env.MANAGEMENT_SCREENSHOT_PREFIX) {
+        const shot = await cdp('Page.captureScreenshot', {format:'png'});
+        await writeFile(`${process.env.MANAGEMENT_SCREENSHOT_PREFIX}-${label}-${width}.png`, Buffer.from(shot.data, 'base64'));
+      }
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), true, `${label} overflow at ${width}px`);
+      if (label === 'records') {
+        assert.equal(await evaluate(`(() => {
+          const select = document.querySelector('#record-type-filter');
+          const style = getComputedStyle(select);
+          const context = document.createElement('canvas').getContext('2d');
+          context.font = style.font;
+          return context.measureText(select.selectedOptions[0].textContent.trim()).width <=
+            select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
+        })()`), true, `Record type text is clipped at ${width}px`);
+      }
+    }
   }
   async function rejectCommand(operation, params, expectedStatus = 422) {
     const response = await fetch(`${base}/api/commands/${operation}`, { method:'POST',
@@ -83,6 +104,9 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
     assert.deepEqual(await api(aclPath(state.workers[0], state.services[0].id)), state.acls);
     await navigate(detail(state.zone.id, 'application'));
     assert.equal(await evaluate(`document.querySelectorAll('#zone-assignments-form fieldset').length`), state.assignments.assignments.length);
+    await navigate(detail(state.zone.id));
+    assert.equal(await evaluate(`document.querySelector('#zone-default-ttl').value`), '900');
+    assert.equal(await evaluate(`document.querySelector('#zone-cloud-sync').checked`), true);
     await verifyArtifact(state.digest);
     console.log('PASS Data restart: fresh Chromium reread identical drafts, immutable versions, complete assignments, exact historical exports, scoped View/ACL and verified artifact selection');
     return;
@@ -121,16 +145,27 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
   await save('#zone-form','#zone-save');
   let zone;
   await until(async () => { zone = (await api('/zones'))[0]; return !!zone; }, 'Zero-Worker Zone save failed');
-  await clean('#zone-form');
+  await until(() => evaluate(`!!document.querySelector('#zone-settings-form') && !document.querySelector('#zone-form')`), 'Created zone opens settings without a record editor');
   assert.equal(await evaluate(`!!document.querySelector('#new-zone-dialog')`), false);
+  await change('#zone-settings-form', {'settings[default_ttl]':'900'});
+  await save('#zone-settings-form','#zone-settings-save');
+  await until(() => evaluate(`document.body.innerText.includes('Zone settings saved')`), 'Zone preference save failed');
+  await clean('#zone-settings-form');
+  assert.deepEqual(await api(`/zones/${zone.id}`), zone, 'Settings rewrote the record draft');
+  await navigate(detail(zone.id,'records/new'));
+  assert.equal(await evaluate(`document.querySelector('#record-form [name="record[ttl]"]').value`), '900');
   const ordered = values => [...values].sort((left,right)=>`${left.name}:${left.type}`.localeCompare(`${right.name}:${right.type}`));
   assert.deepEqual(ordered(zone.records), ordered(records));
   assert.deepEqual(await api('/workers'), []);
   await navigate('/management/zones');
   const zoneRecordsLink = `#zone-${zone.id} a[href="/management/zones/${zone.id}/records"]`;
   assert.equal(await evaluate(`document.querySelector(${JSON.stringify(zoneRecordsLink)}).textContent.trim()`), zone.name);
-  const actionLabels = table => evaluate(`[...document.querySelectorAll('${table} tbody tr:first-child td:last-child .btn')].map(button => [button.title, button.getAttribute('aria-label'), !!button.querySelector('svg')])`);
-  assert.deepEqual(await actionLabels('#zones-table'), ['Edit zone', 'Confirm version', 'Delete zone'].map(label => [label, label, true]));
+  const actionLabels = table => evaluate(`[...document.querySelectorAll('${table} tbody tr:first-child td:last-child .btn')].map(button => [button.title, button.getAttribute('aria-label'), button.querySelector('svg[aria-hidden="true"]')?.dataset.icon])`);
+  assert.deepEqual(await actionLabels('#zones-table'), [
+    ['Edit zone', 'Edit zone', 'ui:edit'],
+    ['Confirm version', 'Confirm version', 'ui:check-circle'],
+    ['Delete zone', 'Delete zone', 'ui:trash'],
+  ]);
   await click(zoneRecordsLink);
   await until(() => evaluate(`document.querySelectorAll('#records-table tbody tr').length === ${records.length}`), 'Zone name opens its DNS record table');
   assert.deepEqual(await evaluate(`Object.fromEntries([...document.querySelectorAll('#records-table tbody tr')].map(row => [row.cells[1].textContent.trim(), row.cells[3].textContent.trim()]))`), {
@@ -138,7 +173,10 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
     NS: `ns.${name}`,
     A: '192.0.2.10',
   });
-  assert.deepEqual(await actionLabels('#records-table'), ['Edit record', 'Delete record'].map(label => [label, label, true]));
+  assert.deepEqual(await actionLabels('#records-table'), [
+    ['Edit record', 'Edit record', 'ui:edit'],
+    ['Delete record', 'Delete record', 'ui:trash'],
+  ]);
   await navigate(detail(zone.id));
   await tab(zone.id,'versions');
   await click('#zone-confirm-version');
@@ -184,24 +222,27 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
   assert.match(exports[0].toml,/data-workflow\.test\./);
 
   // A concurrent HTTP write proves stale UI drafts cannot overwrite canonical data.
-  await navigate(detail(zone.id));
   const current = await api(`/zones/${zone.id}`);
+  const ordinal = current.records.findIndex(record => record.type === 'A');
+  await navigate(detail(zone.id,`records/${ordinal}/edit`));
   const apiRecords = structuredClone(current.records);
   apiRecords.find(record=>record.type==='A').data.address='192.0.2.11';
   await api('/commands/update_zone',{id:zone.id,expected_revision:current.revision,name,records:apiRecords});
-  const addressField=await evaluate(`document.querySelector('#zone-form [name$="[address]"]').name`);
-  await change('#zone-form',{[addressField]:'192.0.2.12'});
-  await save('#zone-form','#zone-save');
+  const addressField='record[data][address]';
+  await change('#record-form',{[addressField]:'192.0.2.12'});
+  await save('#record-form','#record-save');
   await until(()=>evaluate(`document.body.textContent.includes('Expected revision does not match current revision')`),'Stale draft did not report conflict');
-  assert.equal(await evaluate(`document.querySelector('#zone-form [name$="[address]"]').value`),'192.0.2.12');
+  assert.equal(await evaluate(`document.querySelector('#record-form [name$="[address]"]').value`),'192.0.2.12');
   assert.deepEqual((await api(`/zones/${zone.id}`)).records,apiRecords);
   confirmNext(true);
-  await click('[phx-click="discard_content"]');
-  await until(()=>evaluate(`document.querySelector('#zone-form [name$="[address]"]').value === '192.0.2.11'`),'Explicit canonical reread missing');
-  await change('#zone-form',{[addressField]:'192.0.2.20'});
-  await save('#zone-form','#zone-save');
-  await clean('#zone-form');
-  await tab(zone.id,'versions');
+  await click('#record-form a');
+  await until(()=>evaluate(`!!document.querySelector('#records-table')`),'Record cancellation failed');
+  await click(`#record-${ordinal} a[title="Edit record"]`);
+  await until(()=>evaluate(`document.querySelector('#record-form [name$="[address]"]')?.value === '192.0.2.11'`),'Explicit canonical reread missing');
+  await change('#record-form',{[addressField]:'192.0.2.20'});
+  await save('#record-form','#record-save');
+  await until(()=>evaluate(`!!document.querySelector('#records-table')`),'Record save failed');
+  await navigate(detail(zone.id,'versions'));
   await click('#zone-confirm-version');
   await until(async()=>(await api(`/zones/${zone.id}/versions`)).length===2,'Second immutable version missing');
   const versions=await api(`/zones/${zone.id}/versions`);
@@ -210,38 +251,34 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
   assert.deepEqual(versions.find(version=>version.id===v1.id),v1,'Draft edits mutated v1');
   assert.ok((await api(assignmentPath(zone.id))).assignments.every(row=>row.resource_version_id===v1.id),'Assignments advanced automatically');
 
-  // Both editors remain mounted: save one while retaining the other's proposal.
+  // An independent record edit must not discard an open assignment proposal.
   await tab(zone.id,'application');
   await click(`[phx-click="add_assignment_worker"][phx-value-id="${workers[2]}"]`);
   await until(()=>evaluate(`document.querySelectorAll('#zone-assignments-form fieldset').length === 3`),'Third Worker proposal missing');
   const proposed = await evaluate(`document.querySelector('#zone-assignments-form fieldset[data-worker-id="${workers[2]}"] select[name$="[resource_version_id]"]').name`);
   await change('#zone-assignments-form',{[proposed]:v1.id});
-  await tab(zone.id,'edit');
-  await change('#zone-form',{[addressField]:'192.0.2.21'});
-  await save('#zone-form','#zone-save');
-  await clean('#zone-form');
-  await tab(zone.id,'application');
+  const concurrent = await api(`/zones/${zone.id}`);
+  concurrent.records.find(record => record.type === 'A').data.address = '192.0.2.21';
+  await api('/commands/update_zone', {id:zone.id,expected_revision:concurrent.revision,name,records:concurrent.records});
   assert.equal(await evaluate(`document.querySelectorAll('#zone-assignments-form fieldset').length`),3,'Content save discarded assignment proposal');
   assert.equal(await evaluate(`document.querySelector('#zone-assignments-form').dataset.editorDirty`),'true');
-  await tab(zone.id,'edit');
-  await change('#zone-form',{[addressField]:'192.0.2.22'});
-  await tab(zone.id,'application');
   confirmNext(false);
   await toolbar(-1);
   await until(dialogHandled,'Dirty Back did not request confirmation');
   await until(()=>evaluate(`location.pathname === ${JSON.stringify(detail(zone.id,'application'))}`),'Cancelled Back left the dirty editor');
-  assert.equal(await evaluate(`document.querySelector('#zone-form [name$="[address]"]').value`),'192.0.2.22');
+  assert.equal(await evaluate(`document.querySelector('#zone-assignments-form').elements.namedItem(${JSON.stringify(proposed)}).value`),v1.id);
   await save('#zone-assignments-form','#zone-save-assignments');
   await until(async()=>(await api(assignmentPath(zone.id))).assignments.length===3,'Additional service assignment missing');
   await clean('#zone-assignments-form');
+  assert.deepEqual((await api(`/zones/${zone.id}`)).records,concurrent.records,'Assignment save changed the independent draft');
   await tab(zone.id,'edit');
-  assert.equal(await evaluate(`document.querySelector('#zone-form [name$="[address]"]').value`),'192.0.2.22','Assignment save discarded content proposal');
+  await change('#zone-settings-form',{'settings[default_ttl]':'922'});
   confirmNext(false);
   await click('a[href="/management/dns/views"]');
   assert.equal(await evaluate('location.pathname'),detail(zone.id),'Dirty external navigation was accepted');
   confirmNext(true);
-  await click('[phx-click="discard_content"]');
-  await clean('#zone-form');
+  await click('[phx-click="reload_settings"]');
+  await clean('#zone-settings-form');
   await tab(zone.id,'application');
   const advanceFields=await evaluate(`Object.fromEntries(Array.from(document.querySelectorAll('#zone-assignments-form fieldset[data-worker-id="${workers[0]}"] select[name$="[resource_version_id]"]')).map(field=>[field.name,${JSON.stringify(v2.id)}]))`);
   await change('#zone-assignments-form',advanceFields);
@@ -251,31 +288,33 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
 
   // Toolbar traversals are noncancelable in Chromium. Protect even input whose
   // change has not reached LiveView, and restore the exact history entry.
+  await tab(zone.id,'edit');
   await tab(zone.id,'versions');
   await toolbar(-1);
-  await until(()=>evaluate(`location.pathname === ${JSON.stringify(detail(zone.id,'application'))}`),'Clean toolbar Back failed');
+  await until(()=>evaluate(`location.pathname === ${JSON.stringify(detail(zone.id))} && !!document.querySelector('#zone-settings-form')`),'Clean toolbar Back failed');
   await evaluate(`(() => {
-    const form = document.querySelector('#zone-form');
-    const input = form.elements.namedItem(${JSON.stringify(addressField)});
+    const form = document.querySelector('#zone-settings-form');
+    const input = form.elements.namedItem('settings[default_ttl]');
     form.closest('[phx-hook="EditorGuard"]').addEventListener('input',event=>event.stopPropagation(),{once:true});
-    input.value = '192.0.2.24';
+    input.value = '924';
     input.dispatchEvent(new Event('input',{bubbles:true}));
   })()`);
-  assert.equal(await evaluate(`document.querySelector('#zone-form').dataset.editorDirty`),'false','Rapid-input regression must precede server acknowledgement');
+  assert.equal(await evaluate(`document.querySelector('#zone-settings-form').dataset.editorDirty`),'false','Rapid-input regression must precede server acknowledgement');
   for (const direction of [-1,-1,1]) {
     confirmNext(false);
     await toolbar(direction);
     await until(dialogHandled,'Unacknowledged toolbar traversal did not request confirmation');
-    await until(()=>evaluate(`location.pathname === ${JSON.stringify(detail(zone.id,'application'))}`),'Cancelled toolbar traversal changed the address');
-    assert.equal(await evaluate(`document.querySelector('#zone-form [name$="[address]"]').value`),'192.0.2.24','Cancelled toolbar traversal lost immediate input');
+    await until(()=>evaluate(`location.pathname === ${JSON.stringify(detail(zone.id))}`),'Cancelled toolbar traversal changed the address');
+    assert.equal(await evaluate(`document.querySelector('#zone-default-ttl').value`),'924','Cancelled toolbar traversal lost immediate input');
   }
   confirmNext(true);
-  await click('[phx-click="discard_content"]');
-  await until(()=>evaluate(`document.querySelector('#zone-form [name$="[address]"]').value === '192.0.2.21'`),'Explicit immediate-input discard failed');
+  await click('[phx-click="reload_settings"]');
+  await until(()=>evaluate(`document.querySelector('#zone-default-ttl').value === '900'`),'Explicit immediate-input discard failed');
   await toolbar(1);
   await until(()=>evaluate(`location.pathname === ${JSON.stringify(detail(zone.id,'versions'))}`),'Clean toolbar Forward failed');
   await toolbar(-1);
-  await until(()=>evaluate(`location.pathname === ${JSON.stringify(detail(zone.id,'application'))}`),'Clean toolbar return failed');
+  await until(()=>evaluate(`location.pathname === ${JSON.stringify(detail(zone.id))} && !!document.querySelector('#zone-settings-form')`),'Clean toolbar return failed');
+  await tab(zone.id,'application');
 
   const beforeConflict=await api(assignmentPath(zone.id));
   const bVersion=await evaluate(`document.querySelector('#zone-assignments-form fieldset[data-worker-id="${workers[1]}"] select[name$="[resource_version_id]"]').name`);
@@ -301,7 +340,63 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
   zone=await api('/commands/update_zone',{id:zone.id,expected_revision:zone.revision,name:renamed,records:renamedRecords});
   const extraName='catalog-extra.test.';
   const extraRecords=records.map(record=>({...record,name:record.name.replace(name,extraName),data:Object.fromEntries(Object.entries(record.data).map(([key,value])=>[key,typeof value==='string'?value.replace(name,extraName):value]))}));
-  await api('/commands/create_zone',{name:extraName,records:extraRecords});
+  for (let n=1; n<=151; n++) {
+    extraRecords.push({name:`host-${n}.${extraName}`, type:'A', ttl:600+n, data:{address:`192.0.2.${n}`}});
+  }
+  const extra=await api('/commands/create_zone',{name:extraName,records:extraRecords});
+  const viewZones='/management/dns/views/fallback/zones';
+  const pins=(await api(assignmentPath(zone.id))).assignments;
+  await navigate(viewZones);
+  await click(`#zone-select-${zone.id}`);
+  await until(()=>evaluate(`document.querySelector('#zone-selected-count')?.textContent.includes('1 selected')`),'Row selection failed');
+  assert.equal(await evaluate(`document.querySelector('#zone-select-all').indeterminate`),true);
+  assert.equal(await evaluate(`document.querySelector('#zone-bulk-sync').disabled`),true);
+  await click('#zone-select-all');
+  await until(()=>evaluate(`document.querySelectorAll('#zones-table tbody input:checked').length === 2`),'Page selection failed');
+  assert.equal(await evaluate(`document.querySelector('#zone-select-all').indeterminate`),false);
+  await layouts('zones');
+  await click('#zone-select-all');
+  await until(()=>evaluate(`document.querySelectorAll('#zones-table input:checked').length === 0 && document.querySelector('#zone-bulk-assign').disabled`),'Page deselection failed');
+  for (const mode of ['add','remove']) {
+    await click('#zone-select-all');
+    await until(()=>evaluate(`document.querySelector('#zone-selected-count')?.textContent.includes('2 selected')`),'Selection count missing');
+    await click('#zone-bulk-assign');
+    await until(()=>evaluate(`!!document.querySelector('#zone-workers-dialog:modal #zone-workers-form')`),'Worker picker missing');
+    if(mode==='add') await layouts('workers');
+    else await change('#zone-workers-form',{'settings[mode]':mode});
+    await click(`#zone-workers-form input[value="${workers[1]}"]`);
+    await save('#zone-workers-form','#zone-workers-save');
+    await until(()=>evaluate(`!document.querySelector('#zone-workers-form') && !document.querySelector('#zone-selected-count')`),'Batch save did not clear selection');
+    assert.equal(await evaluate(`document.querySelectorAll('#zones-table input:checked').length`),0);
+    for(const item of [zone,extra]){
+      const rows=(await api(assignmentPath(item.id))).assignments;
+      assert.equal(rows.some(row=>row.worker_id===workers[1]),mode==='add');
+      if(item===zone) assert.deepEqual(rows.filter(row=>row.worker_id!==workers[1]),pins);
+    }
+    assert.deepEqual(await api(`/workers/${workers[1]}/targets`),[]);
+  }
+  assert.equal((await api(`/zones/${extra.id}/versions`)).length,1);
+  assert.equal((await api(`/workers/${workers[0]}/targets`)).length,2);
+  console.log('PASS bulk Worker assignment, page selection, pinned versions and unchanged targets');
+  await click(`#zone-${extra.id} a[href$="/records"]`);
+  await until(()=>evaluate(`document.querySelector('#record-count')?.innerText.includes('1–20 of 154')`),'Large zone did not open in the record grid');
+  await click('#records-table [phx-value-field="ttl"]');
+  await until(()=>evaluate(`!!document.querySelector('#records-table [aria-sort="ascending"]')`),'Ascending TTL sort missing');
+  assert.equal(await evaluate(`document.querySelector('#records-table [aria-sort] svg.table-sort-icon')?.dataset.icon`), 'ui:sort-ascending');
+  await click('#records-table [phx-value-field="ttl"]');
+  await until(()=>evaluate(`!!document.querySelector('#records-table [aria-sort="descending"]')`),'Descending TTL sort missing');
+  assert.equal(await evaluate(`document.querySelector('#records-table [aria-sort] svg.table-sort-icon')?.dataset.icon`), 'ui:sort-descending');
+  await click('#record-next');
+  await until(()=>evaluate(`document.querySelector('#record-count').innerText.includes('21–40 of 154')`),'Record page did not change');
+  await layouts('records');
+  const expected=extra.records.findIndex(row=>row.ttl===731);
+  assert.equal(await evaluate(`document.querySelector('#records-table tbody tr:first-child').dataset.rrIndex`),String(expected));
+  await click('#records-table tbody tr:first-child a');
+  await until(()=>evaluate(`document.querySelector('#record-form [name="record[name]"]')?.value === "host-131.catalog-extra.test."`),'Wrong record opened after sort and page');
+  await click('#record-form a');
+  await until(()=>evaluate(`document.querySelector('#record-count')?.innerText.includes('21–40 of 154')`),'Record cancel lost the current page');
+  assert.deepEqual(await api(`/zones/${extra.id}`), extra);
+  console.log('PASS 154-record zone, sorted second-page edit, cancellation and original record identity');
   const catalog=await api('/zone-catalog?page_size=1');
   assert.equal(catalog.zones.length,1);
   assert.equal(catalog.total,2);
@@ -314,8 +409,12 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
   assert.equal(await evaluate(`!!document.querySelector('footer.data-grid-pagination #zone-refresh[data-grid-refresh]')`), true);
   assert.equal(await evaluate(`!!document.querySelector('#zones-table thead').style.getPropertyValue('--dm-data-grid-header-offset')`), true);
   assert.equal(await evaluate(`document.querySelector('#zone-count').dataset.displayed`),'1');
+  await click('#zone-select-all');
+  await until(()=>evaluate(`!document.querySelector('#zone-bulk-assign').disabled`),'Single page selection failed');
   await click('nav[aria-label="Zone catalog pages"] a[href*="page=2"]');
   await until(()=>evaluate(`location.search.includes('page=2')`),'Catalog next page failed');
+  assert.equal(await evaluate(`document.querySelectorAll('#zones-table input:checked').length`),0);
+  assert.equal(await evaluate(`document.querySelector('#zone-bulk-assign').disabled`),true);
   await navigate('/management/zones?search=renamed-data-workflow');
   assert.equal(await evaluate(`document.querySelector('#zone-count').dataset.displayed`),'1');
   for(const item of exports) assert.equal(await(await fetch(`${base}/api/workers/${workers[0]}/targets/${item.revision}/export`)).text(),item.toml);
@@ -365,9 +464,54 @@ export async function dataWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
     assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'),true,'Data mobile overflow');
     const mobile=await cdp('Page.captureScreenshot',{format:'png'});
     await writeFile(`${process.env.MANAGEMENT_SCREENSHOT_PREFIX}-data-mobile.png`,Buffer.from(mobile.data,'base64'));
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   }
   await dnsPolicyResourceSmoke({navigate, evaluate, until, click, workers});
   await cloudProviderModalSmoke({navigate, evaluate, until, click});
+  await click('[phx-click="select"]');
+  await until(()=>evaluate(`!!document.querySelector('[phx-click="unlink"]')`),'Pending import not selectable');
+  confirmNext(true);
+  await click('[phx-click="unlink"]');
+  await until(()=>evaluate(`!document.querySelector('[phx-click="unlink"], [phx-click="select"]')`),'Unlink pending import');
+  const beforeSync=await api(`/zones/${zone.id}`);
+  const beforeAssignments=await api(assignmentPath(zone.id));
+  const settings=`${viewZones}/${zone.id}/edit`;
+  await navigate(settings);
+  assert.equal(await evaluate(`!!document.querySelector('#zone-form, #record-form, #zone-assignments-form')`),false);
+  await click('#zone-cloud-sync');
+  await until(()=>evaluate(`!!document.querySelector('#zone-cloud-provider')`),'Provider picker missing');
+  const provider=await evaluate(`document.querySelector('#zone-cloud-provider option[value]:not([value=""])').value`);
+  await change('#zone-settings-form',{'settings[provider_id]':provider});
+  await until(()=>evaluate(`document.querySelector('#zone-cloud-remote')?.options.length === 2`),'Provider inventory did not filter by zone name');
+  const remoteId=await evaluate(`document.querySelector('#zone-cloud-remote').options[1].value`);
+  await change('#zone-settings-form',{'settings[remote_id]':remoteId});
+  await layouts('settings');
+  await save('#zone-settings-form','#zone-settings-save');
+  await until(()=>evaluate(`!document.querySelector('#zone-cloud-provider') && document.querySelector('#zone-cloud-sync').checked`),'Zone settings did not link to Cloudflare');
+  assert.deepEqual(await api(`/zones/${zone.id}`),beforeSync);
+  await click(`#zone-settings-form a[href="${viewZones}"]`);
+  await until(()=>evaluate(`document.querySelector('#zone-${zone.id}')?.innerText.includes('Cloudflare')`),'Catalog omitted cloud source');
+  await click('#zone-select-all');
+  await until(()=>evaluate(`!document.querySelector('#zone-bulk-sync').disabled`),'Selection did not enable cloud sync');
+  for (const confirm of [false,true]) {
+    await click('#zone-bulk-sync');
+    await until(()=>evaluate(`document.querySelector('#zone-sync-dialog:modal #zone-sync-confirm')?.disabled === false`),'No valid cloud preview');
+    assert.equal(await evaluate(`document.querySelector('#zone-sync-skipped').innerText.includes('catalog-extra.test.')`),true);
+    assert.match(await evaluate(`document.querySelector('#zone-sync-preview').innerText`),/3 → 3 records/);
+    if(!confirm) await layouts('sync');
+    await click(confirm ? '#zone-sync-confirm' : '#zone-sync-dialog [phx-click="cancel_bulk"]');
+    await until(()=>evaluate(`!document.querySelector('#zone-sync-dialog')`),'Cloud review did not close');
+    if(!confirm) assert.deepEqual(await api(`/zones/${zone.id}`),beforeSync);
+  }
+  const synced=await api(`/zones/${zone.id}`);
+  assert.equal(synced.revision,beforeSync.revision + 1);
+  assert.deepEqual(synced.records.filter(record=>record.type==='A'),[{name:`www.${renamed}`,type:'A',ttl:600,data:{address:'192.0.2.51'}}]);
+  assert.equal(synced.records.find(record=>record.type==='NS').data.host,'ns.fixture.test.');
+  assert.deepEqual(await api(`/zones/${extra.id}`),extra);
+  assert.deepEqual(await api(assignmentPath(zone.id)),beforeAssignments);
+  assert.deepEqual(await api(`/zones/${zone.id}/versions`),versions);
+  for(const item of exports) assert.equal(await(await fetch(`${base}/api/workers/${workers[0]}/targets/${item.revision}/export`)).text(),item.toml);
+  console.log('PASS cloud source selection, cancel, reviewed replacement of local records, unchanged versions and targets');
   const state={zone:await api(`/zones/${zone.id}`),versions:await api(`/zones/${zone.id}/versions`),assignments:await api(assignmentPath(zone.id)),workers,services,exports,digest,successJob,failedJob,views:await api(viewPath(workers[0],services[0].id)),acls:await api(aclPath(workers[0],services[0].id))};
   await writeFile(stateFile,JSON.stringify(state,null,2));
   console.log('PASS Data browser: zero-Worker draft/confirmation, one DNS service per Worker, independent editors, immutable v1/v2 and exports, real draft/assignment conflicts, UI/API parity, scoped View/ACL, fixture success/failure and durable artifact selection');

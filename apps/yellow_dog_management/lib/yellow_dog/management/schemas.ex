@@ -28,6 +28,8 @@ defmodule YellowDog.Management.Zone do
   schema "management_zones" do
     field(:name, :string)
     field(:dns_view_id, :binary_id)
+    field(:default_ttl, :integer, default: 300)
+    field(:cloud_sync_paused, :boolean, default: false)
     field(:revision, :integer, default: 1)
     field(:deleted_at, :utc_datetime_usec)
     has_many(:rrsets, YellowDog.Management.Rrset)

@@ -31,7 +31,7 @@ defmodule YellowDog.ManagementUI.Redesign.TasksLive.Index do
             </p>
           </div>
           <button phx-click="refresh" class="btn btn-ghost btn-sm">
-            <.dm_mdi name="refresh" class="h-5 w-5" /> Refresh
+            <.dm_icon name="ui:refresh" class="h-5 w-5" /> Refresh
           </button>
         </div>
 
@@ -81,7 +81,7 @@ defmodule YellowDog.ManagementUI.Redesign.TasksLive.Index do
                           aria-label={"Schedule for #{task.label}"}
                         />
                         <button type="submit" class="btn btn-ghost btn-sm">
-                          <.dm_mdi name="content-save" class="h-4 w-4" /> Save
+                          <.dm_icon name="ui:save" class="h-4 w-4" /> Save
                         </button>
                       </form>
                     </td>
@@ -93,10 +93,10 @@ defmodule YellowDog.ManagementUI.Redesign.TasksLive.Index do
                           phx-value-task={task.key}
                           class="btn btn-primary btn-sm"
                         >
-                          <.dm_mdi name="play" class="h-4 w-4" /> Run Now
+                          <.dm_icon name="ui:play" class="h-4 w-4" /> Run Now
                         </button>
                         <.link navigate={task_path(task.key)} class="btn btn-ghost btn-sm">
-                          <.dm_mdi name="history" class="h-4 w-4" /> View History
+                          <.dm_icon name="ui:history" class="h-4 w-4" /> View History
                         </.link>
                       </div>
                     </td>

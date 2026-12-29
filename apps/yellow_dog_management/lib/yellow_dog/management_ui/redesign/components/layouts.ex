@@ -71,10 +71,10 @@ defmodule YellowDog.ManagementUI.Redesign.Layouts do
   end
 
   @nav_sections [
-    %{label: "Management", icon: "account-cog", path: "/management"},
-    %{label: "Servers", icon: "server-network", path: "/server"},
-    %{label: "Tools", icon: "wrench", path: "/tool/geoip"},
-    %{label: "System", icon: "cog", path: "/system/process-map"}
+    %{label: "Management", icon: "ui:user-settings", path: "/management"},
+    %{label: "Servers", icon: "ui:server-network", path: "/server"},
+    %{label: "Tools", icon: "ui:wrench", path: "/tool/geoip"},
+    %{label: "System", icon: "ui:settings", path: "/system/process-map"}
   ]
 
   defp navbar(assigns) do
@@ -99,7 +99,7 @@ defmodule YellowDog.ManagementUI.Redesign.Layouts do
           aria-label="Open menu"
           phx-click={JS.toggle_class("yd-sidebar-open", to: "#yd-layout")}
         >
-          <.dm_mdi name="menu" class="w-6 h-6" />
+          <.dm_icon name="ui:menu" class="w-6 h-6" />
         </button>
         <.link navigate="/" class="btn btn-ghost text-xl font-bold text-primary-content">
           <span>Yellow</span>
@@ -113,7 +113,7 @@ defmodule YellowDog.ManagementUI.Redesign.Layouts do
               navigate={section.path}
               class={["btn btn-ghost btn-sm", nav_active?(@current_path, section.label)]}
             >
-              <.dm_mdi name={section.icon} class="w-5 h-5" />
+              <.dm_icon name={section.icon} class="w-5 h-5" />
               <span>{section.label}</span>
             </.link>
           </li>
@@ -124,7 +124,7 @@ defmodule YellowDog.ManagementUI.Redesign.Layouts do
         <.dm_dropdown id="notifications-dropdown">
           <:trigger>
             <button class="btn btn-ghost btn-circle" aria-label="Notifications">
-              <.dm_mdi name="bell-outline" class="w-6 h-6" />
+              <.dm_icon name="ui:bell" class="w-6 h-6" />
             </button>
           </:trigger>
           <:content>
@@ -169,7 +169,7 @@ defmodule YellowDog.ManagementUI.Redesign.Layouts do
         phx-connected={hide("#client-error")}
         hidden
       >
-        Attempting to reconnect <.dm_mdi name="loading" class="ml-1 w-3 h-3 animate-spin" />
+        Attempting to reconnect <.dm_icon name="ui:loading" class="ml-1 w-3 h-3 animate-spin" />
       </.flash>
 
       <.flash
@@ -181,7 +181,7 @@ defmodule YellowDog.ManagementUI.Redesign.Layouts do
         hidden
       >
         Hang in there while we get back on track
-        <.dm_mdi name="loading" class="ml-1 w-3 h-3 animate-spin" />
+        <.dm_icon name="ui:loading" class="ml-1 w-3 h-3 animate-spin" />
       </.flash>
     </div>
     """
@@ -214,8 +214,8 @@ defmodule YellowDog.ManagementUI.Redesign.Layouts do
       ]}
       {@rest}
     >
-      <.dm_mdi :if={@kind == :info} name="check-circle-outline" class="w-6 h-6" />
-      <.dm_mdi :if={@kind == :error} name="close-circle-outline" class="w-6 h-6" />
+      <.dm_icon :if={@kind == :info} name="ui:check-circle" class="w-6 h-6" />
+      <.dm_icon :if={@kind == :error} name="ui:close-circle" class="w-6 h-6" />
       <div>
         <h3 :if={@title} class="font-bold">{@title}</h3>
         <div class="text-sm">{msg}</div>

@@ -4,6 +4,8 @@ defmodule YellowDog.ManagementUI.CoreComponents do
   """
   use Phoenix.Component
 
+  import DuskmoonPhoenix.Component.Icon.Original, only: [dm_icon: 1]
+
   alias Phoenix.LiveView.JS
 
   def show(js \\ %JS{}, selector) do
@@ -304,7 +306,7 @@ defmodule YellowDog.ManagementUI.CoreComponents do
       <div class="data-grid-search">
         <div class="input-affix-wrapper">
           <span class="input-prefix" aria-hidden="true">
-            <DuskmoonPhoenix.Component.Icon.Icons.dm_mdi name="magnify" />
+            <.dm_icon name="ui:search" />
           </span>
           <input
             id={@id}
@@ -338,7 +340,7 @@ defmodule YellowDog.ManagementUI.CoreComponents do
       phx-click="refresh"
       {@rest}
     >
-      <DuskmoonPhoenix.Component.Icon.Icons.dm_mdi name="refresh" aria-hidden="true" />
+      <.dm_icon name="ui:refresh" />
     </button>
     """
   end

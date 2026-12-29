@@ -17,7 +17,7 @@
           phx-click="refresh"
           aria-label="Refresh Management draft"
         >
-          <.dm_mdi name="refresh" class="h-6 w-6" />
+          <.dm_icon name="ui:refresh" class="h-6 w-6" />
         </button>
       </div>
     </div>
@@ -34,19 +34,19 @@
     </div>
 
     <div :if={not @service_online?} class="alert alert-warning" id="settings-offline-draft">
-      <.dm_mdi name="cloud-off-outline" class="h-5 w-5" />
+      <.dm_icon name="ui:cloud-off" class="h-5 w-5" />
       <span>
         Offline changes remain in Management and will be delivered when this Server reconnects.
       </span>
     </div>
 
     <div :if={@in_flight?} class="alert alert-info" id="settings-deployment-pending">
-      <.dm_mdi name="progress-clock" class="h-5 w-5" />
+      <.dm_icon name="ui:timer" class="h-5 w-5" />
       <span>Waiting for Server acknowledgement.</span>
     </div>
 
     <div :if={@management_error} class="alert alert-error" id="settings-management-error">
-      <.dm_mdi name="alert-circle-outline" class="h-5 w-5" />
+      <.dm_icon name="ui:error-circle" class="h-5 w-5" />
       <span>{@management_error}</span>
     </div>
 
@@ -131,7 +131,7 @@
         </label>
 
         <div class="alert alert-info">
-          <.dm_mdi name="shield-check-outline" class="h-5 w-5" />
+          <.dm_icon name="ui:shield-check" class="h-5 w-5" />
           <span>
             Management owns these typed overrides. Credentials, agent settings, and machine paths stay local.
           </span>

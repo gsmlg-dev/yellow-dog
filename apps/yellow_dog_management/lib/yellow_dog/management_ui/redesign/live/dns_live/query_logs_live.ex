@@ -286,13 +286,13 @@ defmodule YellowDog.ManagementUI.Redesign.DnsLive.QueryLogsLive do
               class={"btn btn-sm " <> if(@paused, do: "btn-warning", else: "btn-ghost")}
             >
               <%= if @paused do %>
-                <.dm_mdi name="play-circle-outline" class="h-4 w-4" /> Resume
+                <.dm_icon name="ui:play" class="h-4 w-4" /> Resume
               <% else %>
-                <.dm_mdi name="pause-circle-outline" class="h-4 w-4" /> Pause
+                <.dm_icon name="ui:pause" class="h-4 w-4" /> Pause
               <% end %>
             </button>
             <button phx-click="clear" class="btn btn-sm btn-ghost">
-              <.dm_mdi name="delete" class="h-4 w-4" /> Clear
+              <.dm_icon name="ui:trash" class="h-4 w-4" /> Clear
             </button>
             <button
               phx-click="export_csv"
@@ -300,7 +300,7 @@ defmodule YellowDog.ManagementUI.Redesign.DnsLive.QueryLogsLive do
               id="csv-export"
               phx-hook="CsvDownload"
             >
-              <.dm_mdi name="download" class="h-4 w-4" /> Export CSV
+              <.dm_icon name="ui:download" class="h-4 w-4" /> Export CSV
             </button>
           </div>
         </div>

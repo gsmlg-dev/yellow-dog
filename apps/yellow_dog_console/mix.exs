@@ -48,9 +48,11 @@ defmodule YellowDog.Console.MixProject do
       {:phoenix_live_dashboard, "~> 0.9"},
       {:duskmoon_bundler_runtime, "~> 10.1"},
       {:duskmoon_bundler, "~> 10.1", runtime: Mix.env() in [:dev, :test]},
-      {:duskmoon_phoenix, "~> 2.0"},
-      {:hackney, "~> 4.0"},
-      {:telemetry_metrics, "~> 0.6 or ~> 1.0", override: true},
+      {:duskmoon_phoenix, "~> 2.8"},
+      # MDEx 0.16 requires the application to select a Markdown parser.
+      {:mdex_native, "~> 0.5"},
+      {:hackney, "~> 4.15"},
+      {:telemetry_metrics, "~> 1.0", override: true},
       {:telemetry_poller, "~> 1.0"},
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.2"},
@@ -89,16 +91,17 @@ defmodule YellowDog.Console.MixProject do
   end
 
   defp aliases do
+    bundle =
+      "duskmoon_bundler.build yellow_dog_console --entry assets/js/app.js " <>
+        "--tailwind --tailwind-css assets/css/app.css --resolve-dir ../../deps"
+
     [
       lint: ["credo --strict", "dialyzer"],
       setup: ["deps.get", "assets.setup", "assets.build"],
       # WORKAROUND(upstream): duskmoon-dev/phoenix-duskmoon-ui#153
       "assets.setup": ["npm.install"],
-      "assets.build": ["compile", "duskmoon_bundler.build yellow_dog_console --tailwind"],
-      "assets.deploy": [
-        "duskmoon_bundler.build yellow_dog_console --tailwind --minify",
-        "phx.digest"
-      ],
+      "assets.build": ["compile", bundle],
+      "assets.deploy": [bundle <> " --minify", "phx.digest"],
       precommit: ["compile --warning-as-errors", "deps.unlock --unused", "format", "test"]
     ]
   end

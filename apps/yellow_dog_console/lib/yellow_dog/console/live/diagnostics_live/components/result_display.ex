@@ -48,7 +48,7 @@ defmodule YellowDog.Console.DiagnosticsLive.Components.ResultDisplay do
       <%!-- Error Message --%>
       <%= if @result.error do %>
         <div class="alert alert-error">
-          <.dm_mdi name="close-circle" class="h-6 w-6 shrink-0 stroke-current" />
+          <.dm_icon name="ui:close-circle" class="h-6 w-6 shrink-0 stroke-current" />
           <span>{@result.error}</span>
         </div>
       <% end %>
@@ -65,7 +65,7 @@ defmodule YellowDog.Console.DiagnosticsLive.Components.ResultDisplay do
               id="copy-request-btn"
               data-target="request-content"
             >
-              <.dm_mdi name="content-copy" class="h-4 w-4" /> Copy
+              <.dm_icon name="ui:copy" class="h-4 w-4" /> Copy
             </button>
           </div>
           <div id="request-content" class="overflow-x-auto">
@@ -91,7 +91,7 @@ defmodule YellowDog.Console.DiagnosticsLive.Components.ResultDisplay do
                 id="copy-response-btn"
                 data-target="response-content"
               >
-                <.dm_mdi name="content-copy" class="h-4 w-4" /> Copy
+                <.dm_icon name="ui:copy" class="h-4 w-4" /> Copy
               </button>
             </div>
             <div id="response-content" class="overflow-x-auto">

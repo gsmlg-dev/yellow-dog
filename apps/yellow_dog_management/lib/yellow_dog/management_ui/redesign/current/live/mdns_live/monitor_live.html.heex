@@ -17,7 +17,7 @@
           phx-click="refresh"
           aria-label="Refresh"
         >
-          <.dm_mdi name="refresh" class="h-6 w-6" />
+          <.dm_icon name="ui:refresh" class="h-6 w-6" />
         </button>
         <button
           type="button"
@@ -26,13 +26,13 @@
           disabled={!@commands_enabled? or is_nil(@cache_revision)}
           data-confirm="Clear the selected Server's mDNS cache?"
         >
-          <.dm_mdi name="delete" class="h-4 w-4" /> Clear Cache
+          <.dm_icon name="ui:trash" class="h-4 w-4" /> Clear Cache
         </button>
       </div>
     </div>
 
     <div :if={not @service_online?} class="alert alert-warning" id="mdns-monitor-offline">
-      <.dm_mdi name="cloud-off-outline" class="h-5 w-5" />
+      <.dm_icon name="ui:cloud-off" class="h-5 w-5" />
       <span>
         Offline cached snapshot
         <%= if @cached_observed_at do %>
@@ -43,7 +43,7 @@
     </div>
 
     <div :if={@management_error} class="alert alert-error" id="mdns-monitor-error">
-      <.dm_mdi name="alert-circle-outline" class="h-5 w-5" />
+      <.dm_icon name="ui:error-circle" class="h-5 w-5" />
       <span>{@management_error.message}</span>
     </div>
 

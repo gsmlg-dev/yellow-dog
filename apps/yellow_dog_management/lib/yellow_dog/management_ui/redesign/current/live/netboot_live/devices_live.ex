@@ -186,7 +186,7 @@ defmodule YellowDog.ManagementUI.Redesign.Current.NetbootLive.DevicesLive do
         <.card>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label class="input flex items-center gap-2">
-              <.dm_mdi name="magnify" class="h-4 w-4 opacity-70" />
+              <.dm_icon name="ui:search" class="h-4 w-4 opacity-70" />
               <input
                 name="search"
                 value={@search_query}

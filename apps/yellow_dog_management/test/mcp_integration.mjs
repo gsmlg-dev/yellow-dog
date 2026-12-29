@@ -56,7 +56,7 @@ try {
   const tools = (await client.listTools()).tools;
   assert.equal(tools.length, 42);
   assert.ok(tools.every(entry => entry.inputSchema && entry.outputSchema));
-  console.log('PASS SDK1.32.1 OAuth client_credentials discovery, token acquisition, initialize2025-11-25 and finite42-tool catalog');
+  console.log('PASS MCP SDK OAuth client_credentials discovery, token acquisition, 2025-11-25 initialization and 42-tool catalog');
 
   if (process.argv[2] === 'restart') {
     const state = JSON.parse(await readFile(stateFile, 'utf8'));
@@ -114,12 +114,13 @@ try {
       });
       await submit('#zone-form', fields);
       await until(async () => { const row = (await http('/zones')).items[0]; zone = row && await http(`/zones/${row.id}`); return !!zone; }, 'UI Zone draft');
-      await navigate(`/management/zones/${zone.id}/edit`);
+      const ordinal = zone.records.findIndex(row => row.type === 'A');
+      assert.ok(ordinal >= 0);
+      await navigate(`/management/zones/${zone.id}/records/${ordinal}/edit`);
       const remoteRecords = structuredClone(zone.records);
       remoteRecords.find(row => row.type === 'A').data.address = '192.0.2.11';
       zone = await http(`/zones/${zone.id}`, { method: 'PATCH', body: { expected_revision: zone.revision, name, records: remoteRecords } });
-      const addressField = await evaluate("document.querySelector('#zone-form [name$=\"[address]\"]').name");
-      await submit('#zone-form', { [addressField]: '192.0.2.12' });
+      await submit('#record-form', { 'record[data][address]': '192.0.2.12' });
       await until(() => evaluate("document.body.textContent.includes('Expected revision does not match current revision')"), 'Stale UI conflict');
       assert.equal((await http(`/zones/${zone.id}`)).revision, zone.revision);
     });

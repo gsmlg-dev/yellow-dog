@@ -281,8 +281,8 @@ export async function nodeWorkflowSmoke({ api, cdp, evaluate, navigate, until, s
   });
   let zone;
   await until(async () => { zone = (await api('/zones')).find(item => item.name === 'node.test.'); return !!zone; }, 'Data Zone create failed');
-  await until(() => evaluate(`location.pathname === '/management/zones/${zone.id}/edit' && document.querySelector('#zone-form')?.dataset.editorDirty === 'false'`), 'Data Zone save was not acknowledged in the editor');
-  await navigate(`/management/zones/${zone.id}/edit`);
+  await until(() => evaluate(`location.pathname === '/management/zones/${zone.id}/edit' && document.querySelector('#zone-settings-form')?.dataset.editorDirty === 'false'`), 'Data Zone save was not acknowledged in the editor');
+  await navigate(`/management/zones/${zone.id}/versions`);
   await evaluate(`document.querySelector('[phx-click="confirm_zone"]').click()`);
   await until(async () => (await api(`/zones/${zone.id}/versions`)).length === 1, 'Data version confirmation failed');
   await navigate(`/management/zones/${zone.id}/application`);

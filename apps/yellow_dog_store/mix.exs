@@ -31,11 +31,9 @@ defmodule YellowDog.Store.MixProject do
       # External dependencies
       {:telemetry, "~> 1.0"},
       {:toml, "~> 0.7"},
-      {:concord, "~> 3.1"},
-      # WORKAROUND(upstream): gsmlg-dev/concord#75
-      {:ex_turso, "~> 3.1", override: true},
+      {:concord, "~> 3.3"},
       {:gen_stage, "~> 1.2"},
-      {:telemetry_metrics, "~> 0.6 or ~> 1.0", override: true},
+      {:telemetry_metrics, "~> 1.0", override: true},
 
       # Development and test dependencies
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},

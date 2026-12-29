@@ -26,7 +26,7 @@ defmodule YellowDog.DnsProvider.MixProject do
 
   defp deps do
     [
-      {:http_fetch, "~> 1.0.0-rc.20"},
+      {:http_fetch, "~> 1.0"},
       {:jason, "~> 1.4"},
       {:telemetry, "~> 1.2"},
       {:yellow_dog, in_umbrella: true},

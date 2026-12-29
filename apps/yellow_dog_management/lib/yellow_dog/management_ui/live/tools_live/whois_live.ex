@@ -55,8 +55,7 @@ defmodule YellowDog.ManagementUI.ToolsLive.WhoisLive do
               :if={@loading}
               class="inline-block animate-spin rounded-full border-2 border-current border-t-transparent w-5 h-5"
               role="status"
-            ></span>
-            Lookup
+            ></span> Lookup
           </button>
         </form>
 

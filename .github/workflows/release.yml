@@ -122,12 +122,12 @@ jobs:
             mix_release: yellow_dog_management
             platform: linux
             arch: amd64
-            runner: ubuntu-latest
+            runner: ubuntu-26.04
           - product_slug: yellow-dog-management
             mix_release: yellow_dog_management
             platform: linux
             arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
           - product_slug: yellow-dog-worker
             mix_release: yellow_dog_worker
             platform: linux
@@ -185,7 +185,7 @@ jobs:
           set -euo pipefail
           mix local.hex --force
           mix local.rebar --force
-          mix deps.get --only prod
+          mix deps.get --check-locked
 
       - name: Build Mix release
         if: matrix.mix_release == 'yellow_dog_management'

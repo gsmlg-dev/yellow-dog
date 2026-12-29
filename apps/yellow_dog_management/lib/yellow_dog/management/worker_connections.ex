@@ -87,6 +87,7 @@ defmodule YellowDog.Management.WorkerConnections do
                result
              end) do
           {:ok, worker} ->
+            YellowDog.Management.FlowAudit.forget(worker_id)
             disconnect(worker_id)
             {:ok, %{"worker" => worker, "token" => token}}
 
@@ -185,17 +186,25 @@ defmodule YellowDog.Management.WorkerConnections do
   def connect(_, _), do: {:error, error("unauthorized", "Invalid Worker credential")}
 
   @doc "Whether `token` is the Worker's current credential."
-  def authorized?(worker_id, token) when is_binary(worker_id) and is_binary(token) do
-    case Repo.get(Worker, worker_id) do
-      %Worker{connection_token_hash: stored} when is_binary(stored) ->
-        Plug.Crypto.secure_compare(stored, hash(token))
+  def authorized?(worker_id, token), do: match?({:ok, _}, authenticated_worker(worker_id, token))
 
-      _ ->
-        false
+  @doc "Read current report fields only after rechecking the Worker credential."
+  def authenticated_connection(worker_id, token) do
+    with {:ok, worker} <- authenticated_worker(worker_id, token),
+         do: {:ok, connection_fields(worker)}
+  end
+
+  defp authenticated_worker(worker_id, token) when is_binary(worker_id) and is_binary(token) do
+    with %Worker{connection_token_hash: stored} = worker when is_binary(stored) <-
+           Repo.get(Worker, worker_id),
+         true <- Plug.Crypto.secure_compare(stored, hash(token)) do
+      {:ok, worker}
+    else
+      _ -> :unauthorized
     end
   end
 
-  def authorized?(_, _), do: false
+  defp authenticated_worker(_, _), do: :unauthorized
 
   defp initialize_worker(token, report) do
     unless valid_initial_report?(report) && valid_initial_token?(token),
@@ -252,7 +261,8 @@ defmodule YellowDog.Management.WorkerConnections do
   defp valid_report?(report) do
     Map.keys(report) -- @report_keys == [] &&
       Enum.all?(@report_keys, &Map.has_key?(report, &1)) &&
-      report["capabilities"] == ["dns"] && valid_services?(report["services"]) &&
+      report["capabilities"] in [["dns"], ["dns", "flow_audit"]] &&
+      valid_services?(report["services"]) &&
       report["apply_error"] in [nil | @errors]
   end
 
@@ -321,14 +331,18 @@ defmodule YellowDog.Management.WorkerConnections do
   defp valid_applied?(id, report) do
     case {report["applied_revision"], report["applied_digest"]} do
       {nil, nil} ->
-        true
+        report["capabilities"] == ["dns"]
 
       {revision, digest}
       when is_integer(revision) and revision in 1..2_147_483_647 and is_binary(digest) ->
         Regex.match?(@digest, digest) &&
           case Domain.get_target(id, revision) do
-            {:ok, %{"digest" => ^digest}} -> true
-            _ -> false
+            {:ok, %{"digest" => ^digest, "plan" => plan}} ->
+              flow = Enum.find(plan["services"], &(&1["type"] == "flow_audit"))
+              report["capabilities"] == if(flow, do: ["dns", "flow_audit"], else: ["dns"])
+
+            _ ->
+              false
           end
 
       _ ->

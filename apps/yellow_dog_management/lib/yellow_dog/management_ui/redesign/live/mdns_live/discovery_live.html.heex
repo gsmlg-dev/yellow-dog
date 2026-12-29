@@ -17,7 +17,7 @@
         phx-hook="CsvDownload"
         aria-label="Export CSV"
       >
-        <.dm_mdi name="download" class="h-5 w-5" /> Export CSV
+        <.dm_icon name="ui:download" class="h-5 w-5" /> Export CSV
       </.dm_btn>
     </div>
     <!-- Search and Filter -->
@@ -80,7 +80,7 @@
     <!-- Services Grid -->
     <%= if Enum.empty?(@services) do %>
       <div class="card bg-surface shadow-sm p-12 text-center">
-        <.dm_mdi name="magnify" class="mx-auto h-12 w-12 text-on-surface-variant" />
+        <.dm_icon name="ui:search" class="mx-auto h-12 w-12 text-on-surface-variant" />
         <h3 class="mt-2 text-sm font-medium">No services discovered</h3>
         <p class="mt-1 text-sm text-on-surface-variant">
           Waiting for mDNS services to appear on your local network...
@@ -113,21 +113,21 @@
             <div class="mt-4 space-y-2">
               <%= if service.host do %>
                 <div class="flex items-center text-sm">
-                  <.dm_mdi name="server-network" class="w-4 h-4 mr-2 text-on-surface-variant" />
+                  <.dm_icon name="ui:server-network" class="w-4 h-4 mr-2 text-on-surface-variant" />
                   <span class="text-on-surface-variant truncate">{service.host}</span>
                 </div>
               <% end %>
 
               <%= if service.port do %>
                 <div class="flex items-center text-sm">
-                  <.dm_mdi name="flash" class="w-4 h-4 mr-2 text-on-surface-variant" />
+                  <.dm_icon name="ui:bolt" class="w-4 h-4 mr-2 text-on-surface-variant" />
                   <span class="text-on-surface-variant">Port {service.port}</span>
                 </div>
               <% end %>
 
               <%= if service.addresses && service.addresses != [] do %>
                 <div class="flex items-center text-sm">
-                  <.dm_mdi name="web" class="w-4 h-4 mr-2 text-on-surface-variant" />
+                  <.dm_icon name="ui:globe" class="w-4 h-4 mr-2 text-on-surface-variant" />
                   <span class="text-on-surface-variant truncate">{hd(service.addresses)}</span>
                 </div>
               <% end %>
@@ -185,7 +185,7 @@
               phx-click="close_details"
               aria-label="Close"
             >
-              <.dm_mdi name="close" class="h-5 w-5" />
+              <.dm_icon name="ui:close" class="h-5 w-5" />
             </.dm_btn>
           </div>
 

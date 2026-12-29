@@ -4,12 +4,17 @@ defmodule YellowDog.Worker.ServiceManager do
   alias YellowDog.ConfigSpec
   alias YellowDog.Worker.{ConfigLoader, LocalStore, OwnedShutdown, ServiceController}
   alias YellowDog.Worker.Dns.{Log, LogPolicy}
+  alias YellowDog.Worker.FlowAudit.{AliasSync, Defense}
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, Keyword.take(opts, [:name]))
   def reload(server), do: GenServer.call(server, :reload, 120_000)
   def submit_plan(server, plan), do: GenServer.call(server, {:submit, plan}, 120_000)
   def status(server), do: GenServer.call(server, :status, 30_000)
   def check(server), do: GenServer.call(server, :check, 30_000)
+  @doc false
+  def sync_policies(server, batch, channel),
+    do: GenServer.call(server, {:sync_policies, batch, channel})
+
   @doc false
   def connection_credentials(server), do: GenServer.call(server, :connection_credentials)
   @doc false
@@ -31,6 +36,9 @@ defmodule YellowDog.Worker.ServiceManager do
         plan: nil,
         candidate: nil,
         controllers: %{},
+        defense: nil,
+        # Scoped to this Worker. Neither observations nor live rules enter the plan.
+        audit_table: :ets.new(:audit_observer, [:set, :public, read_concurrency: true]),
         owned: %{},
         error: nil,
         outcomes: [],
@@ -39,7 +47,7 @@ defmodule YellowDog.Worker.ServiceManager do
         halted: false
       }
 
-      {:ok, state, {:continue, :boot}}
+      {:ok, recover_defense(state), {:continue, :boot}}
     else
       {:error, reason} -> {:stop, reason}
     end
@@ -83,6 +91,22 @@ defmodule YellowDog.Worker.ServiceManager do
   end
 
   def handle_call(:status, _from, state), do: {:reply, inspect_state(state), state}
+
+  def handle_call({:sync_policies, batch, channel}, {owner, _}, state) do
+    if ConfigSpec.FlowPolicy.valid_batch?(state.plan, batch, System.system_time(:millisecond)) do
+      healthy = batch["rules"] == [] or healthy_projection?(state.plan, state)
+      state = start_defense(state)
+
+      result =
+        if state.defense,
+          do: deliver(state.defense, batch, {owner, channel}, healthy),
+          else: :unavailable
+
+      {:reply, result, state}
+    else
+      {:reply, :invalid, state}
+    end
+  end
 
   def handle_call(:connection_credentials, _from, state) do
     {:reply, credentials(state.store, state.connection_bootstrap), state}
@@ -143,6 +167,14 @@ defmodule YellowDog.Worker.ServiceManager do
   def handle_info({:EXIT, store, reason}, %{store: store} = state),
     do: {:stop, {:store_exit, reason}, state}
 
+  def handle_info({:EXIT, pid, _}, %{defense: pid} = state) when is_pid(pid) do
+    :ets.delete(state.audit_table, :sinkholes)
+    Process.send_after(self(), :recover_defense, 1_000)
+    {:noreply, %{state | defense: nil}}
+  end
+
+  def handle_info(:recover_defense, state), do: {:noreply, recover_defense(state)}
+
   def handle_info({:EXIT, pid, reason}, state) do
     if Enum.any?(state.controllers, fn {_id, controller} -> controller == pid end) do
       Process.send_after(self(), :repair, 200)
@@ -171,6 +203,8 @@ defmodule YellowDog.Worker.ServiceManager do
 
   @impl true
   def terminate(_reason, state) do
+    if state.defense, do: OwnedShutdown.stop(state.defense)
+
     results =
       Enum.map(state.controllers, fn {id, pid} ->
         OwnedShutdown.stop(pid, Map.get(state.owned, id, []), 4000)
@@ -183,6 +217,25 @@ defmodule YellowDog.Worker.ServiceManager do
       else: exit({:owned_shutdown_failed, results, store_result})
   end
 
+  defp recover_defense(state) do
+    if AliasSync.pending?(state.data_dir), do: start_defense(state), else: state
+  end
+
+  defp start_defense(%{defense: nil} = state) do
+    case Defense.start_link(state.data_dir, state.audit_table) do
+      {:ok, pid} -> %{state | defense: pid}
+      _ -> state
+    end
+  end
+
+  defp start_defense(state), do: state
+
+  defp deliver(pid, batch, recipient, healthy) do
+    Defense.replace(pid, batch, recipient, healthy)
+  catch
+    :exit, _ -> :unavailable
+  end
+
   defp load_source(state) do
     case ConfigLoader.load(state.source, state.worker_id) do
       {:ok, plan} -> submit(plan, state)
@@ -191,6 +244,25 @@ defmodule YellowDog.Worker.ServiceManager do
   end
 
   defp submit(candidate, state) do
+    {reply, next} = submit_plan_inner(candidate, state)
+
+    if state.defense && state.plan != next.plan do
+      :ets.delete(state.audit_table, :sinkholes)
+      clear_defense(state.defense)
+    end
+
+    {reply, next}
+  end
+
+  # The optional policy process may exit concurrently with a plan change.
+  # Do not lose DNS or DHCP while retiring its old desired set.
+  defp clear_defense(pid) do
+    Defense.clear(pid)
+  catch
+    :exit, _ -> Process.exit(pid, :kill)
+  end
+
+  defp submit_plan_inner(candidate, state) do
     with {:ok, plan} <- validate(candidate, state),
          {:ok, digest} <- ConfigSpec.plan_digest(plan),
          {:ok, state} <- resume_pending(state),
@@ -586,7 +658,12 @@ defmodule YellowDog.Worker.ServiceManager do
   end
 
   defp new_controller(state, id) do
-    {:ok, pid} = ServiceController.start_link(observer: self(), data_dir: state.data_dir)
+    {:ok, pid} =
+      ServiceController.start_link(
+        observer: self(),
+        data_dir: state.data_dir,
+        audit_table: state.audit_table
+      )
 
     {:ok, pid,
      %{

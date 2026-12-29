@@ -109,9 +109,15 @@ export function navigationSmoke({ cdp, evaluate, navigate, until }) {
 
     for (const theme of ['sunshine', 'moonlight']) {
       await click('#theme-toggle > summary');
+      await until(() => evaluate(`document.querySelector('#theme-toggle').open`), 'Theme menu did not open');
       await click(`#theme-toggle label[for="theme-toggle-${theme}"]`);
-      await until(() => evaluate(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`), `${theme} theme did not activate`);
-      if (await evaluate(`document.querySelector('#theme-toggle').open`)) await click('#theme-toggle > summary');
+      // Auto may already resolve to the selected theme before the change handler runs.
+      await until(() => evaluate(`
+        document.documentElement.dataset.theme === ${JSON.stringify(theme)} &&
+        localStorage.getItem('theme') === ${JSON.stringify(theme)} &&
+        document.querySelector('#theme-toggle-${theme}').checked &&
+        !document.querySelector('#theme-toggle').open
+      `), `${theme} theme selection did not finish`);
       await selected('data', 'dns_views');
       assert.equal(await evaluate(`getComputedStyle(document.querySelector('nav[aria-label="Main navigation"] a')).color !== getComputedStyle(document.querySelector('.navbar')).backgroundColor`), true, `Primary navigation is invisible in ${theme}`);
       assert.equal(await evaluate(`document.querySelector('#app-sidebar').scrollWidth <= document.querySelector('#app-sidebar').clientWidth`), true, `Sidebar overflows in ${theme}`);

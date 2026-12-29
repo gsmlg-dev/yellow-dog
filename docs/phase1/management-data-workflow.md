@@ -127,7 +127,7 @@ cd .trees/data-workflow-step3
 MIX_ENV=test mix compile --warnings-as-errors
 scripts/e2e/phase1_postgres.sh mix do --app yellow_dog_management test
 node --test apps/yellow_dog_management/test/management_ui_test.mjs apps/yellow_dog_management/test/editor_guard_test.mjs
-bun run assets.management
+mix assets.build
 MANAGEMENT_BROWSER_SCOPE=data MANAGEMENT_SCREENSHOT_PREFIX=/tmp/yellow-dog-data-step3/workflow-final-toolbar scripts/e2e/phase1_postgres.sh scripts/e2e/management_browser.sh
 BUILD_RELEASE=0 MANAGEMENT_BROWSER_SCOPE=navigation scripts/e2e/phase1_postgres.sh scripts/e2e/management_browser.sh
 BUILD_RELEASE=0 MANAGEMENT_BROWSER_SCOPE=nodes scripts/e2e/phase1_postgres.sh scripts/e2e/management_browser.sh

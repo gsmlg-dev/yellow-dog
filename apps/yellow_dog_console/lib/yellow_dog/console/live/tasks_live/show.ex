@@ -45,7 +45,7 @@ defmodule YellowDog.Console.TasksLive.Show do
             </p>
           </div>
           <button phx-click="run_now" phx-value-task={@task.key} class="btn btn-primary btn-sm">
-            <.dm_mdi name="play" class="h-5 w-5" /> Run Now
+            <.dm_icon name="ui:play" class="h-5 w-5" /> Run Now
           </button>
         </div>
 
@@ -60,12 +60,12 @@ defmodule YellowDog.Console.TasksLive.Show do
           <div class="card-body">
             <h2 class="card-title text-lg">Recent Job History</h2>
             <div :if={@jobs_error} class="text-center py-12 text-on-surface-variant">
-              <.dm_mdi name="alert-circle" class="w-12 h-12 mx-auto mb-3 opacity-50" />
+              <.dm_icon name="ui:error-circle" class="w-12 h-12 mx-auto mb-3 opacity-50" />
               <p>Task ledger unavailable.</p>
               <p class="text-xs font-mono mt-2">{inspect(@jobs_error)}</p>
             </div>
             <div :if={!@jobs_error && @jobs == []} class="text-center py-12 text-on-surface-variant">
-              <.dm_mdi name="history" class="w-12 h-12 mx-auto mb-3 opacity-50" />
+              <.dm_icon name="ui:history" class="w-12 h-12 mx-auto mb-3 opacity-50" />
               <p>No jobs have been queued for this task.</p>
             </div>
             <div :if={!@jobs_error && @jobs != []} class="overflow-x-auto mt-4">

@@ -40,16 +40,45 @@ defmodule YellowDog.Management.OperationSchemas do
     do: %{
       "name" => text(128),
       "profile_name" => identity(),
-      "expected_capabilities" => Map.put(array(enum(["dns"]), 16), "uniqueItems", true)
+      "expected_capabilities" => Map.put(array(enum(~w(dns flow_audit)), 16), "uniqueItems", true)
     }
 
   def service_fields,
     do: %{
       "instance_id" => identity(),
-      "type" => enum(["dns"]),
+      "type" => enum(~w(dns flow_audit)),
       "desired_state" => enum(~w(running stopped)),
-      "config" => dns_config()
+      "config" => service_config(dns_config())
     }
+
+  defp service_config(dns) do
+    flow =
+      object(
+        %{
+          "listen_address" => text(45),
+          "port" => integer(1, 65_535),
+          "exporter" => text(45),
+          "networks" => Map.put(array(text(49), 128), "minItems", 1),
+          "lease_source" => enum(~w(disabled local opnsense)),
+          "history_days" => integer(0, 30),
+          "response_mode" => enum(~w(disabled dns alias both)),
+          "exclude_peers" => array(text(49), 128),
+          "upload_threshold_bytes" => integer(1, 1_099_511_627_776),
+          "upload_ratio" => integer(2, 1_000),
+          "quiet_start_utc" => integer(0, 23),
+          "quiet_end_utc" => integer(0, 23),
+          "devices" => %{
+            "type" => "object",
+            "maxProperties" => 1024,
+            "propertyNames" => text(45),
+            "additionalProperties" => identity()
+          }
+        },
+        ~w(listen_address port exporter networks)
+      )
+
+    Map.update!(dns, "oneOf", &(&1 ++ [flow]))
+  end
 
   # Service input and stored config: the policy keys are optional and default in the WorkerPlan.
   def dns_config,
@@ -499,9 +528,9 @@ defmodule YellowDog.Management.OperationSchemas do
     service =
       object(%{
         "id" => identity(),
-        "type" => enum(["dns"]),
+        "type" => enum(~w(dns flow_audit)),
         "desired_state" => enum(~w(running stopped)),
-        "config" => plan_dns_config(),
+        "config" => service_config(plan_dns_config()),
         "resources" => array(identity(), 256)
       })
 
@@ -509,7 +538,7 @@ defmodule YellowDog.Management.OperationSchemas do
       "schema_version" => %{"const" => 1},
       "worker_id" => identity(),
       "revision" => revision(),
-      "services" => array(service, 1),
+      "services" => array(service, 2),
       "resources" => array(resource, 256)
     })
   end

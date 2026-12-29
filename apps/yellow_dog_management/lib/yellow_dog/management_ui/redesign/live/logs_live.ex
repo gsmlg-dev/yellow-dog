@@ -78,49 +78,49 @@ defmodule YellowDog.ManagementUI.Redesign.LogsLive do
       path: "/system/logs/realtime",
       title: "Realtime Logs",
       description: "Live-streaming system logs from all applications",
-      icon: "pulse",
+      icon: "ui:activity",
       color: "text-success"
     },
     %{
       path: "/system/logs/tasks",
       title: "Task Log",
       description: "Background task execution, completion, and failure events",
-      icon: "calendar-sync",
+      icon: "ui:calendar-sync",
       color: "text-secondary"
     },
     %{
       path: "/system/logs/dns-query",
       title: "DNS Query Logs",
       description: "DNS query and response log entries",
-      icon: "web",
+      icon: "ui:globe",
       color: "text-primary"
     },
     %{
       path: "/system/logs/dhcpv4-activity",
       title: "DHCPv4 Activity",
       description: "DHCPv4 DORA handshake and lease activity",
-      icon: "server-network",
+      icon: "ui:server-network",
       color: "text-secondary"
     },
     %{
       path: "/system/logs/dhcpv6-activity",
       title: "DHCPv6 Activity",
       description: "DHCPv6 lease and prefix delegation activity",
-      icon: "server-network",
+      icon: "ui:server-network",
       color: "text-info"
     },
     %{
       path: "/system/logs/netboot",
       title: "Netboot Log",
       description: "PXE/iPXE boot events and TFTP transfers",
-      icon: "flash",
+      icon: "ui:bolt",
       color: "text-warning"
     },
     %{
       path: "/system/logs/identity-audit",
       title: "Identity Audit",
       description: "Host registration, approval, and trust events",
-      icon: "key-variant",
+      icon: "ui:key",
       color: "text-error"
     }
   ]
@@ -479,7 +479,7 @@ defmodule YellowDog.ManagementUI.Redesign.LogsLive do
           <.link :for={page <- @log_pages} navigate={page.path} class="group">
             <.card>
               <div class="flex items-start gap-3">
-                <.dm_mdi name={page.icon} class={"w-8 h-8 #{page.color}"} />
+                <.dm_icon name={page.icon} class={"w-8 h-8 #{page.color}"} />
                 <div>
                   <div class="font-semibold group-hover:text-primary">{page.title}</div>
                   <div class="text-sm text-on-surface-variant mt-1">{page.description}</div>
@@ -517,13 +517,13 @@ defmodule YellowDog.ManagementUI.Redesign.LogsLive do
                 class={"btn btn-sm " <> if(@paused, do: "btn-warning", else: "btn-ghost")}
               >
                 <%= if @paused do %>
-                  <.dm_mdi name="play-circle-outline" class="h-4 w-4" /> Resume
+                  <.dm_icon name="ui:play" class="h-4 w-4" /> Resume
                 <% else %>
-                  <.dm_mdi name="pause-circle-outline" class="h-4 w-4" /> Pause
+                  <.dm_icon name="ui:pause" class="h-4 w-4" /> Pause
                 <% end %>
               </button>
               <button phx-click="clear" class="btn btn-sm btn-ghost">
-                <.dm_mdi name="delete" class="h-4 w-4" /> Clear
+                <.dm_icon name="ui:trash" class="h-4 w-4" /> Clear
               </button>
             </div>
           </div>
@@ -546,7 +546,7 @@ defmodule YellowDog.ManagementUI.Redesign.LogsLive do
         <%!-- Pending Badge --%>
         <%= if @paused and @pending_count > 0 do %>
           <div class="alert alert-warning py-2">
-            <.dm_mdi name="alert" class="stroke-current shrink-0 h-5 w-5" />
+            <.dm_icon name="ui:warning-triangle" class="stroke-current shrink-0 h-5 w-5" />
             <span>Paused - {@pending_count} pending log(s)</span>
           </div>
         <% end %>
@@ -622,7 +622,7 @@ defmodule YellowDog.ManagementUI.Redesign.LogsLive do
           <%= if Enum.empty?(@logs) do %>
             <div class="flex items-center justify-center h-full text-on-surface-variant">
               <div class="text-center">
-                <.dm_mdi name="file-document-outline" class="h-12 w-12 mx-auto mb-2 opacity-50" />
+                <.dm_icon name="ui:file-text" class="h-12 w-12 mx-auto mb-2 opacity-50" />
                 <p>Waiting for log events...</p>
                 <p class="text-xs mt-1">Logs will appear here in real-time</p>
               </div>

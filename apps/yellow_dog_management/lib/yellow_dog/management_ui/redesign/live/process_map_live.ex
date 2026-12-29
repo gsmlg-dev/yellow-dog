@@ -487,7 +487,7 @@ defmodule YellowDog.ManagementUI.Redesign.ProcessMapLive do
             phx-click="close_panel"
             aria-label="Close panel"
           >
-            <.dm_mdi name="close" class="h-5 w-5" />
+            <.dm_icon name="ui:close" class="h-5 w-5" />
           </button>
         </div>
 
@@ -501,7 +501,7 @@ defmodule YellowDog.ManagementUI.Redesign.ProcessMapLive do
         <% else %>
           <%= if @status[:alive] == false do %>
             <div class="alert alert-warning">
-              <.dm_mdi name="alert" class="h-6 w-6" />
+              <.dm_icon name="ui:warning-triangle" class="h-6 w-6" />
               <span>{@status[:error] || "Process terminated"}</span>
             </div>
           <% else %>
@@ -554,7 +554,7 @@ defmodule YellowDog.ManagementUI.Redesign.ProcessMapLive do
   defp empty_state(assigns) do
     ~H"""
     <div class="flex flex-col items-center justify-center py-12 text-center">
-      <.dm_mdi name="sitemap" class="h-16 w-16 text-on-surface-variant" />
+      <.dm_icon name="ui:process-tree" class="h-16 w-16 text-on-surface-variant" />
       <h2 class="text-xl font-bold mt-4">YellowDog.Supervisor Not Found</h2>
       <p class="text-on-surface-variant max-w-md">
         The YellowDog application supervisor is not running. Start the application to see its process tree.

@@ -81,6 +81,9 @@ try:
     names = [path.name for path in (binary.parent.parent / 'lib').iterdir()]
     forbidden = ('yellow_dog_worker-', 'yellow_dog_dns-', 'yellow_dog_dhcp', 'yellow_dog_console-', 'yellow_dog_management_core-', 'yellow_dog_server_agent-', 'yellow_dog_netman_agent-', 'abyss_raw-', 'abyss_dhcp_socket-', 'rustler-', 'bandit-', 'thousand_island-', 'ex_dns-', 'ex_dhcp-', 'concord-', 'mnesia-', 'gaoxy_http3-', 'gaoxy_proxy-')
     assert not any(name.startswith(forbidden) for name in names), names
+    asset_tools = ('duskmoon_bundler', 'duskmoon_npm-', 'duskmoon_oxc-', 'duskmoon_oxide-',
+                   'duskmoon_quickbeam-', 'duskmoon_vize-')
+    assert not any(name.startswith(asset_tools) for name in names), names
     assert all(any(name.startswith(app + '-') for name in names)
                for app in ('gaoxy_http', 'gaoxy', 'hell', 'abyss', 'websock_adapter')), names
     print('Release dependency boundary:', ', '.join(sorted(names)), flush=True)
@@ -96,7 +99,9 @@ try:
         assert 'Operator token' not in html
     with urllib.request.urlopen(f'http://127.0.0.1:{port}/management-live.js', timeout=10) as script:
         assert script.headers.get_content_type() in ('text/javascript', 'application/javascript')
-        assert script.read()
+        bundle = script.read().decode()
+        for hook in ('ProxyRulesSourceViewer', 'ZoneSelection', 'ZoneDialog', 'SchemaModal'):
+            assert hook in bundle, f'Missing LiveView hook in the packaged client: {hook}'
     print('Packaged Console layout and LiveView client passed', flush=True)
     for path in ['/management/netman', '/netman', '/netman/retired', '/netman/retired/config', '/netman/retired/resolved']:
         try:

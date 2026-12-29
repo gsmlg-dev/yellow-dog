@@ -54,7 +54,7 @@ defmodule YellowDog.ManagementUI.Components.Sidebar do
       <div class="yd-sidebar-panel">
         <nav aria-label="Mobile navigation" class="yd-mobile-navigation">
           <button type="button" class="btn btn-ghost btn-sm" phx-click={close_menu()}>
-            <.dm_mdi name="close" width="20" height="20" /> Close menu
+            <.dm_icon name="ui:close" width="20" height="20" /> Close menu
           </button>
           <ul class="nested-menu nested-menu-sm">
             <li :for={section <- @sections}>
@@ -65,7 +65,7 @@ defmodule YellowDog.ManagementUI.Components.Sidebar do
                 aria-current={@section == section.id && "page"}
                 phx-click={close_menu()}
               >
-                <.dm_mdi name={section.icon} width="20" height="20" />
+                <.dm_icon name={section.icon} width="20" height="20" />
                 <span>{section.label}</span>
               </.link>
             </li>
@@ -81,7 +81,11 @@ defmodule YellowDog.ManagementUI.Components.Sidebar do
           active={to_string(@active_item || "")}
         >
           <:header>
-            <.dm_mdi name={section_icon(@sections, @section)} class="size-6 shrink-0 text-primary" />
+            <.dm_icon
+              :if={@section}
+              name={section_icon(@sections, @section)}
+              class="size-6 shrink-0 text-primary"
+            />
             <span data-left-menu-label class="font-semibold">
               {section_label(@sections, @section)}
             </span>

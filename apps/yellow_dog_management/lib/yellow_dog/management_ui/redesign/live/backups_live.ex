@@ -48,7 +48,7 @@ defmodule YellowDog.ManagementUI.Redesign.BackupsLive do
             </p>
           </div>
           <button phx-click="refresh" class="btn btn-ghost btn-sm">
-            <.dm_mdi name="refresh" class="h-5 w-5" /> Refresh
+            <.dm_icon name="ui:refresh" class="h-5 w-5" /> Refresh
           </button>
         </div>
 
@@ -80,7 +80,7 @@ defmodule YellowDog.ManagementUI.Redesign.BackupsLive do
                 <%= if @creating do %>
                   <span class="loading loading-spinner loading-sm"></span> Creating...
                 <% else %>
-                  <.dm_mdi name="plus" class="h-5 w-5" /> Create Backup
+                  <.dm_icon name="ui:add" class="h-5 w-5" /> Create Backup
                 <% end %>
               </button>
             </div>
@@ -92,8 +92,8 @@ defmodule YellowDog.ManagementUI.Redesign.BackupsLive do
             "alert mb-6",
             if(@verify_result.valid, do: "alert-success", else: "alert-error")
           ]}>
-            <.dm_mdi
-              name={if(@verify_result.valid, do: "check-circle", else: "alert-circle")}
+            <.dm_icon
+              name={if(@verify_result.valid, do: "ui:check-circle", else: "ui:error-circle")}
               class="h-5 w-5"
             />
             <span>
@@ -111,7 +111,7 @@ defmodule YellowDog.ManagementUI.Redesign.BackupsLive do
           <.modal id="restore-modal" title="Confirm Restore" show={true}>
             <div class="space-y-4">
               <div class="alert alert-warning">
-                <.dm_mdi name="alert" class="h-5 w-5" />
+                <.dm_icon name="ui:warning-triangle" class="h-5 w-5" />
                 <span>
                   Restoring will <strong>overwrite all current Concord data</strong>.
                   This operation cannot be undone.
@@ -130,7 +130,7 @@ defmodule YellowDog.ManagementUI.Redesign.BackupsLive do
                   <%= if @restoring do %>
                     <span class="loading loading-spinner loading-sm"></span> Restoring...
                   <% else %>
-                    <.dm_mdi name="backup-restore" class="h-5 w-5" /> Restore
+                    <.dm_icon name="ui:archive-restore" class="h-5 w-5" /> Restore
                   <% end %>
                 </button>
               </div>
@@ -172,7 +172,7 @@ defmodule YellowDog.ManagementUI.Redesign.BackupsLive do
                               href={"/system/backups/download/#{URI.encode(Path.basename(backup.path))}"}
                               class="btn btn-ghost btn-xs"
                             >
-                              <.dm_mdi name="download" class="h-4 w-4" /> Download
+                              <.dm_icon name="ui:download" class="h-4 w-4" /> Download
                             </a>
                             <button
                               phx-click="verify"
@@ -183,7 +183,7 @@ defmodule YellowDog.ManagementUI.Redesign.BackupsLive do
                               <%= if @verifying == backup.path do %>
                                 <span class="loading loading-spinner loading-xs"></span>
                               <% else %>
-                                <.dm_mdi name="shield-check" class="h-4 w-4" />
+                                <.dm_icon name="ui:shield-check" class="h-4 w-4" />
                               <% end %>
                               Verify
                             </button>
@@ -192,7 +192,7 @@ defmodule YellowDog.ManagementUI.Redesign.BackupsLive do
                               phx-value-path={backup.path}
                               class="btn btn-warning btn-xs"
                             >
-                              <.dm_mdi name="backup-restore" class="h-4 w-4" /> Restore
+                              <.dm_icon name="ui:archive-restore" class="h-4 w-4" /> Restore
                             </button>
                             <button
                               phx-click="delete"
@@ -200,7 +200,7 @@ defmodule YellowDog.ManagementUI.Redesign.BackupsLive do
                               class="btn btn-ghost btn-xs text-error"
                               data-confirm="Delete this backup? This cannot be undone."
                             >
-                              <.dm_mdi name="delete" class="h-4 w-4" />
+                              <.dm_icon name="ui:trash" class="h-4 w-4" />
                             </button>
                           </div>
                         </td>

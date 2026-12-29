@@ -7,9 +7,17 @@ Phase 1 has exactly two independent business releases:
 - `yellow_dog_management`: PostgreSQL-backed DNS data UI/API, reviewed
   [Route 53 and Cloudflare synchronization](docs/phase1/management-data-workflow.md#cloud-dns),
   logical Workers, immutable resource versions, target publication and TOML export.
+  Optional [proxy rule subscriptions](apps/yellow_dog_proxy_rules/README.md) compile
+  GFWList and local domains into raw, Squid, Clash, Switchy and PAC downloads.
 - `yellow_dog_worker`: local TOML or authenticated Management WebSocket target push, durable
   committed snapshots, explicit reload, and DNS over UDP/TCP (authoritative zones, forward
-  zones and optional recursion).
+  zones and optional recursion). Optional [Flow Audit](apps/yellow_dog_worker/README.md#flow-audit)
+  associates NetFlow v9 traffic with static labels, local or OPNsense Kea leases
+  and recent DNS answers. It runs inside the Worker and shows possible DNS
+  bypass, asymmetric uploads and periodic connections in the Management console.
+  [Alert history and notifications](apps/yellow_dog_management/README.md#flow-audit-history)
+  and [operator-confirmed temporary blocks](apps/yellow_dog_management/README.md#manual-response)
+  are independently disabled by default.
 
 Service configuration belongs to Management; network services execute on Worker.
 Netboot and Identity are exclusively Worker capabilities, not Management boot
@@ -53,6 +61,10 @@ mix compile --warnings-as-errors
 MIX_ENV=prod mix release yellow_dog_management
 MIX_ENV=prod mix release yellow_dog_worker
 ```
+
+The Management release builds its [local CSS and LiveView client](apps/yellow_dog_management/README.md#asset-build)
+with DuskmoonBundler. Run `mix assets.build` to regenerate them during development.
+The generated files stay out of Git. Asset builds require no Node.js, Bun or npm CLI.
 
 The Management release includes database commands that work without Mix:
 
@@ -319,9 +331,10 @@ pinning, SOPS, private CA/mTLS, Management prerequisites and actual DNS validati
 The scoped VM check is `nix build .#checks.x86_64-linux.worker`.
 
 `default` aliases Worker; it is not a third product. Both x86_64 and aarch64 Linux
-are supported. The Worker Nix wrapper supplies util-linux, GNU coreutils and Bash
-on `PATH`, including inside its Nix image. The images provide `/bin/sh`; neither
-contains a PostgreSQL server or baked database/operator credentials.
+are supported. The Management Nix wrapper supplies `inotifywait` for proxy rule
+updates. The Worker wrapper supplies util-linux, GNU coreutils and Bash.
+These tools are on each release's `PATH` inside its Nix image as well. Both
+images provide `/bin/sh` and omit PostgreSQL servers and deployment credentials.
 
 When running a package or image directly, set `RELEASE_COOKIE` to a deployment-specific secret before running either Nix
 package, including `setup` or `migrate`. The immutable Nix store cannot generate
