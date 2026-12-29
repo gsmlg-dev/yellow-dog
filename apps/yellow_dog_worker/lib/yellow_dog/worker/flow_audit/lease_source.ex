@@ -3,13 +3,17 @@ defmodule YellowDog.Worker.FlowAudit.LeaseSource do
   Read-only DHCP input. A plan can select the source but cannot supply its
   path, URL or credentials. Local producers must publish complete snapshots
   atomically. Network reads run outside the collector and share the same
-  all-or-nothing, event-time lease index as the local import.
+  all-or-nothing, event-time lease index as the local import. The native
+  source uses the same Worker's live DHCP projection at snapshot time.
   """
   alias YellowDog.Worker.FlowAudit.{OPNsense, Window}
 
   @filename "flow-audit-leases.json"
   @max_bytes 524_288
   @max_rows 1_024
+
+  def new(%{"lease_source" => "native"}, _),
+    do: %{file: nil, status: :unavailable, native: true, ready_since: nil}
 
   def new(%{"lease_source" => "local"}, dir) when is_binary(dir),
     do: %{file: Path.join(dir, @filename), status: :unavailable, digest: nil}

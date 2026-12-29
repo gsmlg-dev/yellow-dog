@@ -3,6 +3,16 @@ defmodule YellowDog.Management.Access do
   alias YellowDog.Management.{Caller, IntegrationSettings}
   def scopes, do: IntegrationSettings.scopes()
 
+  def authorize_operation(caller, operation) do
+    Enum.reduce_while(YellowDog.Management.Operations.required_scopes(operation), :ok, fn scope,
+                                                                                          _ ->
+      case authorize(caller, scope) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
   def authorize(%Caller{} = caller, scope) do
     config = IntegrationSettings.get()
 

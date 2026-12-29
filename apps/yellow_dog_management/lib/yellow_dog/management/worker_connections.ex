@@ -2,6 +2,7 @@ defmodule YellowDog.Management.WorkerConnections do
   @moduledoc "Worker enrollment credentials and authenticated runtime observations."
   import Ecto.Query
   require Logger
+  alias YellowDog.ConfigSpec
   alias YellowDog.Management.{Audit, Database, Domain, EnrollmentSettings, Repo, Worker}
 
   @report_keys ~w(worker_id capabilities services applied_revision applied_digest apply_error)
@@ -241,7 +242,10 @@ defmodule YellowDog.Management.WorkerConnections do
   defp valid_initial_report?(report) do
     id = report["worker_id"]
 
-    valid_report?(report) && is_binary(id) && match?({:ok, ^id}, Ecto.UUID.cast(id)) &&
+    # Enrollment has no applied plan. Service capabilities become valid only
+    # after a credentialed Worker confirms a published revision and digest.
+    valid_report?(report) && report["capabilities"] == ConfigSpec.capabilities(nil) &&
+      is_binary(id) && match?({:ok, ^id}, Ecto.UUID.cast(id)) &&
       report["services"] == %{} && is_nil(report["applied_revision"]) &&
       is_nil(report["applied_digest"]) && is_nil(report["apply_error"])
   end
@@ -261,7 +265,7 @@ defmodule YellowDog.Management.WorkerConnections do
   defp valid_report?(report) do
     Map.keys(report) -- @report_keys == [] &&
       Enum.all?(@report_keys, &Map.has_key?(report, &1)) &&
-      report["capabilities"] in [["dns"], ["dns", "flow_audit"]] &&
+      is_list(report["capabilities"]) &&
       valid_services?(report["services"]) &&
       report["apply_error"] in [nil | @errors]
   end
@@ -284,6 +288,11 @@ defmodule YellowDog.Management.WorkerConnections do
       Enum.all?(protocols, fn {name, listener} ->
         name in ~w(udp tcp dot doq doh) and valid_listener_observation?(listener)
       end)
+  end
+
+  defp valid_service_observation?(%{"state" => "running", "dhcp" => counters} = observation)
+       when map_size(observation) == 2 and is_map(counters) and map_size(counters) == 3 do
+    Enum.all?(~w(leases offers declined), &(counters[&1] in 0..8192))
   end
 
   defp valid_service_observation?(_), do: false
@@ -331,15 +340,16 @@ defmodule YellowDog.Management.WorkerConnections do
   defp valid_applied?(id, report) do
     case {report["applied_revision"], report["applied_digest"]} do
       {nil, nil} ->
-        report["capabilities"] == ["dns"]
+        report["capabilities"] == ConfigSpec.capabilities(nil) and
+          valid_dhcp?(report["services"], [])
 
       {revision, digest}
       when is_integer(revision) and revision in 1..2_147_483_647 and is_binary(digest) ->
         Regex.match?(@digest, digest) &&
           case Domain.get_target(id, revision) do
             {:ok, %{"digest" => ^digest, "plan" => plan}} ->
-              flow = Enum.find(plan["services"], &(&1["type"] == "flow_audit"))
-              report["capabilities"] == if(flow, do: ["dns", "flow_audit"], else: ["dns"])
+              report["capabilities"] == ConfigSpec.capabilities(plan) and
+                valid_dhcp?(report["services"], plan["services"])
 
             _ ->
               false
@@ -348,6 +358,26 @@ defmodule YellowDog.Management.WorkerConnections do
       _ ->
         false
     end
+  end
+
+  defp valid_dhcp?(reports, services) do
+    dhcp =
+      for %{"type" => type} = service <- services,
+          type in ~w(dhcpv4 dhcpv6),
+          into: %{},
+          do: {service["id"], service["desired_state"]}
+
+    Enum.all?(reports, fn {id, report} ->
+      not Map.has_key?(report, "dhcp") or Map.has_key?(dhcp, id)
+    end) and
+      Enum.all?(dhcp, fn {id, desired} ->
+        case reports[id] do
+          %{"state" => "running", "dhcp" => _} -> desired == "running"
+          %{"state" => "stopped"} = report -> desired == "stopped" and map_size(report) == 1
+          %{"state" => "error"} = report -> map_size(report) == 1
+          _ -> false
+        end
+      end)
   end
 
   defp locked_worker(id) when is_binary(id) and byte_size(id) <= 64,

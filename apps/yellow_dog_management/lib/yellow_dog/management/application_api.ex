@@ -43,7 +43,7 @@ defmodule YellowDog.Management.ApplicationAPI do
 
   defp execute(caller, id, kind, params, logical_key, input_mode \\ :wire) do
     with {:ok, operation} <- Operations.get(id),
-         :ok <- Access.authorize(caller, operation.scope),
+         :ok <- Access.authorize_operation(caller, operation),
          :ok <- correct_kind(operation.kind, kind),
          {:ok, params} <- validate_input(operation.input_schema, params, input_mode) do
       Limits.run(caller, id, fn ->

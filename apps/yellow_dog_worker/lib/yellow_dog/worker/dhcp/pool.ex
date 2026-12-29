@@ -177,8 +177,18 @@ defmodule YellowDog.Worker.Dhcp.Pool do
   defp holds?(entry, key), do: identity(entry.key) == identity(key)
 
   # Option 61 is opaque. Reservations still match the Ethernet address.
-  defp identity({id, mac}) when is_binary(mac) and is_binary(id), do: {:client_id, id}
-  defp identity(key), do: key
+  def identity({id, mac}) when is_binary(mac) and is_binary(id), do: {:client_id, id}
+  def identity(key), do: key
+
+  def client_label({_, mac}) when is_binary(mac) do
+    for(<<octet <- mac>>, do: Base.encode16(<<octet>>, case: :lower)) |> Enum.join(":")
+  end
+
+  def client_label({duid, iaid}),
+    do: Base.encode16(duid, case: :lower) <> "/" <> Integer.to_string(iaid)
+
+  def reserved?(config, key, ip), do: prepare(config).pool.reservations[owner(key)] == ip
+
   defp owner(%{"mac" => mac}), do: mac |> String.replace(":", "") |> Base.decode16!(case: :mixed)
   defp owner(%{"duid" => duid, "iaid" => iaid}), do: {Base.decode16!(duid, case: :mixed), iaid}
   defp owner({_, mac}) when is_binary(mac), do: mac

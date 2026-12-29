@@ -111,7 +111,7 @@ defmodule YellowDog.Management.OpenAPI do
       "operationId" => operation.id,
       "summary" => operation.description,
       "description" =>
-        "Required scope: #{operation.scope}. " <>
+        "Required scope: #{Enum.join(Operations.required_scopes(operation), " and ")}. " <>
           if(operation.kind == :command,
             do:
               "Requires a stable logical request key and all declared concurrency preconditions.",
@@ -124,7 +124,8 @@ defmodule YellowDog.Management.OpenAPI do
           "description" => "Canonical Management result",
           "content" => %{"application/json" => %{"schema" => success_schema(operation)}}
         }),
-      "x-required-scope" => operation.scope
+      "x-required-scope" => operation.scope,
+      "x-required-scopes" => Operations.required_scopes(operation)
     }
 
     if operation.kind == :command do

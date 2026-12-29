@@ -66,6 +66,8 @@ defmodule YellowDog.ManagementUI.Navigation do
        ["server", :server_id, "dns", "acl", :service_id]
      ]},
     {:data, :dns_policy, [["server", :server_id, "dns", "policy"]]},
+    {:data, :dhcpv4_data, [["server", :server_id, "dhcpv4"]]},
+    {:data, :dhcpv6_data, [["server", :server_id, "dhcpv6"]]},
     {:nodes, :workers, [["management", "servers"], ["server"]]},
     {:nodes, :enrollment, [["management", "servers", "enrollment"]]},
     {:nodes, :worker_services,
@@ -175,8 +177,24 @@ defmodule YellowDog.ManagementUI.Navigation do
         "Service data",
         proxy_rules_items() ++
           [
-            planned(:dhcpv4_data, "DHCPv4 data", "ui:server-network"),
-            planned(:dhcpv6_data, "DHCPv6 data", "ui:server-network"),
+            scoped(
+              :dhcpv4_data,
+              "DHCPv4",
+              "ui:server-network",
+              selection,
+              :server,
+              :dhcpv4,
+              "Select a Worker"
+            ),
+            scoped(
+              :dhcpv6_data,
+              "DHCPv6",
+              "ui:server-network",
+              selection,
+              :server,
+              :dhcpv6,
+              "Select a Worker"
+            ),
             planned(:mdns_data, "mDNS data", "ui:wifi")
           ]
       ),

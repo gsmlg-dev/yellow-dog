@@ -11,6 +11,7 @@ defmodule YellowDog.ConfigSpec do
   alias YellowDog.ConfigSpec.Dhcp
 
   @max_toml_bytes 1_048_576
+  @service_types ~w(dns flow_audit dhcpv4 dhcpv6)
   @max_services 64
   @max_resources 256
   @max_records 1_024
@@ -91,21 +92,34 @@ defmodule YellowDog.ConfigSpec do
 
   def normalize_resource(_), do: err([], :invalid_type, "resource must be a map")
 
-  @spec normalize_plan(map()) :: {:ok, map()} | {:error, [error()]}
-  def normalize_plan(plan), do: normalize_plan(plan, ~w(dns flow_audit dhcpv4 dhcpv6))
+  @doc "Executable service types shared by standalone Workers and Management targets."
+  def service_types, do: @service_types
 
-  @doc "Validates a Management target. DHCP is available only through standalone TOML."
+  @doc """
+  Canonical capabilities for a normalized plan. DNS is always available.
+  A configured service is reported even when its desired state is stopped.
+  """
+  @spec capabilities(map() | nil) :: [String.t()]
+  def capabilities(nil), do: ["dns"]
+
+  def capabilities(%{"services" => services}) do
+    types = MapSet.new(services, & &1["type"])
+    Enum.filter(@service_types, &(&1 == "dns" or MapSet.member?(types, &1)))
+  end
+
+  @doc "Managed and standalone plans use the same bounded service contract."
   @spec normalize_managed_plan(map()) :: {:ok, map()} | {:error, [error()]}
-  def normalize_managed_plan(plan), do: normalize_plan(plan, ~w(dns flow_audit))
+  def normalize_managed_plan(plan), do: normalize_plan(plan)
 
-  defp normalize_plan(plan, types) when is_map(plan) do
+  @spec normalize_plan(map()) :: {:ok, map()} | {:error, [error()]}
+  def normalize_plan(plan) when is_map(plan) do
     with :ok <- shape(plan, ~w(schema_version worker_id revision services resources), [], []),
          :ok <- equal(plan["schema_version"], 1, ["schema_version"]),
          {:ok, worker_id} <- identity(plan["worker_id"], ["worker_id"]),
          {:ok, revision} <- positive(plan["revision"], ["revision"]),
          {:ok, services} <- bounded_list(plan["services"], @max_services, ["services"]),
          {:ok, resources} <- bounded_list(plan["resources"], @max_resources, ["resources"]),
-         {:ok, services} <- map_indexed(services, &service(&1, &2, types), ["services"]),
+         {:ok, services} <- map_indexed(services, &service/2, ["services"]),
          {:ok, resources} <- map_indexed(resources, &normalize_resource/1, ["resources"]),
          :ok <- unique(services, "id", ["services"]),
          :ok <- unique(resources, "id", ["resources"]),
@@ -129,7 +143,7 @@ defmodule YellowDog.ConfigSpec do
     end
   end
 
-  defp normalize_plan(_, _), do: err([], :invalid_type, "plan must be a map")
+  def normalize_plan(_), do: err([], :invalid_type, "plan must be a map")
 
   @doc "Returns a semantic target digest; plan revision is intentionally excluded."
   @spec plan_digest(map()) :: {:ok, String.t()} | {:error, [error()]}
@@ -237,10 +251,10 @@ defmodule YellowDog.ConfigSpec do
     {added, Enum.reverse(replaced), removed, Enum.reverse(lifecycle)}
   end
 
-  defp service(service, path, types) when is_map(service) do
+  defp service(service, path) when is_map(service) do
     with :ok <- shape(service, ~w(id type desired_state config resources), [], path),
          {:ok, id} <- identity(service["id"], path ++ ["id"]),
-         :ok <- member(service["type"], types, path ++ ["type"]),
+         :ok <- member(service["type"], @service_types, path ++ ["type"]),
          :ok <- member(service["desired_state"], ~w(running stopped), path ++ ["desired_state"]),
          {:ok, config} <- service_config(service["type"], service["config"], path ++ ["config"]),
          :ok <- service_resources(service, path ++ ["resources"]),
@@ -258,7 +272,7 @@ defmodule YellowDog.ConfigSpec do
     end
   end
 
-  defp service(_, path, _), do: err(path, :invalid_type, "service must be a map")
+  defp service(_, path), do: err(path, :invalid_type, "service must be a map")
 
   defp service_resources(%{"type" => type, "resources" => refs}, path)
        when type != "dns" and refs != [],
@@ -299,7 +313,11 @@ defmodule YellowDog.ConfigSpec do
 
   defp audit_options(config, path) do
     with :ok <-
-           member(config["lease_source"], ~w(disabled local opnsense), path ++ ["lease_source"]),
+           member(
+             config["lease_source"],
+             ~w(disabled local opnsense native),
+             path ++ ["lease_source"]
+           ),
          {:ok, _} <- integer(config["history_days"], 0, 30, path ++ ["history_days"]),
          :ok <-
            member(config["response_mode"], ~w(disabled dns alias both), path ++ ["response_mode"]),

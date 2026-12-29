@@ -458,6 +458,42 @@ for the `config.logging` fields and limits. After publishing, compare the
 Worker's reported revision and digest with the confirmed target. Only the
 Worker emits DNS events.
 
+### Native DHCP
+
+Upgrade Management and the Worker together. Configure an HTTPS Management URL
+for remote Workers. Use an isolated link for initial acceptance and check that
+no other DHCP server is active on that link before enabling a family.
+
+1. Open **Services → DHCPv4** or **DHCPv6** for the Worker. Each family is
+   optional and has one directly attached pool. Start with a stopped service.
+2. Set the interface, server address, subnet, range, exclusions, DNS servers,
+   lifetimes and reservations. Use MAC for IPv4 and DUID plus IAID for IPv6.
+   See the [Worker limits and examples](../yellow_dog_worker/README.md#native-dhcp).
+3. Save the draft, select the desired state, preview the complete target and
+   publish it. Check the applied revision, digest, service state, lease count,
+   outstanding offers and declined addresses. Saving a draft alone leaves the
+   current Worker unchanged.
+4. Inspect or refresh the current lease page. A stopped, offline, stale or
+   unresponsive Worker cannot supply live rows. An empty successful page has
+   a separate meaning. There are no remote lease mutation operations.
+
+The lease panel and the `dhcp_leases` HTTP/MCP query require both `config:read`
+and `audit:read`. The HTTP path is `GET /api/v1/workers/{worker_id}/dhcp/{type}/leases`
+with type `dhcpv4` or `dhcpv6`. Optional parameters are `page` (from 1),
+`limit` (1–100, default 50) and `q` (IP or client substring, up to 128 bytes).
+A `ready` response contains a page with the matching total and live rows sorted
+by address. Each row includes the IP, MAC or DUID/IAID, reservation flag and
+Unix expiry in seconds. A request times out after three seconds. Pages are
+independent snapshots, so the total may change between reads.
+
+Treat displayed client identifiers, configured reservations and exports as
+private. Keep HTTP query strings out of proxy logs. Only counters and state
+go into routine Worker reports. Management does not persist live lease rows.
+Pool and reservation configuration is part of the versioned plan. Rolling
+back a plan does not rewind the Worker's lease files.
+
+### Flow Audit
+
 **Services → Flow Audit** opens `/server/:server_id/flow-audit` for users with
 `config:read` and `audit:read`. The optional collector defaults to stopped.
 Save the [Worker settings](../yellow_dog_worker/README.md#flow-audit), select
@@ -471,7 +507,7 @@ targets on connected Workers qualify. Static labels remain configuration data.
 
 The v2 snapshot shows up to 32 device/peer pairs and 24 current alerts. Each
 row distinguishes a static label, a temporary DHCP device ID or an IP address.
-For lease matching, select the local Worker file or
+For lease matching, select native DHCP on the same Worker, the local Worker file or
 [OPNsense Kea synchronization](../yellow_dog_worker/README.md#opnsense-kea-synchronization).
 Provision the selected source on the Worker. Management receives temporary
 device IDs and has no access to the gateway credentials or raw lease files.

@@ -1,5 +1,7 @@
 defmodule YellowDog.Management.OperationSchemas do
   @moduledoc false
+  alias YellowDog.ConfigSpec
+
   def string(max \\ 256), do: %{"type" => "string", "maxLength" => max}
   def text(max \\ 256), do: Map.put(string(max), "minLength", 1)
 
@@ -40,18 +42,19 @@ defmodule YellowDog.Management.OperationSchemas do
     do: %{
       "name" => text(128),
       "profile_name" => identity(),
-      "expected_capabilities" => Map.put(array(enum(~w(dns flow_audit)), 16), "uniqueItems", true)
+      "expected_capabilities" =>
+        Map.put(array(enum(ConfigSpec.service_types()), 16), "uniqueItems", true)
     }
 
   def service_fields,
     do: %{
       "instance_id" => identity(),
-      "type" => enum(~w(dns flow_audit)),
+      "type" => enum(ConfigSpec.service_types()),
       "desired_state" => enum(~w(running stopped)),
-      "config" => service_config(dns_config())
+      "config" => service_config(dns_config(), false)
     }
 
-  defp service_config(dns) do
+  defp service_config(dns, normalized?) do
     flow =
       object(
         %{
@@ -59,7 +62,7 @@ defmodule YellowDog.Management.OperationSchemas do
           "port" => integer(1, 65_535),
           "exporter" => text(45),
           "networks" => Map.put(array(text(49), 128), "minItems", 1),
-          "lease_source" => enum(~w(disabled local opnsense)),
+          "lease_source" => enum(~w(disabled local opnsense native)),
           "history_days" => integer(0, 30),
           "response_mode" => enum(~w(disabled dns alias both)),
           "exclude_peers" => array(text(49), 128),
@@ -77,7 +80,60 @@ defmodule YellowDog.Management.OperationSchemas do
         ~w(listen_address port exporter networks)
       )
 
-    Map.update!(dns, "oneOf", &(&1 ++ [flow]))
+    Map.update!(
+      dns,
+      "oneOf",
+      &(&1 ++ [flow, dhcp_config(:v4, normalized?), dhcp_config(:v6, normalized?)])
+    )
+  end
+
+  # Keep the wire schema closed. ConfigSpec checks subnet membership, address
+  # ownership, MAC/DUID uniqueness and collisions across the complete plan.
+  defp dhcp_config(family, normalized?) do
+    address = if family == :v4, do: ipv4(), else: Map.put(text(45), "pattern", "^[0-9A-Fa-f:.]+$")
+    required = ~w(interface server_id subnet range_start range_end lease_time dns_servers)
+
+    props = %{
+      "interface" => Map.put(text(15), "pattern", "^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$"),
+      "server_id" => address,
+      "listen_address" => address,
+      "port" => integer(1, 65_535),
+      "client_port" => integer(1, 65_535),
+      "subnet" => text(49),
+      "range_start" => address,
+      "range_end" => address,
+      "lease_time" => integer(60, 31_536_000),
+      "dns_servers" => Map.merge(array(address, 4), %{"minItems" => 1, "uniqueItems" => true}),
+      "excluded" => Map.put(array(address, 4096), "uniqueItems", true),
+      "reservations" => array(reservation(family, address), 4096)
+    }
+
+    required = if normalized?, do: Map.keys(props), else: required
+
+    case family do
+      :v4 ->
+        object(Map.put(props, "router", address), required)
+
+      :v6 ->
+        object(Map.put(props, "preferred_lifetime", integer(1, 31_536_000)), [
+          "preferred_lifetime" | required
+        ])
+    end
+  end
+
+  defp reservation(:v4, address) do
+    object(%{
+      "mac" => Map.put(text(17), "pattern", "^[0-9A-Fa-f][02468aAcCeE](:[0-9A-Fa-f]{2}){5}$"),
+      "ip" => address
+    })
+  end
+
+  defp reservation(:v6, address) do
+    object(%{
+      "duid" => Map.put(text(260), "pattern", "^([0-9A-Fa-f]{2}){3,130}$"),
+      "iaid" => integer(0, 0xFFFFFFFF),
+      "ip" => address
+    })
   end
 
   # Service input and stored config: the policy keys are optional and default in the WorkerPlan.
@@ -159,7 +215,7 @@ defmodule YellowDog.Management.OperationSchemas do
   end
 
   defp dns_logging(normalized?) do
-    categories = YellowDog.ConfigSpec.dns_logging_defaults()["categories"]
+    categories = ConfigSpec.dns_logging_defaults()["categories"]
     sample_ppm = integer(0, 1_000_000)
 
     diagnostics =
@@ -528,9 +584,9 @@ defmodule YellowDog.Management.OperationSchemas do
     service =
       object(%{
         "id" => identity(),
-        "type" => enum(~w(dns flow_audit)),
+        "type" => enum(ConfigSpec.service_types()),
         "desired_state" => enum(~w(running stopped)),
-        "config" => service_config(plan_dns_config()),
+        "config" => service_config(plan_dns_config(), true),
         "resources" => array(identity(), 256)
       })
 
@@ -538,7 +594,7 @@ defmodule YellowDog.Management.OperationSchemas do
       "schema_version" => %{"const" => 1},
       "worker_id" => identity(),
       "revision" => revision(),
-      "services" => array(service, 2),
+      "services" => array(service, length(ConfigSpec.service_types())),
       "resources" => array(resource, 256)
     })
   end

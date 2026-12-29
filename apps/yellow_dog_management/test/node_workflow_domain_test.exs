@@ -3,7 +3,8 @@ defmodule YellowDog.Management.NodeWorkflowDomainTest do
   import Plug.Test
   import Plug.Conn
 
-  alias YellowDog.Management.{Audit, ConfigCompiler, Domain, Repo, Web}
+  alias YellowDog.ConfigSpec
+  alias YellowDog.Management.{ApplicationAPI, Audit, Auth, ConfigCompiler, Domain, Repo, Web}
   alias YellowDog.Management.DomainFixtures, as: Fixtures
 
   setup do
@@ -11,47 +12,159 @@ defmodule YellowDog.Management.NodeWorkflowDomainTest do
     :ok
   end
 
-  test "valid standalone DHCP services cannot be published through Management" do
-    worker = worker("local-dhcp")
+  test "the API publishes and exports both DHCP families alongside DNS and native Flow Audit" do
+    {:ok, caller} = Auth.authenticate(conn(:get, "/"), :http)
+    capabilities = ~w(dns flow_audit dhcpv4 dhcpv6)
+    worker = worker("dual-stack")
+    id = worker["id"]
+    scope = %{"worker_id" => id}
 
-    for {type, config} <- [
-          {"dhcpv4",
-           %{
-             "interface" => "eth0",
-             "server_id" => "192.0.2.2",
-             "subnet" => "192.0.2.0/24",
-             "range_start" => "192.0.2.10",
-             "range_end" => "192.0.2.20",
-             "dns_servers" => ["192.0.2.2"],
-             "lease_time" => 3600
-           }},
-          {"dhcpv6",
-           %{
-             "interface" => "eth0",
-             "server_id" => "2001:db8::2",
-             "subnet" => "2001:db8::/64",
-             "range_start" => "2001:db8::10",
-             "range_end" => "2001:db8::20",
-             "dns_servers" => ["2001:db8::2"],
-             "lease_time" => 3600,
-             "preferred_lifetime" => 1800
-           }}
+    assert {:ok, updated} =
+             ApplicationAPI.command(
+               caller,
+               "worker_update",
+               %{
+                 "id" => id,
+                 "expected_revision" => worker["revision"],
+                 "expected_capabilities" => capabilities
+               },
+               Ecto.UUID.generate()
+             )
+
+    assert updated["expected_capabilities"] == capabilities
+
+    dns = mutate("create_service", service_params(updated))
+
+    flow_params =
+      Fixtures.flow_audit(id, dns["worker_revision"])
+      |> put_in(["config", "lease_source"], "native")
+
+    assert {:ok, flow} =
+             ApplicationAPI.command(caller, "service_create", flow_params, Ecto.UUID.generate())
+
+    [v4, v6] = dhcp_services()
+    attrs = dhcp_params(id, flow["worker_revision"], v4)
+
+    assert {:ok, lan4} =
+             ApplicationAPI.command(caller, "service_create", attrs, Ecto.UUID.generate())
+
+    attrs = dhcp_params(id, lan4["worker_revision"], v6)
+
+    assert {:ok, _} =
+             ApplicationAPI.command(caller, "service_create", attrs, Ecto.UUID.generate())
+
+    assert Domain.list_worker_target_history(id) == []
+    assert {:ok, preview} = ApplicationAPI.query(caller, "worker_target_preview", scope)
+    assert ConfigSpec.capabilities(preview["plan"]) == capabilities
+    assert [_, _, ^v4, ^v6] = preview["plan"]["services"]
+
+    assert {:ok, target} =
+             ApplicationAPI.command(
+               caller,
+               "worker_target_publish",
+               Map.put(scope, "expected_revision", preview["worker_revision"]),
+               Ecto.UUID.generate()
+             )
+
+    assert target["plan"] == preview["plan"]
+
+    assert {:ok, exported} =
+             ApplicationAPI.query(
+               caller,
+               "worker_target_export",
+               Map.put(scope, "revision", target["revision"])
+             )
+
+    assert exported["digest"] == target["digest"]
+    assert ConfigSpec.decode(exported["toml"]) == {:ok, target["plan"]}
+  end
+
+  test "DHCP start and stop use the confirmed pools without publishing a sibling's draft" do
+    worker = worker("dhcp-state")
+    id = worker["id"]
+    [v4, v6] = dhcp_services()
+    lan4 = mutate("create_service", dhcp_params(id, worker["revision"], v4))
+    lan6 = mutate("create_service", dhcp_params(id, lan4["worker_revision"], v6))
+
+    first =
+      mutate("confirm_target", %{
+        "worker_id" => id,
+        "expected_revision" => lan6["worker_revision"]
+      })
+
+    assert {:ok, exported} = ConfigCompiler.export_target(id)
+
+    edited = put_in(v6, ["config", "preferred_lifetime"], 900)
+
+    update =
+      dhcp_params(id, first["worker_revision"], edited) |> Map.put("service_id", lan6["id"])
+
+    {:ok, caller} = Auth.authenticate(conn(:get, "/"), :http)
+
+    assert {:ok, draft} =
+             ApplicationAPI.command(caller, "service_update", update, Ecto.UUID.generate())
+
+    state = %{
+      "worker_id" => id,
+      "service_id" => lan4["id"],
+      "expected_revision" => draft["worker_revision"],
+      "desired_state" => "stopped"
+    }
+
+    stopped = mutate("set_service_run_state", state)
+    assert stopped["plan"]["services"] == [%{v4 | "desired_state" => "stopped"}, v6]
+
+    restarted =
+      mutate("set_service_run_state", %{
+        state
+        | "expected_revision" => stopped["worker_revision"],
+          "desired_state" => "running"
+      })
+
+    assert restarted["digest"] == first["digest"]
+
+    target =
+      mutate("confirm_target", %{
+        "worker_id" => id,
+        "expected_revision" => restarted["worker_revision"]
+      })
+
+    assert target["plan"]["services"] == [v4, edited]
+    refute target["digest"] == first["digest"]
+    assert {:ok, ^exported} = ConfigCompiler.export_target(id, first["revision"])
+  end
+
+  test "malformed DHCP, duplicate family and conflicting listeners roll back the entire draft" do
+    worker = worker("dhcp-validation")
+    id = worker["id"]
+    [v4, v6] = dhcp_services()
+    dns = mutate("create_service", service_params(worker))
+    params = dhcp_params(id, dns["worker_revision"], v4)
+
+    for invalid <- [
+          put_in(params, ["config", "port"], 5300),
+          put_in(params, ["config", "reservations"], v6["config"]["reservations"]),
+          put_in(params, ["config", "range_end"], "192.168.2.1")
         ] do
-      params = %{
-        service_params(worker)
-        | "instance_id" => type,
-          "type" => type,
-          "config" => config
-      }
-
       assert {:error, %{code: "invalid_config"}} =
-               Domain.mutate("create_service", params, "operator", Ecto.UUID.generate())
-
-      assert command("create_service", params, Ecto.UUID.generate()).status == 422
+               Domain.mutate("create_service", invalid, "operator", Ecto.UUID.generate())
     end
 
-    assert {:ok, %{"plan" => %{"services" => []}}} = Domain.preview_target(worker["id"])
-    assert Domain.list_worker_target_history(worker["id"]) == []
+    lan4 = mutate("create_service", params)
+
+    duplicate = %{
+      params
+      | "expected_revision" => lan4["worker_revision"],
+        "instance_id" => "second"
+    }
+
+    assert {:error, %{code: "conflict"}} =
+             Domain.mutate("create_service", duplicate, "operator", Ecto.UUID.generate())
+
+    assert {:ok, preview} = Domain.preview_target(id)
+    assert preview["worker_revision"] == lan4["worker_revision"]
+    assert [_, ^v4] = preview["plan"]["services"]
+    assert Domain.list_worker_target_history(id) == []
   end
 
   test "create and scoped update preserve separate intent, identity, receipts and stopped references" do
@@ -339,6 +452,23 @@ defmodule YellowDog.Management.NodeWorkflowDomainTest do
                "operator",
                Ecto.UUID.generate()
              )
+  end
+
+  defp dhcp_services do
+    path = Path.expand("../../yellow_dog_config_spec/test/fixtures/standalone_dhcp.toml", __DIR__)
+    {:ok, plan} = path |> File.read!() |> ConfigSpec.decode()
+    plan["services"]
+  end
+
+  defp dhcp_params(id, revision, service) do
+    %{
+      "worker_id" => id,
+      "expected_revision" => revision,
+      "instance_id" => service["id"],
+      "type" => service["type"],
+      "desired_state" => service["desired_state"],
+      "config" => Map.drop(service["config"], ~w(listen_address port client_port))
+    }
   end
 
   defp worker(id), do: mutate("create_worker", %{"id" => id, "name" => id})

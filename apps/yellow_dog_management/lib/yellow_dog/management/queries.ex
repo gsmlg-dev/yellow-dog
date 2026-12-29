@@ -7,6 +7,7 @@ defmodule YellowDog.Management.Queries do
     Audit,
     ConfigCompiler,
     Database,
+    DhcpLeases,
     DnsAcl,
     DnsAcls,
     DnsView,
@@ -28,6 +29,23 @@ defmodule YellowDog.Management.Queries do
   @service_fields ~w(id worker_id instance_id type desired_state config)a
   @version_fields ~w(id zone_id version source_revision digest)a
   @task_fields ~w(key label enabled cron revision)a
+
+  # Do not hold a database connection while waiting for a live Worker.
+  def run("dhcp_leases", %{"worker_id" => id, "type" => type} = params) do
+    case DhcpLeases.fetch(id, type, Map.drop(params, ~w(worker_id type))) do
+      {:ok, page} ->
+        {:ok, %{"status" => "ready", "page" => page}}
+
+      {:error, :invalid_query} ->
+        {:error, %{code: "invalid_request", message: "Invalid lease query"}}
+
+      {:error, reason} when is_atom(reason) ->
+        {:ok, %{"status" => Atom.to_string(reason), "page" => nil}}
+
+      error ->
+        error
+    end
+  end
 
   def run(id, params) do
     case Database.read(fn -> dispatch(id, params) end) do

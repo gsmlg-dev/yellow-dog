@@ -98,6 +98,84 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert options[:tls][:keyfile] == String.to_charlist(Path.join(ctx.tmp_dir, "client.key"))
   end
 
+  test "DHCP reports counters and only returns a page to the current channel and revision", ctx do
+    manager = manager(ctx.tmp_dir)
+    conn = connection(manager)
+    {channel, _, _} = join!()
+
+    {:ok, base} =
+      ConfigSpec.decode(
+        File.read!("../yellow_dog_config_spec/test/fixtures/standalone_dhcp.toml")
+      )
+
+    {port, client_port} = FakeDnsServer.available_ports({127, 0, 0, 1})
+
+    service =
+      update_in(
+        hd(base["services"]),
+        ["config"],
+        &Map.merge(&1, %{
+          "interface" => "lo",
+          "listen_address" => "127.0.0.1",
+          "server_id" => "127.0.0.1",
+          "client_port" => client_port,
+          "port" => port
+        })
+      )
+
+    plan = Map.put(empty_plan(1), "services", [service])
+    {:ok, normalized} = ConfigSpec.normalize_plan(plan)
+    deliver(conn, channel, target(normalized))
+    assert_receive {:pushed, ^channel, "report", report}, 3_000
+    assert report["capabilities"] == ["dns", "dhcpv4"]
+
+    assert report["services"] == %{
+             "lan4" => %{
+               "state" => "running",
+               "dhcp" => %{"leases" => 0, "declined" => 0, "offers" => 0}
+             }
+           }
+
+    scope = %{
+      "type" => "dhcpv4",
+      "worker_id" => "edge-01",
+      "revision" => 1,
+      "service_id" => "lan4"
+    }
+
+    request = %{"request_id" => String.duplicate("a", 36), "options" => %{}, "scope" => scope}
+    send(conn, {@tag_message, self(), "dhcp_lease_query", request})
+    refute_receive {:pushed, _, "dhcp_lease_page", _}, 50
+    send(conn, {@tag_message, channel, "dhcp_lease_query", request})
+
+    assert_receive {:pushed, ^channel, "dhcp_lease_page",
+                    %{"page" => %{"total" => 0, "leases" => []}}},
+                   1_000
+
+    send(
+      conn,
+      {@tag_message, channel, "dhcp_lease_query", put_in(request, ["scope", "revision"], 2)}
+    )
+
+    assert_receive {:pushed, ^channel, "dhcp_lease_page", %{"error" => "stale"}}, 1_000
+  end
+
+  test "a non-loopback plain socket cannot activate DHCP or retrieve leases", ctx do
+    manager = manager(ctx.tmp_dir)
+    conn = connection(manager, management_url: "http://management.example")
+    {channel, _, _} = join!()
+    fixture = "../yellow_dog_config_spec/test/fixtures/standalone_dhcp.toml"
+    {:ok, base} = ConfigSpec.decode(File.read!(fixture))
+    plan = put_in(base, ["services", Access.all(), "desired_state"], "stopped")
+    deliver(conn, channel, target(%{plan | "worker_id" => "edge-01"}))
+
+    assert_receive {:pushed, ^channel, "report", %{"apply_error" => "invalid_target"}}, 3_000
+    assert ServiceManager.status(manager).desired == nil
+    request = %{"request_id" => String.duplicate("a", 36), "options" => %{}, "scope" => %{}}
+    send(conn, {@tag_message, channel, "dhcp_lease_query", request})
+    refute_receive {:pushed, _, "dhcp_lease_page", _}
+  end
+
   test "a pushed target applies DNS and immediately reports the applied revision", ctx do
     manager = manager(ctx.tmp_dir)
     conn = connection(manager)

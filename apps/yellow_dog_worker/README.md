@@ -9,7 +9,7 @@ WorkerPlans through `YellowDog.Worker.submit_plan/2`, the same path as local rel
 
 Worker owns network-service execution, including Netboot and Identity. Management
 authors service configuration but does not run provisioning or identity/trust
-services. The Worker executes DNS, optional Flow Audit and, in local TOML mode,
+services. The Worker executes DNS, optional Flow Audit and
 optional DHCPv4 and DHCPv6.
 
 ## Build and run
@@ -179,10 +179,13 @@ recomputed. No configuration string is converted to an executable module or atom
 
 ### Native DHCP
 
-A standalone Linux Worker can run one `dhcpv4` and one `dhcpv6` service, independently
-or together with DNS and Flow Audit. Both are off when omitted. Management
-publication and managed Workers reject these types, including during recovery.
-There is no automatic DNS registration or Flow Audit lease import from this store.
+A Linux Worker can run one `dhcpv4` and one `dhcpv6` service, independently
+or together with DNS and Flow Audit. Both are off when omitted. Use local TOML or a
+[confirmed Management target](../yellow_dog_management/README.md#native-dhcp).
+Use HTTPS for remote Management. The Worker accepts DHCP targets and answers
+live lease queries only over WSS or the numeric loopback addresses `127.0.0.1`
+and `::1`. A disconnected Worker keeps running the committed plan and recovers
+its private leases on restart. No dynamic DNS records are created.
 
 Start with the [loopback plan](examples/dhcp-loopback.toml) using a private test
 data directory. It only accepts packets from the specified client ports and sends
@@ -322,8 +325,23 @@ redaction and sampling are independent of this explicitly enabled feature.
 
 #### DHCP identities
 
+The default `lease_source` is `disabled`. Select `native` to correlate flows
+with confirmed leases owned by this Worker. No lease export file is required.
+Each DHCP runtime generates its own temporary `dhcp-…` labels. IPv4 uses
+the allocation identity and IPv6 uses DUID and IAID. Labels rotate on runtime
+replacement. They do not link the same client across protocols. The in-memory
+index uses event timestamps to distinguish address reuse. It retains up to eight
+intervals per address, pruning old intervals on subsequent writes. A restart
+begins a new observation interval, even for a restored lease.
+
+Sampled DNS query and response diagnostics can include `dhcp_client` when
+`reveal_clients` is explicitly enabled in a live diagnostic window. This
+lookup is independent of the Flow Audit source. Neither feature copies raw
+lease identifiers into the DNS log or Flow Audit. Static device labels configured
+by the operator still take precedence for Flow Audit.
+
 Set `lease_source` to `local` to read `flow-audit-leases.json` in the private
-Worker `data_dir` at startup and every 15 seconds. The default is `disabled`.
+Worker `data_dir` at startup and every 15 seconds.
 Use a trusted producer to atomically rename a full snapshot into place. Give
 only the Worker and producer access to the file. This mode is file-only.
 The Worker leaves the input in place on shutdown.

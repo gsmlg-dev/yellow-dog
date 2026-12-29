@@ -6,6 +6,10 @@ defmodule YellowDog.Worker do
   def status(server \\ ServiceManager), do: ServiceManager.status(server)
   def check(server \\ ServiceManager), do: ServiceManager.check(server)
 
+  @doc "Read one page of confirmed DHCP leases from a running local service."
+  def dhcp_leases(type, opts \\ %{}, server \\ ServiceManager),
+    do: YellowDog.Worker.Dhcp.Leases.fetch(server, type, opts)
+
   @doc "Bounded, in-memory flow summary for the active local audit service."
   def flow_audit(server \\ ServiceManager) do
     with {:ok, pid, _} <- audit_binding(server) do

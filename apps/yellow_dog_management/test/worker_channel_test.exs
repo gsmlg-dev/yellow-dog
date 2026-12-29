@@ -9,6 +9,7 @@ defmodule YellowDog.ManagementUI.WorkerChannelTest do
   import ExUnit.CaptureLog
 
   alias YellowDog.Management.{
+    DhcpLeases,
     DnsCertificates,
     Domain,
     DomainFixtures,
@@ -81,6 +82,94 @@ defmodule YellowDog.ManagementUI.WorkerChannelTest do
              join_worker(id, first["token"], Map.put(report(id), "capabilities", ["dhcpv4"]))
 
     assert Repo.get!(Worker, id).last_seen_at == nil
+  end
+
+  test "lease reads correlate one live page and reject forged observations, stale targets and replays" do
+    {:ok, result} = WorkerConnections.create("DHCP")
+    id = result["worker"]["id"]
+
+    {:ok, plan} =
+      YellowDog.ConfigSpec.decode(
+        File.read!("../yellow_dog_config_spec/test/fixtures/standalone_dhcp.toml")
+      )
+
+    [v4, v6] = plan["services"]
+
+    for {service, revision} <- [{v4, 1}, {v6, 2}] do
+      mutate("create_service", %{
+        "worker_id" => id,
+        "expected_revision" => revision,
+        "instance_id" => service["id"],
+        "type" => service["type"],
+        "desired_state" => "running",
+        "config" => service["config"]
+      })
+    end
+
+    target = mutate("confirm_target", %{"worker_id" => id, "expected_revision" => 3})
+    observed = %{"state" => "running", "dhcp" => %{"leases" => 1, "offers" => 0, "declined" => 0}}
+
+    report =
+      Map.merge(report(id), %{
+        "capabilities" => ~w(dns dhcpv4 dhcpv6),
+        "services" => %{"lan4" => observed, "lan6" => observed},
+        "applied_revision" => target["revision"],
+        "applied_digest" => target["digest"]
+      })
+
+    for bad <- [
+          put_in(report, ["services", "lan4", "dhcp", "client"], "ignored"),
+          put_in(report, ["services", "lan4", "dhcp", "offers"], -1),
+          put_in(report, ["services", "dns"], observed),
+          Map.put(report, "capabilities", ["dns", "dhcpv6"])
+        ] do
+      assert {:error, %{code: "invalid_report"}} = WorkerConnections.connect(result["token"], bad)
+    end
+
+    assert {:ok, _, socket} = join_worker(id, result["token"], report)
+    assert_push "target", %{"target" => %{}}
+    query = fn -> Task.async(fn -> DhcpLeases.fetch(id, "dhcpv4", %{"limit" => 1}) end) end
+    first = query.()
+    assert_push "dhcp_lease_query", %{"request_id" => ref, "scope" => scope}, 1_000
+
+    row = %{
+      "ip" => "192.168.1.102",
+      "client" => "02:03:04:05:06:07",
+      "expires_at" => System.system_time(:second) + 120,
+      "reserved" => false
+    }
+
+    page = Map.merge(scope, %{"page" => 1, "limit" => 1, "total" => 1, "leases" => [row]})
+    reply = %{"request_id" => ref, "page" => page}
+    push(socket, "dhcp_lease_page", reply)
+    assert {:ok, ^page} = Task.await(first)
+    replay = push(socket, "dhcp_lease_page", reply)
+    assert_reply replay, :error, %{"code" => "unknown_request"}
+    refute inspect(Repo.get!(Worker, id).reported_services) =~ row["client"]
+    refute inspect(:sys.get_state(socket.channel_pid)) =~ row["client"]
+
+    for invalid <- [
+          Map.put(page, "revision", 0),
+          Map.put(page, "service_id", "lan6"),
+          Map.put(page, "worker_id", Ecto.UUID.generate()),
+          Map.put(page, "leases", [Map.put(row, "client", "malformed")]),
+          Map.put(page, "leases", [Map.put(row, "ip", "fd00:1::1")]),
+          Map.put(page, "leases", [Map.put(row, "extra", "hidden")])
+        ] do
+      task = query.()
+      assert_push "dhcp_lease_query", %{"request_id" => request_id}, 1_000
+      push(socket, "dhcp_lease_page", %{"request_id" => request_id, "page" => invalid})
+      assert {:error, :unavailable} = Task.await(task)
+    end
+
+    pending = query.()
+    assert_push "dhcp_lease_query", %{"request_id" => last}, 1_000
+    {:ok, worker} = Domain.get_worker(id)
+    mutate("put_service", DomainFixtures.service(id, worker["revision"]))
+    mutate("confirm_target", %{"worker_id" => id, "expected_revision" => worker["revision"] + 1})
+    push(socket, "dhcp_lease_page", %{"request_id" => last, "page" => page})
+    assert {:error, :stale} = Task.await(pending)
+    assert {:error, :stale} = DhcpLeases.fetch(id, "dhcpv4")
   end
 
   test "the credential never appears in socket or channel state" do

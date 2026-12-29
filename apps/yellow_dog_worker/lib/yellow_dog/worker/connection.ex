@@ -10,6 +10,7 @@ defmodule YellowDog.Worker.Connection do
   """
   use GenServer
   alias YellowDog.ConfigSpec
+  alias YellowDog.ConfigSpec.LeasePage
   alias YellowDog.Worker.{FlowAudit, ServiceManager}
 
   @connect_timeout 10_000
@@ -92,14 +93,26 @@ defmodule YellowDog.Worker.Connection do
     do: {:noreply, state |> push_report() |> schedule_report()}
 
   def handle_info(
+        {__MODULE__.Channel, pid, "dhcp_lease_query",
+         %{"request_id" => id, "scope" => scope, "options" => options} = request},
+        %{channel: {pid, _}} = state
+      )
+      when is_binary(id) and byte_size(id) == 36 and is_map(scope) and map_size(request) == 3 do
+    if private_transport?(state) do
+      response = lease_response(state, scope, options)
+      safe(fn -> state.impl.push(pid, "dhcp_lease_page", Map.put(response, "request_id", id)) end)
+    end
+
+    {:noreply, state}
+  end
+
+  def handle_info(
         {__MODULE__.Channel, pid, "flow_policies", payload},
         %{channel: {pid, _}} = state
       ) do
     # Plain WebSocket is only suitable for local loopback tests. Remote
     # policy delivery requires a verified TLS connection.
-    uri = URI.parse(state.socket_options[:url])
-
-    if uri.scheme == "wss" or uri.host in ["127.0.0.1", "::1"] do
+    if private_transport?(state) do
       safe(fn -> ServiceManager.sync_policies(state.manager, payload, pid) end)
     end
 
@@ -147,8 +160,9 @@ defmodule YellowDog.Worker.Connection do
     status = Map.put(status, :state, "[redacted Worker connection]")
 
     case status do
-      %{message: {__MODULE__.Channel, _pid, "dns_certificates", _payload}} ->
-        Map.put(status, :message, "[redacted DNS certificates]")
+      %{message: {__MODULE__.Channel, _pid, event, _payload}}
+      when event in ~w(dns_certificates dhcp_lease_query target) ->
+        Map.put(status, :message, "[redacted Worker payload]")
 
       _ ->
         status
@@ -390,7 +404,7 @@ defmodule YellowDog.Worker.Connection do
 
     %{
       "worker_id" => state.worker_id,
-      "capabilities" => if(audit_service(plan), do: ["dns", "flow_audit"], else: ["dns"]),
+      "capabilities" => ConfigSpec.capabilities(plan),
       "services" =>
         Map.new(status.services, fn {id, service} ->
           observed =
@@ -400,12 +414,48 @@ defmodule YellowDog.Worker.Connection do
               true -> "running"
             end
 
-          {id, service_report(observed, get_in(service, [:active, :protocols]))}
+          {id, runtime_report(observed, service)}
         end),
       "applied_revision" => if(plan, do: plan["revision"]),
       "applied_digest" => digest,
       "apply_error" => state.apply_error || state.certificate_error
     }
+  end
+
+  defp runtime_report("running", %{
+         applied: %{"type" => type},
+         active: %{leases: count, offers: offers, declined: declined}
+       })
+       when type in ~w(dhcpv4 dhcpv6) do
+    %{
+      "state" => "running",
+      "dhcp" => %{"leases" => count, "offers" => offers, "declined" => declined}
+    }
+  end
+
+  defp runtime_report(state, service),
+    do: service_report(state, get_in(service, [:active, :protocols]))
+
+  defp private_transport?(state) do
+    uri = URI.parse(state.socket_options[:url])
+    uri.scheme == "wss" or uri.host in ["127.0.0.1", "::1"]
+  end
+
+  defp lease_response(state, scope, opts) do
+    with nil <- state.apply_error || state.certificate_error,
+         %{"worker_id" => id, "type" => type, "revision" => _, "service_id" => _}
+         when id == state.worker_id and map_size(scope) == 4 <- scope,
+         {:ok, options} <- LeasePage.options(opts),
+         {:ok, page} <- YellowDog.Worker.dhcp_leases(type, options, state.manager),
+         true <- LeasePage.valid?(page, scope, options) do
+      %{"page" => page}
+    else
+      {:error, reason} when reason in [:not_running, :unavailable] ->
+        %{"error" => Atom.to_string(reason)}
+
+      _ ->
+        %{"error" => "stale"}
+    end
   end
 
   defp service_report("running", protocols) when is_map(protocols) do
@@ -433,6 +483,9 @@ defmodule YellowDog.Worker.Connection do
            normalized["worker_id"] == state.worker_id and normalized["revision"] == revision,
          {:ok, actual_digest} <- ConfigSpec.plan_digest(normalized),
          true <- actual_digest == digest,
+         true <-
+           private_transport?(state) or
+             not Enum.any?(normalized["services"], &(&1["type"] in ~w(dhcpv4 dhcpv6))),
          :ok <- fresh_target(status.desired, revision, digest),
          {:ok, _} <- YellowDog.Worker.submit_plan(normalized, state.manager) do
       :ok

@@ -4,10 +4,11 @@ defmodule YellowDog.Worker.Dhcp do
   but only the manager can grant it permission to serve after plan commit.
   """
   use GenServer
-  alias YellowDog.Worker.Dhcp.{Ingress, Pool, Store, V4, V6}
+  alias YellowDog.Worker.Dhcp.{Identities, Ingress, Pool, Store, V4, V6}
   alias YellowDog.Worker.OwnedShutdown
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+  def leases(pid), do: GenServer.call(pid, :leases, 1_500)
   def status(pid), do: GenServer.call(pid, :status)
   # A change to the service itself always quiesces the previous runtime.
   def update(pid, service, []), do: GenServer.call(pid, {:update, service["config"]})
@@ -36,6 +37,7 @@ defmodule YellowDog.Worker.Dhcp do
          {:ok, endpoint, address} <- Ingress.open(config, gate) do
       {:ok,
        %{
+         identities: Identities.attach(service, pool.leases, clock),
          clock: clock,
          config: config,
          pool: pool,
@@ -59,6 +61,12 @@ defmodule YellowDog.Worker.Dhcp do
       if Map.delete(state.config, :pool) == config, do: :ok, else: {:error, :requires_quiesce}
 
     {:reply, result, state}
+  end
+
+  def handle_call(:leases, _, state) do
+    if Ingress.authorized?(state.gate, self()) and clock_valid?(state),
+      do: {:reply, {:ok, state.pool.leases}, state},
+      else: {:reply, {:error, :not_running}, state}
   end
 
   def handle_call(:status, _, state) do
@@ -88,6 +96,7 @@ defmodule YellowDog.Worker.Dhcp do
     with true <- Ingress.authorized?(state.gate, self()) and clock_valid?(state),
          {:ok, next, reply} <- state.core.handle(bytes, peer, state.config, state.pool, current),
          :ok <- Store.commit(state.path, state.pool, next, current) do
+      Identities.commit(state.identities, state.pool.leases, next.leases)
       {:reply, reply, %{state | pool: next}}
     else
       {:error, reason} ->

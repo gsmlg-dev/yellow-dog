@@ -76,6 +76,8 @@ defmodule YellowDog.ManagementUI.NavigationTest do
     {:monitoring, :tool_geoip, ["/tool/geoip"]},
     {:system, :api_mcp, ["/system/integrations"]},
     {:data, :dns_policy, ["/server/:server_id/dns/policy"]},
+    {:data, :dhcpv4_data, ["/server/:server_id/dhcpv4"]},
+    {:data, :dhcpv6_data, ["/server/:server_id/dhcpv6"]},
     {:system, :certificates, ["/system/certificates"]},
     {:system, :cloud_providers, ["/system/cloud-providers"]},
     {:system, :backups, ["/system/backups", "/system/backups/restore"]},

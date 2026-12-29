@@ -54,9 +54,9 @@ try {
   assert.deepEqual(metadata.authorization_servers, [config.issuer]);
   const { client } = await connect(); // Actual 401 -> metadata -> external issuer -> token -> initialize lifecycle.
   const tools = (await client.listTools()).tools;
-  assert.equal(tools.length, 42);
+  assert.equal(tools.length, 43);
   assert.ok(tools.every(entry => entry.inputSchema && entry.outputSchema));
-  console.log('PASS MCP SDK OAuth client_credentials discovery, token acquisition, 2025-11-25 initialization and 42-tool catalog');
+  console.log('PASS MCP SDK OAuth client_credentials discovery, token acquisition, 2025-11-25 initialization and 43-tool catalog');
 
   if (process.argv[2] === 'restart') {
     const state = JSON.parse(await readFile(stateFile, 'utf8'));
@@ -143,6 +143,10 @@ try {
     const preview = await tool(client, 'worker_target_preview', { worker_id: workers[0].id });
     const other = (await connect()).client;
     const worker = await tool(other, 'worker_get', { worker_id: workers[0].id });
+    const leaseQuery = { worker_id: workers[0].id, type: 'dhcpv4' };
+    const offline = { status: 'offline', page: null };
+    assert.deepEqual(await tool(client, 'dhcp_leases', leaseQuery), offline);
+    assert.deepEqual(await http(`/workers/${workers[0].id}/dhcp/dhcpv4/leases?limit=1`), offline);
     await http(`/workers/${worker.id}`, { method: 'PATCH', body: { expected_revision: worker.revision, name: 'Integration Worker A revised' } });
     await tool(client, 'worker_target_publish', { worker_id: worker.id, expected_revision: preview.worker_revision, logical_request_key: 'stale-publication' }, { error: 'revision_conflict' });
     const reviewed = await tool(client, 'worker_target_preview', { worker_id: worker.id });
@@ -205,7 +209,7 @@ try {
       await until(() => evaluate(`document.body.textContent.includes(${JSON.stringify(artifact.digest)})`), 'Selected artifact in UI');
       await navigate('/system/integrations');
       assert.equal(await evaluate("document.querySelector('#integration-status [data-mode]').dataset.mode"), 'protected_remote');
-      assert.equal(await evaluate("document.querySelectorAll('#integration-tools tbody tr').length"), 42);
+      assert.equal(await evaluate("document.querySelectorAll('#integration-tools tbody tr').length"), 43);
       const text = await evaluate('document.body.textContent');
       assert.ok(!text.includes(token)); assert.ok(!text.includes(config.secret)); assert.ok(!text.includes('PRIVATE KEY'));
     });

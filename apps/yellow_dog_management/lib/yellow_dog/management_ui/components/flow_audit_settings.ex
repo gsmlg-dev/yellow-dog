@@ -64,7 +64,7 @@ defmodule YellowDog.ManagementUI.FlowAuditSettings do
     mode = Map.get(params, "response_mode", @defaults["response_mode"])
     peers = Map.get(params, "exclude_peers", "")
 
-    with true <- source in ["disabled", "local", "opnsense"],
+    with true <- source in ["disabled", "native", "local", "opnsense"],
          true <- mode in ~w(disabled dns alias both),
          true <- is_binary(peers),
          cidrs = lines(peers),
@@ -177,6 +177,9 @@ defmodule YellowDog.ManagementUI.FlowAuditSettings do
           <option value="disabled" selected={@form[:lease_source].value == "disabled"}>
             Disabled
           </option>
+          <option value="native" selected={@form[:lease_source].value == "native"}>
+            Native DHCPv4 and DHCPv6 on this Worker
+          </option>
           <option value="local" selected={@form[:lease_source].value == "local"}>
             Local Worker lease file
           </option>
@@ -185,6 +188,10 @@ defmodule YellowDog.ManagementUI.FlowAuditSettings do
           </option>
         </select>
       </label>
+      <p :if={@form[:lease_source].value == "native"} class="management-help">
+        Requires an active native DHCP service on this Worker. Committed leases provide
+        pseudonymous device labels until expiry. Static labels take precedence.
+      </p>
       <p :if={@form[:lease_source].value == "local"} class="management-help">
         Supply <code>flow-audit-leases.json</code> in the Worker data directory.
         The Worker keeps MAC addresses local.

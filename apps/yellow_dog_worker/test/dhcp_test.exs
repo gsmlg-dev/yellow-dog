@@ -168,15 +168,60 @@ defmodule YellowDog.Worker.DhcpTest do
     silent(ctx.c6, v6(1))
   end
 
-  test "managed mode rejects local-only services, including a previous local snapshot", ctx do
-    pid = manager(ctx)
-    assert ServiceManager.status(pid).ready
-    GenServer.stop(pid)
+  test "managed plans expose only committed live leases and recover offline", ctx do
     managed = manager(%{ctx | source: nil})
-    refute ServiceManager.status(managed).ready
-    assert {:error, _} = ServiceManager.submit_plan(managed, ctx.plan)
-    silent(ctx.c4, v4(1))
-    silent(ctx.c6, v6(1))
+    assert {:error, :not_running} = YellowDog.Worker.dhcp_leases("dhcpv4", %{}, managed)
+
+    plan =
+      put_in(ctx.plan, ["services", Access.at(0), "config", "reservations"], [
+        %{"mac" => "02:03:04:05:06:07", "ip" => "192.168.1.100"}
+      ])
+
+    assert {:ok, :committed} = ServiceManager.submit_plan(managed, plan)
+    exchange(ctx.c4, v4(1))
+
+    assert {:ok, %{"leases" => [], "total" => 0}} =
+             YellowDog.Worker.dhcp_leases("dhcpv4", %{}, managed)
+
+    acquire(ctx)
+
+    assert {:ok, %{"leases" => [lease], "total" => 1, "service_id" => "lan4"}} =
+             YellowDog.Worker.dhcp_leases("dhcpv4", %{"limit" => 1, "q" => " 02:03 "}, managed)
+
+    assert %{"ip" => "192.168.1.100", "reserved" => true, "client" => "02:03:04:05:06:07"} = lease
+    assert lease["expires_at"] > System.system_time(:second)
+
+    assert {:ok, %{"leases" => [], "total" => 1}} =
+             YellowDog.Worker.dhcp_leases("dhcpv4", %{"page" => 2, "limit" => 1}, managed)
+
+    for bad <- [%{"limit" => 101}, %{"q" => false}, %{"client" => 12}, %{"page" => 0}] do
+      assert {:error, :invalid_query} = YellowDog.Worker.dhcp_leases("dhcpv4", bad, managed)
+    end
+
+    GenServer.stop(managed)
+    restored = manager(%{ctx | source: nil})
+    assert %{ready: true, origin: :snapshot} = ServiceManager.status(restored)
+
+    assert {:ok,
+            %{
+              "leases" => [
+                %{
+                  "ip" => "fd00:1::100",
+                  "client" => "00030001020304050607/7",
+                  "reserved" => false
+                }
+              ],
+              "revision" => 1,
+              "type" => "dhcpv6"
+            }} =
+             YellowDog.Worker.dhcp_leases("dhcpv6", %{"q" => "FD00"}, restored)
+
+    stopped =
+      put_in(plan, ["services", Access.all(), "desired_state"], "stopped")
+      |> Map.put("revision", 2)
+
+    assert {:ok, :committed} = ServiceManager.submit_plan(restored, stopped)
+    assert {:error, :not_running} = YellowDog.Worker.dhcp_leases("dhcpv6", %{}, restored)
   end
 
   test "incompatible active lease rolls the plan back and preserves both bindings", ctx do

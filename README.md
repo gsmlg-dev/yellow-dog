@@ -12,14 +12,16 @@ Phase 1 has exactly two independent business releases:
 - `yellow_dog_worker`: local TOML or authenticated Management WebSocket target push, durable
   committed snapshots, explicit reload, and DNS over UDP/TCP (authoritative zones, forward
   zones and optional recursion). Optional [Flow Audit](apps/yellow_dog_worker/README.md#flow-audit)
-  associates NetFlow v9 traffic with static labels, local or OPNsense Kea leases
+  associates NetFlow v9 traffic with static labels, native, file or OPNsense Kea leases
   and recent DNS answers. It runs inside the Worker and shows possible DNS
   bypass, asymmetric uploads and periodic connections in the Management console.
   [Alert history and notifications](apps/yellow_dog_management/README.md#flow-audit-history)
   and [operator-confirmed temporary blocks](apps/yellow_dog_management/README.md#manual-response)
   are independently disabled by default.
-  Standalone Workers also support opt-in [DHCPv4 and DHCPv6](apps/yellow_dog_worker/README.md#native-dhcp)
+  Standalone and managed Workers support opt-in [DHCPv4 and DHCPv6](apps/yellow_dog_worker/README.md#native-dhcp)
   for a directly attached network using the local `ex_dhcp` protocol library.
+  Management can [publish pools and reservations and inspect live leases](apps/yellow_dog_management/README.md#native-dhcp).
+  Both services default to off.
 
 Service configuration belongs to Management; network services execute on Worker.
 Netboot and Identity are exclusively Worker capabilities, not Management boot

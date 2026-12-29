@@ -743,7 +743,13 @@ defmodule YellowDog.Management.Domain do
 
     if service == nil and
          Repo.exists?(from(s in Service, where: s.worker_id == ^worker.id and s.type == ^type)) do
-      label = if type == "dns", do: "DNS", else: "Flow Audit"
+      label =
+        case type do
+          "dns" -> "DNS"
+          "flow_audit" -> "Flow Audit"
+          "dhcpv4" -> "DHCPv4"
+          "dhcpv6" -> "DHCPv6"
+        end
 
       abort(
         "conflict",
@@ -1113,7 +1119,9 @@ defmodule YellowDog.Management.Domain do
     )
   end
 
-  defp target_config(%Service{type: "flow_audit", config: config}, _, _), do: config
+  defp target_config(%Service{type: type, config: config}, _, _)
+       when type in ~w(flow_audit dhcpv4 dhcpv6),
+       do: config
 
   defp target_config(%Service{type: "dns", config: config}, worker_id, views) do
     forward_zones = ForwardZones.target_zones(worker_id, views)
@@ -1273,12 +1281,12 @@ defmodule YellowDog.Management.Domain do
     value = Map.get(params, "expected_capabilities", [])
 
     if not (is_list(value) and length(value) <= 16 and
-              Enum.all?(value, &(&1 in ~w(dns flow_audit))) and
+              Enum.all?(value, &(&1 in ConfigSpec.service_types())) and
               Enum.uniq(value) == value),
        do:
          abort(
            "invalid_capabilities",
-           "Only distinct DNS and Flow Audit capabilities are supported"
+           "Expected distinct capabilities from #{Enum.join(ConfigSpec.service_types(), ", ")}"
          )
 
     value

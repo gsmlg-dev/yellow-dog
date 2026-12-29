@@ -38,14 +38,16 @@ defmodule YellowDog.ConfigSpec.DhcpTest do
     refute ConfigSpec.plan_digest(changed) == {:ok, original}
   end
 
-  test "each family is local only, one service, no resources", %{plan: plan} do
+  test "managed plans share the local DHCP contract and keep one service per family", %{
+    plan: plan
+  } do
     for service <- plan["services"], state <- ~w(running stopped) do
       service = %{service | "desired_state" => state}
       local = %{plan | "services" => [service]}
       assert {:ok, ^local} = ConfigSpec.normalize_plan(local)
 
-      assert {:error, [%{code: :unsupported_value, path: ["services", 0, "type"]}]} =
-               ConfigSpec.normalize_managed_plan(local)
+      assert {:ok, ^local} = ConfigSpec.normalize_managed_plan(local)
+      assert ConfigSpec.capabilities(local) == ["dns", service["type"]]
 
       assert {:error, [%{code: :duplicate_service_type}]} =
                ConfigSpec.normalize_plan(%{
@@ -59,6 +61,39 @@ defmodule YellowDog.ConfigSpec.DhcpTest do
                  | "services" => [%{service | "resources" => ["zone"]}]
                })
     end
+  end
+
+  test "reported capabilities include stopped services in wire order and preserve DNS-only workers",
+       %{plan: plan, v4: v4, v6: v6} do
+    assert ConfigSpec.capabilities(nil) == ["dns"]
+    assert ConfigSpec.capabilities(%{"services" => []}) == ["dns"]
+
+    audit = %{
+      "id" => "monitor",
+      "type" => "flow_audit",
+      "desired_state" => "running",
+      "resources" => [],
+      "config" => %{
+        "listen_address" => "127.0.0.1",
+        "port" => 2055,
+        "exporter" => "127.0.0.1",
+        "networks" => ["192.168.1.0/24"],
+        "lease_source" => "native"
+      }
+    }
+
+    assert {:ok, staged} = ConfigSpec.normalize_managed_plan(%{plan | "services" => [audit]})
+    assert ConfigSpec.capabilities(staged) == ["dns", "flow_audit"]
+
+    assert {:ok, combined} =
+             ConfigSpec.normalize_managed_plan(%{
+               plan
+               | "services" => [v6, audit, %{v4 | "desired_state" => "stopped"}]
+             })
+
+    assert ConfigSpec.capabilities(combined) == ~w(dns flow_audit dhcpv4 dhcpv6)
+    assert {:ok, encoded} = ConfigSpec.encode(combined)
+    assert {:ok, ^combined} = ConfigSpec.decode(encoded)
   end
 
   test "only explicit loopback addresses on unprivileged ports bypass the LAN server check", %{

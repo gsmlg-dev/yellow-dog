@@ -15,6 +15,7 @@ The finite operation matrix below is the implementation checklist. Paths have pr
 | --- | --- | --- | --- |
 | worker_list | GET /workers | config:read | — |
 | worker_get | GET /workers/:worker_id | config:read | — |
+| dhcp_leases | GET /workers/:worker_id/dhcp/:type/leases | config:read + audit:read | [Live lease page](../../apps/yellow_dog_management/README.md#native-dhcp) from the applied Worker. Optional page, limit and q. |
 | worker_update | PATCH /workers/:worker_id | nodes:write | expected_revision |
 | service_list | GET /workers/:worker_id/services | config:read | — |
 | service_get | GET /workers/:worker_id/services/:service_id | config:read | — |

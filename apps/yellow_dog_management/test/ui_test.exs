@@ -175,7 +175,12 @@ defmodule YellowDog.Management.UITest do
 
     for label <- ["DHCPv4", "DHCPv6"] do
       assert has_element?(view, "#worker-service-cards .card", label)
-      refute has_element?(view, "#worker-service-cards a, #worker-service-cards button", label)
+
+      assert has_element?(
+               view,
+               "#worker-service-cards a[href='/server/ui-export/#{String.downcase(label)}']",
+               "Configure #{label}"
+             )
     end
 
     view

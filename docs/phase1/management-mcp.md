@@ -3,7 +3,7 @@
 See the [final Step 3/4 acceptance report](management-step4-acceptance.md) for the
 rebuilt-source SDK/browser evidence, package hashes and remaining platform limits.
 
-Management serves MCP at `/mcp` inside its Gaoxy/Phoenix release. The supported protocol is **2025-11-25**, exercised by the official TypeScript SDK pinned in [package.json](../../package.json). This adapter does not advertise the newer 2026-07-28 lifecycle. Its finite 42-tool contract is shared with [HTTP API v1](management-api-contract.md) through `Operations`, `ApplicationAPI`, and the existing transaction-backed Domain. It creates no additional configuration store or runtime service.
+Management serves MCP at `/mcp` inside its Gaoxy/Phoenix release. The supported protocol is **2025-11-25**, exercised by the official TypeScript SDK pinned in [package.json](../../package.json). This adapter does not advertise the newer 2026-07-28 lifecycle. Its finite 43-tool contract is shared with [HTTP API v1](management-api-contract.md) through `Operations`, `ApplicationAPI`, and the existing transaction-backed Domain. It creates no additional configuration store or runtime service.
 
 ## Transport and lifecycle
 
@@ -51,7 +51,7 @@ The authorization server must support the chosen client grant; no credentials ar
 
 ## Tools and write semantics
 
-The [42-operation matrix](management-api-contract.md) is the canonical tool reference. `tools/list` filters by the caller's current permissions. All calls reauthorize, including direct calls to unlisted tools and stored receipt replay. Reads require `config:read`, audit reads `audit:read`; writes separately require `nodes:write`, `data:write`, `targets:publish`, `sync:run`, or `sync:settings`, and the deployment must enable remote writes.
+The [43-operation matrix](management-api-contract.md) is the canonical tool reference. `tools/list` filters by the caller's current permissions. All calls reauthorize, including direct calls to unlisted tools and stored receipt replay. Reads require `config:read`, audit reads `audit:read`; writes separately require `nodes:write`, `data:write`, `targets:publish`, `sync:run`, or `sync:settings`, and the deployment must enable remote writes.
 
 Worker and service scope is explicit. Service database UUIDs and user-visible DNS instance labels are distinct. Zone versions and assignment snapshots use fixed resource identities. Lists are bounded, stable pages; the complete assignment snapshot is limited to 256 and is not silently truncated. Neither the protocol session, previous call, UI selection, nor `_meta` chooses a Worker or service.
 

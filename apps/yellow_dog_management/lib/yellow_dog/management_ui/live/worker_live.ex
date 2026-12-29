@@ -1,5 +1,5 @@
 defmodule YellowDog.ManagementUI.WorkerLive do
-  use YellowDog.ManagementUI, :live_view
+  use YellowDog.ManagementUI, {:live_view, log: false}
 
   alias YellowDog.Management.{
     Access,
@@ -16,6 +16,8 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   alias YellowDog.ManagementUI.Hooks.CurrentPath
 
   alias YellowDog.ManagementUI.{
+    DhcpLeasePanel,
+    DhcpSettings,
     DnsSettings,
     FlowAuditSettings,
     FlowDefense,
@@ -26,6 +28,7 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   }
 
   @observation_fields ~w(connection_status last_seen_at reported_capabilities reported_services applied_revision applied_digest apply_error actual_state)
+  @dhcp_actions [:dhcpv4, :dhcpv6]
   @flow_history_refresh_ms 30_000
 
   @impl true
@@ -89,14 +92,15 @@ defmodule YellowDog.ManagementUI.WorkerLive do
     case Database.read(fn ->
            with %{"id" => id} <- socket.assigns.worker,
                 {:ok, worker} <- Domain.get_worker(id),
-                do: {:ok, worker, flow_snapshot(socket, worker)}
+                do: {:ok, worker, flow_snapshot(socket, worker), observed_target(socket, worker)}
          end) do
-      {:ok, {:ok, worker, snapshot}} ->
+      {:ok, {:ok, worker, snapshot, target}} ->
         # Polling changes observations only; editor revisions, input and preview stay fixed.
         {:noreply,
          socket
          |> assign(
            worker: Map.merge(socket.assigns.worker, Map.take(worker, @observation_fields)),
+           target: target,
            flow_snapshot: snapshot,
            observation_error: nil
          )
@@ -249,7 +253,7 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   defp allowed_event?(socket, "save_service"),
     do:
       socket.assigns.worker != nil and
-        (socket.assigns.live_action in [:dns, :flow_audit] or
+        (socket.assigns.live_action in [:dns, :flow_audit, :dhcpv4, :dhcpv6] or
            (socket.assigns.live_action == :dns_policy and socket.assigns.service != nil))
 
   defp allowed_event?(socket, "confirm_target"),
@@ -257,8 +261,9 @@ defmodule YellowDog.ManagementUI.WorkerLive do
       socket.assigns.worker != nil and socket.assigns.live_action in [:targets, :target] and
         socket.assigns.preview != nil
 
-  defp allowed_event?(%{assigns: %{live_action: :flow_audit} = assigns}, "set_service_run_state"),
-    do: not assigns.dirty and not is_nil(published_state(assigns.target, assigns.service))
+  defp allowed_event?(%{assigns: %{live_action: action} = assigns}, "set_service_run_state")
+       when action in [:flow_audit, :dhcpv4, :dhcpv6],
+       do: not assigns.dirty and not is_nil(published_state(assigns.target, assigns.service))
 
   defp allowed_event?(socket, "set_service_run_state"),
     do: socket.assigns.live_action == :services and socket.assigns.service != nil
@@ -341,8 +346,12 @@ defmodule YellowDog.ManagementUI.WorkerLive do
 
   defp handle_submission(_event, _params, socket), do: {:noreply, socket}
 
+  defp service_type(action) when action in @dhcp_actions, do: Atom.to_string(action)
   defp service_type(:flow_audit), do: "flow_audit"
   defp service_type(_), do: "dns"
+
+  defp saved_settings(action, params, _, _) when action in @dhcp_actions,
+    do: DhcpSettings.settings(service_type(action), params)
 
   defp saved_settings(:flow_audit, params, _, _), do: FlowAuditSettings.settings(params)
 
@@ -388,7 +397,13 @@ defmodule YellowDog.ManagementUI.WorkerLive do
               "Target prepared and published. Worker application is not yet confirmed."
 
             "set_service_run_state" ->
-              label = if socket.assigns.live_action == :flow_audit, do: "Flow Audit", else: "DNS"
+              label =
+                case socket.assigns.live_action do
+                  action when action in @dhcp_actions -> DhcpSettings.label(service_type(action))
+                  :flow_audit -> "Flow Audit"
+                  _ -> "DNS"
+                end
+
               "#{label} state published. Waiting for the Worker to report its runtime state."
 
             _ ->
@@ -540,6 +555,9 @@ defmodule YellowDog.ManagementUI.WorkerLive do
     end
   end
 
+  defp service_form(action, service) when action in @dhcp_actions,
+    do: to_form(DhcpSettings.form_params(service_type(action), service), as: "service")
+
   defp service_form(:flow_audit, service),
     do: to_form(FlowAuditSettings.form_params(service), as: "service")
 
@@ -560,6 +578,14 @@ defmodule YellowDog.ManagementUI.WorkerLive do
     end)
   end
 
+  # Recheck the published plan when another operator changes this Worker.
+  # The editor retains its own revision for optimistic concurrency checks.
+  defp observed_target(%{assigns: assigns}, worker) do
+    if assigns.live_action in @dhcp_actions and worker["revision"] != assigns.worker["revision"],
+      do: target(worker["id"], nil),
+      else: assigns.target
+  end
+
   defp target(worker_id, nil) do
     case Domain.get_target(worker_id) do
       {:ok, value} -> value
@@ -577,8 +603,17 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   defp message(error),
     do: "#{error[:code] || error["code"]}: #{error[:message] || error["message"]}"
 
-  defp tab(action) when action in [:services, :dns, :flow_audit, :new_service, :edit_service],
-    do: :services
+  defp tab(action)
+       when action in [
+              :services,
+              :dns,
+              :flow_audit,
+              :dhcpv4,
+              :dhcpv6,
+              :new_service,
+              :edit_service
+            ],
+       do: :services
 
   defp tab(action) when action in [:targets, :target], do: :targets
   defp tab(action), do: action
@@ -617,6 +652,20 @@ defmodule YellowDog.ManagementUI.WorkerLive do
   end
 
   defp service_summary(nil), do: "absent"
+
+  defp service_summary(%{"type" => type, "config" => config} = service)
+       when type in ["dhcpv4", "dhcpv6"] do
+    option =
+      if type == "dhcpv4",
+        do: "router #{config["router"] || "unset"}",
+        else: "preferred lifetime #{config["preferred_lifetime"]}s"
+
+    "#{service["desired_state"]}, #{DhcpSettings.label(type)} on #{config["interface"]}, " <>
+      "#{config["server_id"]} UDP #{config["port"]}/#{config["client_port"]}, #{config["subnet"]}, #{option}, " <>
+      "pool #{config["range_start"]}–#{config["range_end"]}, #{config["lease_time"]}s, " <>
+      "DNS #{Enum.join(config["dns_servers"], ", ")}, " <>
+      "#{length(config["excluded"] || [])} excluded, #{length(config["reservations"] || [])} reserved"
+  end
 
   defp service_summary(%{"type" => "flow_audit", "config" => config} = service) do
     days = Map.get(config, "history_days", 0)
@@ -803,8 +852,66 @@ defmodule YellowDog.ManagementUI.WorkerLive do
               View traffic and configure Flow Audit
             </.link>
           </.card>
-          <.card :for={label <- ["DHCPv4", "DHCPv6"]} title={label}>
-            <p class="management-help">Not yet available</p>
+          <.card :for={action <- [:dhcpv4, :dhcpv6]} title={DhcpSettings.label(service_type(action))}>
+            <.link patch={ServicePaths.server_path(@worker["id"], action)} class="link">
+              Configure {DhcpSettings.label(service_type(action))}
+            </.link>
+          </.card>
+        </section>
+        <section :if={@live_action in [:dhcpv4, :dhcpv6]} id="worker-dhcp" class="space-y-6">
+          <.card title={DhcpSettings.label(service_type(@live_action)) <> " status"}>
+            <p :if={!@service}>No saved settings for this service.</p>
+            <div :if={@service} class="space-y-4">
+              <p id="dhcp-status">
+                Saved state: {@service["desired_state"]} · Published state: {@published_state ||
+                  "Not yet published"} · Worker: {report(@worker, @service)}
+              </p>
+              <p :if={@published_state} class="management-help">
+                Start and stop use the published address pool. Review and publish any saved changes separately.
+              </p>
+              <div class="management-actions">
+                <button
+                  :if={
+                    @published_state && "nodes:write" in @caller.scopes &&
+                      "targets:publish" in @caller.scopes && "ui:admin" in @caller.scopes
+                  }
+                  id="dhcp-run-toggle"
+                  type="button"
+                  class="btn btn-outline"
+                  phx-click="set_service_run_state"
+                  phx-value-state={if @running?, do: "stopped", else: "running"}
+                  phx-value-_submission={@submission_id}
+                  phx-disable-with="Publishing…"
+                  disabled={@dirty}
+                >
+                  {if @running?, do: "Stop", else: "Start"} {DhcpSettings.label(
+                    service_type(@live_action)
+                  )}
+                </button>
+                <.link class="link" patch={ServicePaths.server_path(@worker["id"], :targets)}>
+                  Review configuration target
+                </.link>
+              </div>
+            </div>
+          </.card>
+          <.live_component
+            :if={@service && "audit:read" in @caller.scopes}
+            module={DhcpLeasePanel}
+            id={"#{@service["type"]}-leases-#{@worker["id"]}"}
+            worker={@worker}
+            service_id={@service["instance_id"]}
+            target={@target && Map.take(@target, ~w(revision digest))}
+            type={@service["type"]}
+            caller={@caller}
+            observation_error={@observation_error}
+          />
+          <.card title={DhcpSettings.label(service_type(@live_action)) <> " settings"}>
+            <DhcpSettings.editor
+              type={service_type(@live_action)}
+              form={@service_form}
+              intent={@submission_id}
+              writable={"nodes:write" in @caller.scopes}
+            />
           </.card>
         </section>
         <section :if={@live_action == :flow_audit} id="worker-flow-audit" class="space-y-6">
