@@ -8,7 +8,7 @@ defmodule YellowDog.Management.WorkerConnections do
   @report_keys ~w(worker_id capabilities services applied_revision applied_digest apply_error)
   @id ~r/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
   @digest ~r/^[a-f0-9]{64}$/
-  @errors ~w(request_failed invalid_response invalid_target apply_failed stale_target identity_mismatch digest_mismatch connection_failed invalid_dns_certificate dns_certificate_storage_failed dns_certificate_reload_failed)
+  @errors ~w(dhcp_requires_tls request_failed invalid_response invalid_target apply_failed stale_target identity_mismatch digest_mismatch connection_failed invalid_dns_certificate dns_certificate_storage_failed dns_certificate_reload_failed)
 
   def create(name, caller \\ nil) do
     if is_binary(name) && byte_size(name) in 1..128 && String.valid?(name) &&

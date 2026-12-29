@@ -30,7 +30,7 @@ defmodule YellowDog.ManagementUI.WorkerChannelTest do
   test "socket handshake requires only a canonical UUID worker identity" do
     id = Ecto.UUID.generate()
     assert {:ok, socket} = connect(WorkerSocket, %{"worker_id" => id})
-    assert socket.assigns == %{worker_id: id}
+    assert socket.assigns == %{worker_id: id, private_transport: false}
     assert WorkerSocket.id(socket) == "worker_socket:" <> id
 
     for params <- [%{}, %{"worker_id" => "not-a-uuid"}, %{"worker_id" => String.upcase(id)}],
@@ -82,6 +82,48 @@ defmodule YellowDog.ManagementUI.WorkerChannelTest do
              join_worker(id, first["token"], Map.put(report(id), "capabilities", ["dhcpv4"]))
 
     assert Repo.get!(Worker, id).last_seen_at == nil
+  end
+
+  test "Management never sends reservation data to a remote plaintext Worker" do
+    {:ok, result} = WorkerConnections.create("Protected")
+    id = result["worker"]["id"]
+    params = %{"worker_id" => id, "private_transport" => true}
+    peer = %{address: {192, 0, 2, 1}}
+    info = %{uri: URI.parse("http://127.0.0.1"), peer_data: peer}
+    {:ok, socket} = connect(WorkerSocket, params, connect_info: info)
+
+    assert {:ok, _, plain} =
+             subscribe_and_join(
+               socket,
+               WorkerChannel,
+               "worker:" <> id,
+               payload(result["token"], report(id))
+             )
+
+    assert_push "target", %{"target" => nil}
+    fixture = "../yellow_dog_config_spec/test/fixtures/standalone_dhcp.toml"
+    {:ok, plan} = YellowDog.ConfigSpec.decode(File.read!(fixture))
+    [_, service] = plan["services"]
+
+    mutate("create_service", %{
+      "worker_id" => id,
+      "expected_revision" => 1,
+      "instance_id" => service["id"],
+      "type" => service["type"],
+      "desired_state" => "stopped",
+      "config" => service["config"]
+    })
+
+    mutate("confirm_target", %{"worker_id" => id, "expected_revision" => 2})
+    assert_push "target", blocked, 1_000
+    assert blocked == %{"error" => "dhcp_requires_tls"}
+    ref = push(plain, "report", Map.put(report(id), "apply_error", "dhcp_requires_tls"))
+    assert_reply ref, :ok, %{}
+    refute_push "target", _
+
+    secure = %{info | uri: URI.parse("https://example.com")}
+    assert {:ok, socket} = connect(WorkerSocket, params, connect_info: secure)
+    assert socket.assigns.private_transport
   end
 
   test "lease reads correlate one live page and reject forged observations, stale targets and replays" do
@@ -734,7 +776,11 @@ defmodule YellowDog.ManagementUI.WorkerChannelTest do
   end
 
   defp join_worker(id, token, report) do
-    {:ok, socket} = connect(WorkerSocket, %{"worker_id" => id})
+    {:ok, socket} =
+      connect(WorkerSocket, %{"worker_id" => id},
+        connect_info: %{peer_data: %{address: {127, 0, 0, 1}}}
+      )
+
     subscribe_and_join(socket, WorkerChannel, "worker:" <> id, payload(token, report))
   end
 

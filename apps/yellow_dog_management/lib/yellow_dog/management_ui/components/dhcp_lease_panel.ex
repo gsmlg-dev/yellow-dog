@@ -129,7 +129,7 @@ defmodule YellowDog.ManagementUI.DhcpLeasePanel do
     binding = {result["worker_id"], result["type"], result["service_id"], result["revision"]}
 
     if binding == socket.assigns.binding and result["page"] == socket.assigns.page do
-      assign(socket, :result, result)
+      assign(socket, result: result, received_at: System.system_time(:second))
     else
       assign(socket, :error, :stale)
     end
@@ -201,6 +201,9 @@ defmodule YellowDog.ManagementUI.DhcpLeasePanel do
         <div :if={@result} class="space-y-4">
           <p role="status">
             {@result["total"]} matching leases · Applied revision {@result["revision"]} · Page {@page}
+          </p>
+          <p class="management-help">
+            Snapshot received at {expiry(@received_at)}. Refresh to see lease changes.
           </p>
           <p :if={@result["leases"] == []}>
             {if @q == "" and @page == 1,

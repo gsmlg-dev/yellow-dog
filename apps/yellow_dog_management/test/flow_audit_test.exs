@@ -1039,7 +1039,10 @@ defmodule YellowDog.Management.FlowAuditTest do
       "apply_error" => nil
     }
 
-    {:ok, socket} = connect(WorkerSocket, %{"worker_id" => id})
+    {:ok, socket} =
+      connect(WorkerSocket, %{"worker_id" => id},
+        connect_info: %{uri: URI.parse("https://example.com")}
+      )
 
     {:ok, _, socket} =
       subscribe_and_join(socket, WorkerChannel, "worker:" <> id, %{

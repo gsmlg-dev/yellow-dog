@@ -16,6 +16,8 @@ defmodule YellowDog.Worker.Connection do
   @connect_timeout 10_000
   @await_interval 50
   @report_interval 15_000
+  @max_lease_queries 4
+  @lease_timeout 2_500
   @backoff {1_000, 30_000}
   @join_errors ~w(unauthorized unavailable invalid_report)
 
@@ -50,6 +52,7 @@ defmodule YellowDog.Worker.Connection do
       phase: :idle,
       socket: nil,
       channel: nil,
+      lease_queries: %{},
       deadline: nil,
       timer: nil,
       failures: 0,
@@ -98,12 +101,38 @@ defmodule YellowDog.Worker.Connection do
         %{channel: {pid, _}} = state
       )
       when is_binary(id) and byte_size(id) == 36 and is_map(scope) and map_size(request) == 3 do
-    if private_transport?(state) do
-      response = lease_response(state, scope, options)
-      safe(fn -> state.impl.push(pid, "dhcp_lease_page", Map.put(response, "request_id", id)) end)
-    end
+    cond do
+      not private_transport?(state) ->
+        {:noreply, state}
 
-    {:noreply, state}
+      map_size(state.lease_queries) >= @max_lease_queries ->
+        {:noreply, push_lease(state, id, %{"error" => "unavailable"})}
+
+      true ->
+        # Never copy the connection credentials into a reader or wait for a
+        # busy lease writer on the heartbeat and target delivery path.
+        context = Map.take(state, [:manager, :worker_id, :apply_error, :certificate_error])
+        task = Task.async(fn -> lease_response(context, scope, options) end)
+        timer = Process.send_after(self(), {:lease_timeout, task.ref}, @lease_timeout)
+        {:noreply, put_in(state.lease_queries[task.ref], {task, id, timer})}
+    end
+  end
+
+  def handle_info({ref, response}, %{lease_queries: queries} = state)
+      when is_map_key(queries, ref) do
+    {:noreply, finish_lease(state, ref, response)}
+  end
+
+  def handle_info({:DOWN, ref, :process, _, _}, %{lease_queries: queries} = state)
+      when is_map_key(queries, ref) do
+    {:noreply, finish_lease(state, ref, %{"error" => "unavailable"})}
+  end
+
+  def handle_info({:lease_timeout, ref}, %{lease_queries: queries} = state)
+      when is_map_key(queries, ref) do
+    {task, _, _} = queries[ref]
+    Process.exit(task.pid, :kill)
+    {:noreply, finish_lease(state, ref, %{"error" => "unavailable"})}
   end
 
   def handle_info(
@@ -124,9 +153,17 @@ defmodule YellowDog.Worker.Connection do
     {:noreply, state}
   end
 
+  def handle_info(
+        {__MODULE__.Channel, pid, "target", %{"error" => "dhcp_requires_tls"}},
+        %{channel: {pid, _}} = state
+      ) do
+    {:noreply,
+     state |> cancel_leases() |> Map.put(:apply_error, "dhcp_requires_tls") |> push_report()}
+  end
+
   def handle_info({__MODULE__.Channel, pid, "target", payload}, %{channel: {pid, _}} = state) do
     target = if is_map(payload), do: Map.get(payload, "target", :invalid), else: :invalid
-    {:noreply, state |> apply_target(target) |> push_report()}
+    {:noreply, state |> cancel_leases() |> apply_target(target) |> push_report()}
   end
 
   def handle_info(
@@ -163,6 +200,9 @@ defmodule YellowDog.Worker.Connection do
       %{message: {__MODULE__.Channel, _pid, event, _payload}}
       when event in ~w(dns_certificates dhcp_lease_query target) ->
         Map.put(status, :message, "[redacted Worker payload]")
+
+      %{message: {ref, _}} when is_reference(ref) ->
+        Map.put(status, :message, "[redacted Worker response]")
 
       _ ->
         status
@@ -257,6 +297,7 @@ defmodule YellowDog.Worker.Connection do
   end
 
   defp teardown(state) do
+    state = cancel_leases(state)
     if state.timer, do: Process.cancel_timer(state.timer)
 
     case state.channel do
@@ -439,6 +480,31 @@ defmodule YellowDog.Worker.Connection do
   defp private_transport?(state) do
     uri = URI.parse(state.socket_options[:url])
     uri.scheme == "wss" or uri.host in ["127.0.0.1", "::1"]
+  end
+
+  defp cancel_leases(state) do
+    for {ref, {task, _, timer}} <- state.lease_queries do
+      Process.cancel_timer(timer)
+      Process.demonitor(ref, [:flush])
+      Process.exit(task.pid, :kill)
+    end
+
+    %{state | lease_queries: %{}}
+  end
+
+  defp finish_lease(state, ref, response) do
+    {{_, id, timer}, remaining} = Map.pop!(state.lease_queries, ref)
+    Process.cancel_timer(timer)
+    Process.demonitor(ref, [:flush])
+    push_lease(%{state | lease_queries: remaining}, id, response)
+  end
+
+  defp push_lease(%{channel: {pid, _}} = state, id, response) do
+    response =
+      if state.apply_error || state.certificate_error, do: %{"error" => "stale"}, else: response
+
+    safe(fn -> state.impl.push(pid, "dhcp_lease_page", Map.put(response, "request_id", id)) end)
+    state
   end
 
   defp lease_response(state, scope, opts) do

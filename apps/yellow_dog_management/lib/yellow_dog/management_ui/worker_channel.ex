@@ -38,7 +38,11 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
         Logger.debug(fn -> "Authenticated Worker channel worker:#{id}" end)
         :ok = Phoenix.PubSub.subscribe(YellowDog.ManagementUI.PubSub, "worker_target:" <> id)
         :ok = Phoenix.PubSub.subscribe(YellowDog.ManagementUI.PubSub, FlowPolicies.topic(id))
-        :ok = Phoenix.PubSub.subscribe(YellowDog.ManagementUI.PubSub, DhcpLeases.topic(id))
+
+        if socket.assigns.private_transport do
+          :ok = Phoenix.PubSub.subscribe(YellowDog.ManagementUI.PubSub, DhcpLeases.topic(id))
+        end
+
         socket = assign(socket, :lease_requests, %{})
         :ok = DnsCertificates.subscribe()
         send(self(), {:push_target, target})
@@ -201,7 +205,7 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
   defp current_lease_scope?(socket, scope) do
     assigns = socket.assigns
 
-    assigns.worker_id == scope["worker_id"] and
+    assigns.private_transport and assigns.worker_id == scope["worker_id"] and
       assigns.lease_revision == scope["revision"] and
       scope["service_id"] in assigns.lease_services and
       DhcpLeases.current?(scope, assigns.worker_token.())
@@ -273,10 +277,20 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
   end
 
   defp push_target(socket, target) do
-    push_certificates(socket, DnsCertificates.target_ids(target))
-    push(socket, "target", %{"target" => target})
+    if not socket.assigns.private_transport and dhcp_target?(target) do
+      push(socket, "target", %{"error" => "dhcp_requires_tls"})
+    else
+      push_certificates(socket, DnsCertificates.target_ids(target))
+      push(socket, "target", %{"target" => target})
+    end
+
     assign(socket, :pushed_revision, target && target["revision"])
   end
+
+  defp dhcp_target?(nil), do: false
+
+  defp dhcp_target?(target),
+    do: Enum.any?(target["plan"]["services"], &(&1["type"] in ~w(dhcpv4 dhcpv6)))
 
   defp push_certificates(socket, ids) do
     case DnsCertificates.payloads(ids) do

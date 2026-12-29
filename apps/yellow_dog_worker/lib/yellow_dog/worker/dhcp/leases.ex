@@ -6,10 +6,10 @@ defmodule YellowDog.Worker.Dhcp.Leases do
 
   def fetch(server, type, opts) when type in ["dhcpv4", "dhcpv6"] do
     with {:ok, options} <- LeasePage.options(opts),
-         {:ok, pid, scope, config} <- binding(server, type),
+         {:ok, pid, scope, config} <- ServiceManager.dhcp_binding(server, type),
          {:ok, leases} <- Dhcp.leases(pid),
          result = page(scope, leases, config, options),
-         {:ok, ^pid, ^scope, _} <- binding(server, type) do
+         {:ok, ^pid, ^scope, ^config} <- ServiceManager.dhcp_binding(server, type) do
       {:ok, result}
     else
       {:ok, _, _, _} -> {:error, :stale}
@@ -20,24 +20,6 @@ defmodule YellowDog.Worker.Dhcp.Leases do
   end
 
   def fetch(_, _, _), do: {:error, :invalid_query}
-
-  defp binding(server, type) do
-    with %{desired: %{"services" => services} = plan, services: running} <-
-           ServiceManager.status(server),
-         %{"desired_state" => "running", "id" => id, "config" => config} = service <-
-           Enum.find(services, &(&1["type"] == type)),
-         %{ready: true, applied: ^service, runtime_pid: pid} when is_pid(pid) <- running[id] do
-      {:ok, pid,
-       %{
-         "worker_id" => plan["worker_id"],
-         "revision" => plan["revision"],
-         "service_id" => id,
-         "type" => type
-       }, config}
-    else
-      _ -> {:error, :not_running}
-    end
-  end
 
   # Filtering, ordering and presentation run in the reader, outside the writer.
   defp page(scope, leases, config, %{"page" => page, "limit" => limit, "q" => q}) do

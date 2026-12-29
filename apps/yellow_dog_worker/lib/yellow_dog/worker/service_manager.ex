@@ -11,6 +11,23 @@ defmodule YellowDog.Worker.ServiceManager do
   def submit_plan(server, plan), do: GenServer.call(server, {:submit, plan}, 120_000)
   def status(server), do: GenServer.call(server, :status, 30_000)
   def check(server), do: GenServer.call(server, :check, 30_000)
+
+  # A live page has a three-second deadline, including two binding checks and
+  # a 1.5s lease read. Query only the selected controller, outside the manager.
+  @doc false
+  def dhcp_binding(server, type) when type in ["dhcpv4", "dhcpv6"] do
+    with {:ok, controller, service, scope} <-
+           GenServer.call(server, {:dhcp_binding, type}, 200),
+         %{ready: true, applied: ^service, runtime_pid: pid} when is_pid(pid) <-
+           GenServer.call(controller, :status, 300) do
+      {:ok, pid, scope, service["config"]}
+    else
+      _ -> {:error, :not_running}
+    end
+  catch
+    :exit, _ -> {:error, :unavailable}
+  end
+
   @doc false
   def sync_policies(server, batch, channel),
     do: GenServer.call(server, {:sync_policies, batch, channel})
@@ -93,6 +110,27 @@ defmodule YellowDog.Worker.ServiceManager do
   end
 
   def handle_call(:status, _from, state), do: {:reply, inspect_state(state), state}
+
+  def handle_call({:dhcp_binding, type}, _from, state) when type in ["dhcpv4", "dhcpv6"] do
+    result =
+      with %{"services" => services} = plan <- state.plan,
+           %{"desired_state" => "running", "id" => id} = service <-
+             Enum.find(services, &(&1["type"] == type)),
+           controller when is_pid(controller) <- state.controllers[id] do
+        scope = %{
+          "worker_id" => plan["worker_id"],
+          "revision" => plan["revision"],
+          "service_id" => id,
+          "type" => type
+        }
+
+        {:ok, controller, service, scope}
+      else
+        _ -> {:error, :not_running}
+      end
+
+    {:reply, result, state}
+  end
 
   def handle_call({:sync_policies, batch, channel}, {owner, _}, state) do
     if ConfigSpec.FlowPolicy.valid_batch?(state.plan, batch, System.system_time(:millisecond)) do

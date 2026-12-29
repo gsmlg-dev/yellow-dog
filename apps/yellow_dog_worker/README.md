@@ -219,7 +219,8 @@ plan commits. Check `YellowDog.Worker.status().services[id].active` for
 `prepared`, `ready`, `leases`, `offers` and `declined`. A tentative offer lasts
 60 seconds in memory. A matching DECLINE quarantines an address for 600 seconds.
 Each family has a single writer. It syncs the lease snapshot, replaces it
-atomically and verifies the result before sending a grant. Files under
+atomically, syncs the directory and verifies the result before sending a grant.
+The filesystem must support directory fsync. Files under
 `dhcpv4/leases.v1` and `dhcpv6/leases.v1` contain private client identifiers.
 Keep them with the Worker data directory, maintain accurate system time, and
 preserve them across upgrades, service renames, stops and plan rollbacks.
@@ -230,11 +231,33 @@ before reloading. Recovery refuses a clock earlier than the last snapshot
 write. A clock that is too far ahead after a reboot can still expire leases
 early, so ensure the host has synchronized time before starting the Worker.
 
-A failed lease write suppresses the response and forces recovery. A corrupt
-or missing snapshot in an initialized directory stops the service. A changed
-pool that would invalidate a live binding is rejected. Revert the configuration
-or wait for expiry. Restore a consistent backup after storage failure. Deleting
-a family's entire directory loses its history and can cause duplicate leases.
+A failed lease write suppresses the response and forces recovery. Missing or
+corrupt snapshots stop the service. Keep the zero-length `dhcpv4.initialized`
+and `dhcpv6.initialized` markers in the parent data directory. A marker
+prevents silently starting an empty pool after loss of a family directory.
+Existing snapshots are validated before creating markers on upgrade. Losing
+both the marker and the directory looks like a first boot and risks duplicate
+leases. Restore a consistent backup of the entire Worker data directory
+before resuming service. A changed pool that would invalidate a live binding
+is rejected. Revert the configuration or wait for expiry.
+
+#### Loopback load and recovery checks
+
+Run these from the umbrella root on Linux. Use a private `TMPDIR` on the
+intended storage class to include its write latency. The load script creates
+its own temporary Worker and uses only unprivileged loopback ports.
+
+```sh
+MIX_ENV=test DHCP_CLIENTS=512 DHCP_BATCH=32 mix run --no-start scripts/e2e/managed_dhcp_load.exs
+mix test apps/yellow_dog_worker/test/dhcp{,_store,_lease_binding}_test.exs apps/yellow_dog_worker/test/connection_test.exs
+```
+
+Both settings are per family. The script verifies offers, committed leases,
+replayed requests, reservations, exclusions and exhausted pools. Its last
+phase uses IPv4 INIT-REBOOT and IPv6 RENEW. Each phase reports combined
+exchanges per second and per-family latency percentiles. The run fails on
+missing or unexpected replies. Recovery tests also cover process termination,
+loss of volatile offers, persistent declines, DUID stability and disk errors.
 
 The automated tests use ephemeral loopback ports. Before rollout capture a
 real DORA exchange and IPv6 Solicit/Advertise/Request/Reply on an isolated

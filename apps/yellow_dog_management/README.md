@@ -463,6 +463,12 @@ Worker emits DNS events.
 Upgrade Management and the Worker together. Configure an HTTPS Management URL
 for remote Workers. Use an isolated link for initial acceptance and check that
 no other DHCP server is active on that link before enabling a family.
+Management only sends targets containing DHCP and live lease queries over
+TLS or to an immediate loopback peer. For a local reverse proxy, terminate
+TLS at the proxy and bind the upstream to loopback. A remote plaintext
+connection receives `dhcp_requires_tls` instead of the complete target,
+even if the DHCP service is stopped. Other services in that target also
+remain at their previous revision.
 
 1. Open **Services → DHCPv4** or **DHCPv6** for the Worker. Each family is
    optional and has one directly attached pool. Start with a stopped service.
@@ -483,8 +489,10 @@ with type `dhcpv4` or `dhcpv6`. Optional parameters are `page` (from 1),
 `limit` (1–100, default 50) and `q` (IP or client substring, up to 128 bytes).
 A `ready` response contains a page with the matching total and live rows sorted
 by address. Each row includes the IP, MAC or DUID/IAID, reservation flag and
-Unix expiry in seconds. A request times out after three seconds. Pages are
-independent snapshots, so the total may change between reads.
+Unix expiry in seconds. A request times out after three seconds. Each Worker
+connection permits four concurrent readers, with a 2.5 second deadline.
+When readers are busy, retry later. Pages are independent snapshots, so
+the total may change between reads.
 
 Treat displayed client identifiers, configured reservations and exports as
 private. Keep HTTP query strings out of proxy logs. Only counters and state

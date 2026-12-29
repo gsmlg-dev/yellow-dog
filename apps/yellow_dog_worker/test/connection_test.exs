@@ -160,6 +160,45 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert_receive {:pushed, ^channel, "dhcp_lease_page", %{"error" => "stale"}}, 1_000
   end
 
+  test "busy lease readers are bounded and retired with their channel", ctx do
+    manager = manager(ctx.tmp_dir)
+    conn = connection(manager, backoff_ms: {1_000, 1_000})
+    {channel, _, _} = join!()
+    assert Connection.status(conn).connected
+
+    scope = %{
+      "type" => "dhcpv4",
+      "worker_id" => "edge-01",
+      "revision" => 1,
+      "service_id" => "lan4"
+    }
+
+    :sys.suspend(manager)
+
+    try do
+      for n <- 1..5 do
+        id = String.duplicate(Integer.to_string(n), 36)
+        request = %{"request_id" => id, "options" => %{}, "scope" => scope}
+        send(conn, {@tag_message, channel, "dhcp_lease_query", request})
+      end
+
+      last = String.duplicate("5", 36)
+
+      assert_receive {:pushed, ^channel, "dhcp_lease_page",
+                      %{"request_id" => ^last, "error" => "unavailable"}},
+                     1_000
+
+      assert Connection.status(conn).connected
+      send(conn, {@tag_message, channel, "phx_close", %{}})
+      refute Connection.status(conn).connected
+      assert :sys.get_state(conn).lease_queries == %{}
+    after
+      :sys.resume(manager)
+    end
+
+    refute_receive {:pushed, ^channel, "dhcp_lease_page", _}
+  end
+
   test "a non-loopback plain socket cannot activate DHCP or retrieve leases", ctx do
     manager = manager(ctx.tmp_dir)
     conn = connection(manager, management_url: "http://management.example")
@@ -170,6 +209,9 @@ defmodule YellowDog.Worker.ConnectionTest do
     deliver(conn, channel, target(%{plan | "worker_id" => "edge-01"}))
 
     assert_receive {:pushed, ^channel, "report", %{"apply_error" => "invalid_target"}}, 3_000
+    deliver(conn, channel, %{"error" => "dhcp_requires_tls"})
+    assert_receive {:pushed, ^channel, "report", %{"apply_error" => "dhcp_requires_tls"}}, 3_000
+    assert Connection.status(conn).apply_error == "dhcp_requires_tls"
     assert ServiceManager.status(manager).desired == nil
     request = %{"request_id" => String.duplicate("a", 36), "options" => %{}, "scope" => %{}}
     send(conn, {@tag_message, channel, "dhcp_lease_query", request})
