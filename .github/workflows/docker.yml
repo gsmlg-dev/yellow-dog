@@ -8,11 +8,18 @@ on:
     paths:
       - .github/workflows/docker.yml
       - default.nix
+      - nix/management-assets.nix
+      - devenv.lock
       - flake.nix
       - flake.lock
+      - config/config.exs
       - mix.exs
       - mix.lock
       - apps/*/mix.exs
+      - package.json
+      - package-lock.json
+      - apps/*/package.json
+      - apps/yellow_dog_management/assets/**
   workflow_dispatch:
     inputs:
       publish:

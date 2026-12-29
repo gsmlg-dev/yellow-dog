@@ -62,6 +62,10 @@ MIX_ENV=prod mix release yellow_dog_management
 MIX_ENV=prod mix release yellow_dog_worker
 ```
 
+The Management release builds its [local CSS and LiveView client](apps/yellow_dog_management/README.md#asset-build)
+with DuskmoonBundler. Run `mix assets.build` to regenerate them during development.
+The generated files stay out of Git. Asset builds require no Node.js, Bun or npm CLI.
+
 The Management release includes database commands that work without Mix:
 
 ```sh

@@ -39,6 +39,7 @@ in {
     exec = ''
       set -euo pipefail
       umask 077
+      mix assets.build
       mix run --no-start -e 'YellowDog.Management.Release.setup()'
       exec mix run --no-halt ../../scripts/devenv/management.exs
     '';

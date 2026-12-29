@@ -47,24 +47,33 @@ historical evidence, not proof of current cross-product interoperability.
 
 ## Asset build
 
-Management serves self-contained `management.css` and `management-live.js` from
-`apps/yellow_dog_management/priv/static/`. Normal Mix builds, releases, and runtime
-startup do not require Node, Bun, or npm. Regenerate both artifacts from the
-repository root after HEEx, CSS, or client changes:
+Management uses DuskmoonBundler for Tailwind CSS and the LiveView client.
+`devenv up`, `mix management.run`, Management tests and the Management release
+build the assets automatically. To rebuild after editing HEEx, CSS or JavaScript,
+run these commands from the repository root.
 
 ```sh
-devenv shell -- npm ci
-devenv shell -- npm run assets.management
+devenv shell -- mix deps.get
+devenv shell -- mix assets.build
 ```
 
-The source is `apps/yellow_dog_management/assets/management.css`. Tailwind CSS and
-its CLI are pinned together to `4.3.5`. The compiler bundles DuskMoon core's
-plugin, Sunshine/Moonlight themes, and components without overriding their tokens
-or internals. Management HEEx, HTML, JavaScript, and the Phoenix DuskMoon component
-source are scanned for utility classes. Bun bundles the Phoenix/LiveView clients
-from the matching locked Hex packages and the original Console client hooks.
-Include both generated assets with source changes. Assets need no network imports
-or font CDN and use local font fallbacks.
+Edit `assets/app.js`, its imports and `assets/management.css`. The stylesheet
+declares the Management and DuskMoon sources to scan. The client imports Phoenix
+and LiveView from the locked Hex packages. Commit source and lockfile changes.
+Git ignores the generated `priv/static/management.css` and
+`priv/static/management-live.js`.
+
+`mix assets.setup` uses the Elixir task `mix npm.ci` from `duskmoon_npm` to
+install the root `package-lock.json` without changing it. For an intentional
+manifest update, run `devenv shell -- env MIX_ENV=assets mix npm.install`.
+`mix assets.build` and `mix assets.deploy` both include setup. The native tools
+run in `MIX_ENV=assets` and stay out of both releases. On GNU/Linux, use the
+repository's devenv or a builder with [glibc 2.43 or newer](https://github.com/duskmoon-dev/duskmoon-bundler/issues/9#issuecomment-6396025627).
+Docker and Nix build the files separately and pass their directory to the release
+through `YELLOW_DOG_MANAGEMENT_ASSETS`. Worker builds skip this step.
+
+Asset builds and the running services need no Node.js, Bun or npm CLI.
+The JavaScript tests, browser driver, Redocly and MCP SDK still use Node.js.
 
 Use `<.dm_icon name="ui:search" />` and canonical `ui:` menu IDs from the
 [Duskmoon UI icon catalog](https://duskmoon-dev.github.io/design/icons/).

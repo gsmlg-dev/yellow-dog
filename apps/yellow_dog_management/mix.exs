@@ -15,7 +15,8 @@ defmodule YellowDog.Management.MixProject do
       releases: [yellow_dog_management: [include_executables_for: [:unix]]],
       aliases: [
         "ecto.setup": ["ecto.create", "ecto.migrate"],
-        test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"]
+        "assets.build": ["cmd --cd ../.. mix assets.build"],
+        test: ["assets.build", "ecto.create --quiet", "ecto.migrate --quiet", "test"]
       ],
       deps: [
         {:yellow_dog_config_spec, in_umbrella: true},
@@ -34,6 +35,8 @@ defmodule YellowDog.Management.MixProject do
         {:phoenix_live_view, "~> 1.2"},
         {:phoenix_html, "~> 4.3"},
         {:duskmoon_phoenix, "~> 2.8"},
+        # Keep the native build tools outside both product dependency graphs.
+        {:duskmoon_bundler, "~> 10.1", only: :assets, runtime: false},
         # MDEx 0.16 requires the application to select a Markdown parser.
         {:mdex_native, "~> 0.5"},
         {:gettext, "~> 1.0"},
@@ -41,7 +44,7 @@ defmodule YellowDog.Management.MixProject do
         {:yellow_dog_whois, in_umbrella: true},
         {:yellow_dog_proxy_rules, in_umbrella: true},
         {:mmdb2_decoder, "~> 3.0"},
-        {:lazy_html, "~> 0.1", only: :test},
+        {:lazy_html, "~> 0.1", only: [:test, :assets]},
         {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
       ]
     ]
