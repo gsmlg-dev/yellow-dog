@@ -146,6 +146,41 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert ServiceManager.status(restored).origin == :snapshot
   end
 
+  test "a changed logging policy needs its own digest before it can replace the snapshot", ctx do
+    manager = manager(ctx.tmp_dir)
+    conn = connection(manager)
+    {channel, _, _} = join!()
+    plan = dns_plan()
+    deliver(conn, channel, target(plan))
+    assert_receive {:pushed, ^channel, "report", %{"applied_revision" => 1}}, 3000
+
+    next = Map.put(plan, "revision", 2)
+    path = ["services", Access.at(0), "config", "logging"]
+    changed = put_in(next, path, %{"sample_ppm" => 0, "categories" => ["response"]})
+    deliver(conn, channel, put_in(target(next), ["target", "plan"], changed))
+
+    assert_receive {:pushed, ^channel, "report",
+                    %{"applied_revision" => 1, "apply_error" => "invalid_target"}},
+                   3000
+
+    assert ServiceManager.status(manager).desired == plan
+    accepted = target(changed)
+    digest = accepted["target"]["digest"]
+    deliver(conn, channel, accepted)
+
+    assert_receive {:pushed, ^channel, "report",
+                    %{"applied_revision" => 2, "applied_digest" => ^digest, "apply_error" => nil}},
+                   3000
+
+    assert {:ok, normalized} = ConfigSpec.normalize_plan(changed)
+    assert ServiceManager.status(manager).desired == normalized
+    :ok = stop_supervised(Connection)
+    :ok = stop_supervised(ServiceManager)
+
+    assert %{origin: :snapshot, desired: ^normalized} =
+             ServiceManager.status(manager(ctx.tmp_dir))
+  end
+
   test "a running collector sends a separate snapshot and stops reporting on disable", ctx do
     manager = manager(ctx.tmp_dir)
     conn = connection(manager)
@@ -191,18 +226,32 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert_receive {:pushed, ^channel, "report", %{"apply_error" => nil}}, 3000
     assert_receive {:pushed, ^channel, "flow_audit", %{"revision" => 1}}, 1000
 
-    pid = ServiceManager.status(manager).services["dns-primary"].runtime_pid
+    services = ServiceManager.status(manager).services
+    pid = services["dns-primary"].runtime_pid
+    collector = services["audit"].runtime_pid
 
-    stopped =
+    logging_only =
       plan
       |> Map.put("revision", 2)
+      |> put_in(["services", Access.at(0), "config", "logging"], %{"sample_ppm" => 0})
+
+    deliver(conn, channel, target(logging_only))
+    assert_receive {:pushed, ^channel, "report", %{"applied_revision" => 2}}, 3000
+    assert_receive {:pushed, ^channel, "flow_audit", %{"revision" => 2}}, 1000
+    updated = ServiceManager.status(manager).services
+    assert updated["dns-primary"].runtime_pid == pid
+    assert updated["audit"].runtime_pid == collector
+
+    stopped =
+      logging_only
+      |> Map.put("revision", 3)
       |> put_in(["services", Access.at(1), "desired_state"], "stopped")
 
     deliver(conn, channel, target(stopped))
 
     assert_receive {:pushed, ^channel, "report",
                     %{
-                      "applied_revision" => 2,
+                      "applied_revision" => 3,
                       "services" => %{"audit" => %{"state" => "stopped"}}
                     }},
                    3000

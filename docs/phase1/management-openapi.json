@@ -14631,6 +14631,73 @@
                                         "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                         "type": "string"
                                       },
+                                      "logging": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "categories": {
+                                            "items": {
+                                              "enum": [
+                                                "general",
+                                                "query",
+                                                "response",
+                                                "forward",
+                                                "recursive"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "maxItems": 5,
+                                            "type": "array",
+                                            "uniqueItems": true
+                                          },
+                                          "diagnostics": {
+                                            "additionalProperties": false,
+                                            "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                            "properties": {
+                                              "details": {
+                                                "type": "boolean"
+                                              },
+                                              "expires_at": {
+                                                "maximum": 253402300799,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              },
+                                              "reveal_clients": {
+                                                "type": "boolean"
+                                              },
+                                              "reveal_names": {
+                                                "type": "boolean"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "starts_at": {
+                                                "maximum": 253402300798,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "starts_at",
+                                              "expires_at"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          "sample_ppm": {
+                                            "maximum": 1000000,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "slow_ms": {
+                                            "maximum": 86400000,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [],
+                                        "type": "object"
+                                      },
                                       "port": {
                                         "maximum": 65535,
                                         "minimum": 1,
@@ -14747,6 +14814,73 @@
                                             "type": "object"
                                           }
                                         ]
+                                      },
+                                      "logging": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "categories": {
+                                            "items": {
+                                              "enum": [
+                                                "general",
+                                                "query",
+                                                "response",
+                                                "forward",
+                                                "recursive"
+                                              ],
+                                              "type": "string"
+                                            },
+                                            "maxItems": 5,
+                                            "type": "array",
+                                            "uniqueItems": true
+                                          },
+                                          "diagnostics": {
+                                            "additionalProperties": false,
+                                            "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                            "properties": {
+                                              "details": {
+                                                "type": "boolean"
+                                              },
+                                              "expires_at": {
+                                                "maximum": 253402300799,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                              },
+                                              "reveal_clients": {
+                                                "type": "boolean"
+                                              },
+                                              "reveal_names": {
+                                                "type": "boolean"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "starts_at": {
+                                                "maximum": 253402300798,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "starts_at",
+                                              "expires_at"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          "sample_ppm": {
+                                            "maximum": 1000000,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          "slow_ms": {
+                                            "maximum": 86400000,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [],
+                                        "type": "object"
                                       },
                                       "recursion": {
                                         "type": "boolean"
@@ -15844,6 +15978,73 @@
                             "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                             "type": "string"
                           },
+                          "logging": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "categories": {
+                                "items": {
+                                  "enum": [
+                                    "general",
+                                    "query",
+                                    "response",
+                                    "forward",
+                                    "recursive"
+                                  ],
+                                  "type": "string"
+                                },
+                                "maxItems": 5,
+                                "type": "array",
+                                "uniqueItems": true
+                              },
+                              "diagnostics": {
+                                "additionalProperties": false,
+                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                "properties": {
+                                  "details": {
+                                    "type": "boolean"
+                                  },
+                                  "expires_at": {
+                                    "maximum": 253402300799,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "reveal_clients": {
+                                    "type": "boolean"
+                                  },
+                                  "reveal_names": {
+                                    "type": "boolean"
+                                  },
+                                  "sample_ppm": {
+                                    "maximum": 1000000,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "starts_at": {
+                                    "maximum": 253402300798,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "starts_at",
+                                  "expires_at"
+                                ],
+                                "type": "object"
+                              },
+                              "sample_ppm": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "slow_ms": {
+                                "maximum": 86400000,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [],
+                            "type": "object"
+                          },
                           "port": {
                             "maximum": 65535,
                             "minimum": 1,
@@ -15960,6 +16161,73 @@
                                 "type": "object"
                               }
                             ]
+                          },
+                          "logging": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "categories": {
+                                "items": {
+                                  "enum": [
+                                    "general",
+                                    "query",
+                                    "response",
+                                    "forward",
+                                    "recursive"
+                                  ],
+                                  "type": "string"
+                                },
+                                "maxItems": 5,
+                                "type": "array",
+                                "uniqueItems": true
+                              },
+                              "diagnostics": {
+                                "additionalProperties": false,
+                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                "properties": {
+                                  "details": {
+                                    "type": "boolean"
+                                  },
+                                  "expires_at": {
+                                    "maximum": 253402300799,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "reveal_clients": {
+                                    "type": "boolean"
+                                  },
+                                  "reveal_names": {
+                                    "type": "boolean"
+                                  },
+                                  "sample_ppm": {
+                                    "maximum": 1000000,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "starts_at": {
+                                    "maximum": 253402300798,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "starts_at",
+                                  "expires_at"
+                                ],
+                                "type": "object"
+                              },
+                              "sample_ppm": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "slow_ms": {
+                                "maximum": 86400000,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [],
+                            "type": "object"
                           },
                           "recursion": {
                             "type": "boolean"
@@ -16564,6 +16832,73 @@
                                   "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                   "type": "string"
                                 },
+                                "logging": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "categories": {
+                                      "items": {
+                                        "enum": [
+                                          "general",
+                                          "query",
+                                          "response",
+                                          "forward",
+                                          "recursive"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "maxItems": 5,
+                                      "type": "array",
+                                      "uniqueItems": true
+                                    },
+                                    "diagnostics": {
+                                      "additionalProperties": false,
+                                      "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                      "properties": {
+                                        "details": {
+                                          "type": "boolean"
+                                        },
+                                        "expires_at": {
+                                          "maximum": 253402300799,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "reveal_clients": {
+                                          "type": "boolean"
+                                        },
+                                        "reveal_names": {
+                                          "type": "boolean"
+                                        },
+                                        "sample_ppm": {
+                                          "maximum": 1000000,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "starts_at": {
+                                          "maximum": 253402300798,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "starts_at",
+                                        "expires_at"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "sample_ppm": {
+                                      "maximum": 1000000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "slow_ms": {
+                                      "maximum": 86400000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [],
+                                  "type": "object"
+                                },
                                 "port": {
                                   "maximum": 65535,
                                   "minimum": 1,
@@ -16680,6 +17015,73 @@
                                       "type": "object"
                                     }
                                   ]
+                                },
+                                "logging": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "categories": {
+                                      "items": {
+                                        "enum": [
+                                          "general",
+                                          "query",
+                                          "response",
+                                          "forward",
+                                          "recursive"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "maxItems": 5,
+                                      "type": "array",
+                                      "uniqueItems": true
+                                    },
+                                    "diagnostics": {
+                                      "additionalProperties": false,
+                                      "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                      "properties": {
+                                        "details": {
+                                          "type": "boolean"
+                                        },
+                                        "expires_at": {
+                                          "maximum": 253402300799,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "reveal_clients": {
+                                          "type": "boolean"
+                                        },
+                                        "reveal_names": {
+                                          "type": "boolean"
+                                        },
+                                        "sample_ppm": {
+                                          "maximum": 1000000,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "starts_at": {
+                                          "maximum": 253402300798,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "starts_at",
+                                        "expires_at"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "sample_ppm": {
+                                      "maximum": 1000000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "slow_ms": {
+                                      "maximum": 86400000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [],
+                                  "type": "object"
                                 },
                                 "recursion": {
                                   "type": "boolean"
@@ -17772,6 +18174,73 @@
                                   "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                   "type": "string"
                                 },
+                                "logging": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "categories": {
+                                      "items": {
+                                        "enum": [
+                                          "general",
+                                          "query",
+                                          "response",
+                                          "forward",
+                                          "recursive"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "maxItems": 5,
+                                      "type": "array",
+                                      "uniqueItems": true
+                                    },
+                                    "diagnostics": {
+                                      "additionalProperties": false,
+                                      "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                      "properties": {
+                                        "details": {
+                                          "type": "boolean"
+                                        },
+                                        "expires_at": {
+                                          "maximum": 253402300799,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "reveal_clients": {
+                                          "type": "boolean"
+                                        },
+                                        "reveal_names": {
+                                          "type": "boolean"
+                                        },
+                                        "sample_ppm": {
+                                          "maximum": 1000000,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "starts_at": {
+                                          "maximum": 253402300798,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "starts_at",
+                                        "expires_at"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "sample_ppm": {
+                                      "maximum": 1000000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "slow_ms": {
+                                      "maximum": 86400000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [],
+                                  "type": "object"
+                                },
                                 "port": {
                                   "maximum": 65535,
                                   "minimum": 1,
@@ -17888,6 +18357,73 @@
                                       "type": "object"
                                     }
                                   ]
+                                },
+                                "logging": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "categories": {
+                                      "items": {
+                                        "enum": [
+                                          "general",
+                                          "query",
+                                          "response",
+                                          "forward",
+                                          "recursive"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "maxItems": 5,
+                                      "type": "array",
+                                      "uniqueItems": true
+                                    },
+                                    "diagnostics": {
+                                      "additionalProperties": false,
+                                      "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                      "properties": {
+                                        "details": {
+                                          "type": "boolean"
+                                        },
+                                        "expires_at": {
+                                          "maximum": 253402300799,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "reveal_clients": {
+                                          "type": "boolean"
+                                        },
+                                        "reveal_names": {
+                                          "type": "boolean"
+                                        },
+                                        "sample_ppm": {
+                                          "maximum": 1000000,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "starts_at": {
+                                          "maximum": 253402300798,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "starts_at",
+                                        "expires_at"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "sample_ppm": {
+                                      "maximum": 1000000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "slow_ms": {
+                                      "maximum": 86400000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [],
+                                  "type": "object"
                                 },
                                 "recursion": {
                                   "type": "boolean"
@@ -18974,6 +19510,73 @@
                             "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                             "type": "string"
                           },
+                          "logging": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "categories": {
+                                "items": {
+                                  "enum": [
+                                    "general",
+                                    "query",
+                                    "response",
+                                    "forward",
+                                    "recursive"
+                                  ],
+                                  "type": "string"
+                                },
+                                "maxItems": 5,
+                                "type": "array",
+                                "uniqueItems": true
+                              },
+                              "diagnostics": {
+                                "additionalProperties": false,
+                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                "properties": {
+                                  "details": {
+                                    "type": "boolean"
+                                  },
+                                  "expires_at": {
+                                    "maximum": 253402300799,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "reveal_clients": {
+                                    "type": "boolean"
+                                  },
+                                  "reveal_names": {
+                                    "type": "boolean"
+                                  },
+                                  "sample_ppm": {
+                                    "maximum": 1000000,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "starts_at": {
+                                    "maximum": 253402300798,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "starts_at",
+                                  "expires_at"
+                                ],
+                                "type": "object"
+                              },
+                              "sample_ppm": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "slow_ms": {
+                                "maximum": 86400000,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [],
+                            "type": "object"
+                          },
                           "port": {
                             "maximum": 65535,
                             "minimum": 1,
@@ -19090,6 +19693,73 @@
                                 "type": "object"
                               }
                             ]
+                          },
+                          "logging": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "categories": {
+                                "items": {
+                                  "enum": [
+                                    "general",
+                                    "query",
+                                    "response",
+                                    "forward",
+                                    "recursive"
+                                  ],
+                                  "type": "string"
+                                },
+                                "maxItems": 5,
+                                "type": "array",
+                                "uniqueItems": true
+                              },
+                              "diagnostics": {
+                                "additionalProperties": false,
+                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                "properties": {
+                                  "details": {
+                                    "type": "boolean"
+                                  },
+                                  "expires_at": {
+                                    "maximum": 253402300799,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "reveal_clients": {
+                                    "type": "boolean"
+                                  },
+                                  "reveal_names": {
+                                    "type": "boolean"
+                                  },
+                                  "sample_ppm": {
+                                    "maximum": 1000000,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "starts_at": {
+                                    "maximum": 253402300798,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "starts_at",
+                                  "expires_at"
+                                ],
+                                "type": "object"
+                              },
+                              "sample_ppm": {
+                                "maximum": 1000000,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "slow_ms": {
+                                "maximum": 86400000,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [],
+                            "type": "object"
                           },
                           "recursion": {
                             "type": "boolean"
@@ -19694,6 +20364,73 @@
                                   "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                   "type": "string"
                                 },
+                                "logging": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "categories": {
+                                      "items": {
+                                        "enum": [
+                                          "general",
+                                          "query",
+                                          "response",
+                                          "forward",
+                                          "recursive"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "maxItems": 5,
+                                      "type": "array",
+                                      "uniqueItems": true
+                                    },
+                                    "diagnostics": {
+                                      "additionalProperties": false,
+                                      "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                      "properties": {
+                                        "details": {
+                                          "type": "boolean"
+                                        },
+                                        "expires_at": {
+                                          "maximum": 253402300799,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "reveal_clients": {
+                                          "type": "boolean"
+                                        },
+                                        "reveal_names": {
+                                          "type": "boolean"
+                                        },
+                                        "sample_ppm": {
+                                          "maximum": 1000000,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "starts_at": {
+                                          "maximum": 253402300798,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "starts_at",
+                                        "expires_at"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "sample_ppm": {
+                                      "maximum": 1000000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "slow_ms": {
+                                      "maximum": 86400000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [],
+                                  "type": "object"
+                                },
                                 "port": {
                                   "maximum": 65535,
                                   "minimum": 1,
@@ -19810,6 +20547,73 @@
                                       "type": "object"
                                     }
                                   ]
+                                },
+                                "logging": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "categories": {
+                                      "items": {
+                                        "enum": [
+                                          "general",
+                                          "query",
+                                          "response",
+                                          "forward",
+                                          "recursive"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "maxItems": 5,
+                                      "type": "array",
+                                      "uniqueItems": true
+                                    },
+                                    "diagnostics": {
+                                      "additionalProperties": false,
+                                      "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                      "properties": {
+                                        "details": {
+                                          "type": "boolean"
+                                        },
+                                        "expires_at": {
+                                          "maximum": 253402300799,
+                                          "minimum": 1,
+                                          "type": "integer"
+                                        },
+                                        "reveal_clients": {
+                                          "type": "boolean"
+                                        },
+                                        "reveal_names": {
+                                          "type": "boolean"
+                                        },
+                                        "sample_ppm": {
+                                          "maximum": 1000000,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        },
+                                        "starts_at": {
+                                          "maximum": 253402300798,
+                                          "minimum": 0,
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "starts_at",
+                                        "expires_at"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "sample_ppm": {
+                                      "maximum": 1000000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "slow_ms": {
+                                      "maximum": 86400000,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [],
+                                  "type": "object"
                                 },
                                 "recursion": {
                                   "type": "boolean"
@@ -22464,6 +23268,81 @@
                                             "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                             "type": "string"
                                           },
+                                          "logging": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "categories": {
+                                                "items": {
+                                                  "enum": [
+                                                    "general",
+                                                    "query",
+                                                    "response",
+                                                    "forward",
+                                                    "recursive"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 5,
+                                                "type": "array",
+                                                "uniqueItems": true
+                                              },
+                                              "diagnostics": {
+                                                "additionalProperties": false,
+                                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                "properties": {
+                                                  "details": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "expires_at": {
+                                                    "maximum": 253402300799,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "reveal_clients": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "reveal_names": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "starts_at": {
+                                                    "maximum": 253402300798,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "details",
+                                                  "expires_at",
+                                                  "reveal_clients",
+                                                  "reveal_names",
+                                                  "sample_ppm",
+                                                  "starts_at"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "slow_ms": {
+                                                "maximum": 86400000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "categories",
+                                              "sample_ppm",
+                                              "slow_ms"
+                                            ],
+                                            "type": "object"
+                                          },
                                           "port": {
                                             "maximum": 65535,
                                             "minimum": 1,
@@ -22682,6 +23561,81 @@
                                                 "type": "object"
                                               }
                                             ]
+                                          },
+                                          "logging": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "categories": {
+                                                "items": {
+                                                  "enum": [
+                                                    "general",
+                                                    "query",
+                                                    "response",
+                                                    "forward",
+                                                    "recursive"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 5,
+                                                "type": "array",
+                                                "uniqueItems": true
+                                              },
+                                              "diagnostics": {
+                                                "additionalProperties": false,
+                                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                "properties": {
+                                                  "details": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "expires_at": {
+                                                    "maximum": 253402300799,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "reveal_clients": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "reveal_names": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "starts_at": {
+                                                    "maximum": 253402300798,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "details",
+                                                  "expires_at",
+                                                  "reveal_clients",
+                                                  "reveal_names",
+                                                  "sample_ppm",
+                                                  "starts_at"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "slow_ms": {
+                                                "maximum": 86400000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "categories",
+                                              "sample_ppm",
+                                              "slow_ms"
+                                            ],
+                                            "type": "object"
                                           },
                                           "recursion": {
                                             "type": "boolean"
@@ -24101,6 +25055,81 @@
                                                 "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                                 "type": "string"
                                               },
+                                              "logging": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "categories": {
+                                                    "items": {
+                                                      "enum": [
+                                                        "general",
+                                                        "query",
+                                                        "response",
+                                                        "forward",
+                                                        "recursive"
+                                                      ],
+                                                      "type": "string"
+                                                    },
+                                                    "maxItems": 5,
+                                                    "type": "array",
+                                                    "uniqueItems": true
+                                                  },
+                                                  "diagnostics": {
+                                                    "additionalProperties": false,
+                                                    "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                    "properties": {
+                                                      "details": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "expires_at": {
+                                                        "maximum": 253402300799,
+                                                        "minimum": 1,
+                                                        "type": "integer"
+                                                      },
+                                                      "reveal_clients": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "reveal_names": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "sample_ppm": {
+                                                        "maximum": 1000000,
+                                                        "minimum": 0,
+                                                        "type": "integer"
+                                                      },
+                                                      "starts_at": {
+                                                        "maximum": 253402300798,
+                                                        "minimum": 0,
+                                                        "type": "integer"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "details",
+                                                      "expires_at",
+                                                      "reveal_clients",
+                                                      "reveal_names",
+                                                      "sample_ppm",
+                                                      "starts_at"
+                                                    ],
+                                                    "type": "object"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "slow_ms": {
+                                                    "maximum": 86400000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "categories",
+                                                  "sample_ppm",
+                                                  "slow_ms"
+                                                ],
+                                                "type": "object"
+                                              },
                                               "port": {
                                                 "maximum": 65535,
                                                 "minimum": 1,
@@ -24319,6 +25348,81 @@
                                                     "type": "object"
                                                   }
                                                 ]
+                                              },
+                                              "logging": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "categories": {
+                                                    "items": {
+                                                      "enum": [
+                                                        "general",
+                                                        "query",
+                                                        "response",
+                                                        "forward",
+                                                        "recursive"
+                                                      ],
+                                                      "type": "string"
+                                                    },
+                                                    "maxItems": 5,
+                                                    "type": "array",
+                                                    "uniqueItems": true
+                                                  },
+                                                  "diagnostics": {
+                                                    "additionalProperties": false,
+                                                    "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                    "properties": {
+                                                      "details": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "expires_at": {
+                                                        "maximum": 253402300799,
+                                                        "minimum": 1,
+                                                        "type": "integer"
+                                                      },
+                                                      "reveal_clients": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "reveal_names": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "sample_ppm": {
+                                                        "maximum": 1000000,
+                                                        "minimum": 0,
+                                                        "type": "integer"
+                                                      },
+                                                      "starts_at": {
+                                                        "maximum": 253402300798,
+                                                        "minimum": 0,
+                                                        "type": "integer"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "details",
+                                                      "expires_at",
+                                                      "reveal_clients",
+                                                      "reveal_names",
+                                                      "sample_ppm",
+                                                      "starts_at"
+                                                    ],
+                                                    "type": "object"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "slow_ms": {
+                                                    "maximum": 86400000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "categories",
+                                                  "sample_ppm",
+                                                  "slow_ms"
+                                                ],
+                                                "type": "object"
                                               },
                                               "recursion": {
                                                 "type": "boolean"
@@ -26914,6 +28018,81 @@
                                             "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                             "type": "string"
                                           },
+                                          "logging": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "categories": {
+                                                "items": {
+                                                  "enum": [
+                                                    "general",
+                                                    "query",
+                                                    "response",
+                                                    "forward",
+                                                    "recursive"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 5,
+                                                "type": "array",
+                                                "uniqueItems": true
+                                              },
+                                              "diagnostics": {
+                                                "additionalProperties": false,
+                                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                "properties": {
+                                                  "details": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "expires_at": {
+                                                    "maximum": 253402300799,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "reveal_clients": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "reveal_names": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "starts_at": {
+                                                    "maximum": 253402300798,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "details",
+                                                  "expires_at",
+                                                  "reveal_clients",
+                                                  "reveal_names",
+                                                  "sample_ppm",
+                                                  "starts_at"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "slow_ms": {
+                                                "maximum": 86400000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "categories",
+                                              "sample_ppm",
+                                              "slow_ms"
+                                            ],
+                                            "type": "object"
+                                          },
                                           "port": {
                                             "maximum": 65535,
                                             "minimum": 1,
@@ -27132,6 +28311,81 @@
                                                 "type": "object"
                                               }
                                             ]
+                                          },
+                                          "logging": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "categories": {
+                                                "items": {
+                                                  "enum": [
+                                                    "general",
+                                                    "query",
+                                                    "response",
+                                                    "forward",
+                                                    "recursive"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 5,
+                                                "type": "array",
+                                                "uniqueItems": true
+                                              },
+                                              "diagnostics": {
+                                                "additionalProperties": false,
+                                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                "properties": {
+                                                  "details": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "expires_at": {
+                                                    "maximum": 253402300799,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "reveal_clients": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "reveal_names": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "starts_at": {
+                                                    "maximum": 253402300798,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "details",
+                                                  "expires_at",
+                                                  "reveal_clients",
+                                                  "reveal_names",
+                                                  "sample_ppm",
+                                                  "starts_at"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "slow_ms": {
+                                                "maximum": 86400000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "categories",
+                                              "sample_ppm",
+                                              "slow_ms"
+                                            ],
+                                            "type": "object"
                                           },
                                           "recursion": {
                                             "type": "boolean"
@@ -29123,6 +30377,81 @@
                                             "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                             "type": "string"
                                           },
+                                          "logging": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "categories": {
+                                                "items": {
+                                                  "enum": [
+                                                    "general",
+                                                    "query",
+                                                    "response",
+                                                    "forward",
+                                                    "recursive"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 5,
+                                                "type": "array",
+                                                "uniqueItems": true
+                                              },
+                                              "diagnostics": {
+                                                "additionalProperties": false,
+                                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                "properties": {
+                                                  "details": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "expires_at": {
+                                                    "maximum": 253402300799,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "reveal_clients": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "reveal_names": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "starts_at": {
+                                                    "maximum": 253402300798,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "details",
+                                                  "expires_at",
+                                                  "reveal_clients",
+                                                  "reveal_names",
+                                                  "sample_ppm",
+                                                  "starts_at"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "slow_ms": {
+                                                "maximum": 86400000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "categories",
+                                              "sample_ppm",
+                                              "slow_ms"
+                                            ],
+                                            "type": "object"
+                                          },
                                           "port": {
                                             "maximum": 65535,
                                             "minimum": 1,
@@ -29341,6 +30670,81 @@
                                                 "type": "object"
                                               }
                                             ]
+                                          },
+                                          "logging": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "categories": {
+                                                "items": {
+                                                  "enum": [
+                                                    "general",
+                                                    "query",
+                                                    "response",
+                                                    "forward",
+                                                    "recursive"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 5,
+                                                "type": "array",
+                                                "uniqueItems": true
+                                              },
+                                              "diagnostics": {
+                                                "additionalProperties": false,
+                                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                "properties": {
+                                                  "details": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "expires_at": {
+                                                    "maximum": 253402300799,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "reveal_clients": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "reveal_names": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "starts_at": {
+                                                    "maximum": 253402300798,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "details",
+                                                  "expires_at",
+                                                  "reveal_clients",
+                                                  "reveal_names",
+                                                  "sample_ppm",
+                                                  "starts_at"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "slow_ms": {
+                                                "maximum": 86400000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "categories",
+                                              "sample_ppm",
+                                              "slow_ms"
+                                            ],
+                                            "type": "object"
                                           },
                                           "recursion": {
                                             "type": "boolean"
@@ -31314,6 +32718,81 @@
                                             "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                             "type": "string"
                                           },
+                                          "logging": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "categories": {
+                                                "items": {
+                                                  "enum": [
+                                                    "general",
+                                                    "query",
+                                                    "response",
+                                                    "forward",
+                                                    "recursive"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 5,
+                                                "type": "array",
+                                                "uniqueItems": true
+                                              },
+                                              "diagnostics": {
+                                                "additionalProperties": false,
+                                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                "properties": {
+                                                  "details": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "expires_at": {
+                                                    "maximum": 253402300799,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "reveal_clients": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "reveal_names": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "starts_at": {
+                                                    "maximum": 253402300798,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "details",
+                                                  "expires_at",
+                                                  "reveal_clients",
+                                                  "reveal_names",
+                                                  "sample_ppm",
+                                                  "starts_at"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "slow_ms": {
+                                                "maximum": 86400000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "categories",
+                                              "sample_ppm",
+                                              "slow_ms"
+                                            ],
+                                            "type": "object"
+                                          },
                                           "port": {
                                             "maximum": 65535,
                                             "minimum": 1,
@@ -31532,6 +33011,81 @@
                                                 "type": "object"
                                               }
                                             ]
+                                          },
+                                          "logging": {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "categories": {
+                                                "items": {
+                                                  "enum": [
+                                                    "general",
+                                                    "query",
+                                                    "response",
+                                                    "forward",
+                                                    "recursive"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "maxItems": 5,
+                                                "type": "array",
+                                                "uniqueItems": true
+                                              },
+                                              "diagnostics": {
+                                                "additionalProperties": false,
+                                                "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                "properties": {
+                                                  "details": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "expires_at": {
+                                                    "maximum": 253402300799,
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                  },
+                                                  "reveal_clients": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "reveal_names": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "starts_at": {
+                                                    "maximum": 253402300798,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "details",
+                                                  "expires_at",
+                                                  "reveal_clients",
+                                                  "reveal_names",
+                                                  "sample_ppm",
+                                                  "starts_at"
+                                                ],
+                                                "type": "object"
+                                              },
+                                              "sample_ppm": {
+                                                "maximum": 1000000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              },
+                                              "slow_ms": {
+                                                "maximum": 86400000,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                              }
+                                            },
+                                            "required": [
+                                              "categories",
+                                              "sample_ppm",
+                                              "slow_ms"
+                                            ],
+                                            "type": "object"
                                           },
                                           "recursion": {
                                             "type": "boolean"
@@ -32970,6 +34524,81 @@
                                                 "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$",
                                                 "type": "string"
                                               },
+                                              "logging": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "categories": {
+                                                    "items": {
+                                                      "enum": [
+                                                        "general",
+                                                        "query",
+                                                        "response",
+                                                        "forward",
+                                                        "recursive"
+                                                      ],
+                                                      "type": "string"
+                                                    },
+                                                    "maxItems": 5,
+                                                    "type": "array",
+                                                    "uniqueItems": true
+                                                  },
+                                                  "diagnostics": {
+                                                    "additionalProperties": false,
+                                                    "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                    "properties": {
+                                                      "details": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "expires_at": {
+                                                        "maximum": 253402300799,
+                                                        "minimum": 1,
+                                                        "type": "integer"
+                                                      },
+                                                      "reveal_clients": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "reveal_names": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "sample_ppm": {
+                                                        "maximum": 1000000,
+                                                        "minimum": 0,
+                                                        "type": "integer"
+                                                      },
+                                                      "starts_at": {
+                                                        "maximum": 253402300798,
+                                                        "minimum": 0,
+                                                        "type": "integer"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "details",
+                                                      "expires_at",
+                                                      "reveal_clients",
+                                                      "reveal_names",
+                                                      "sample_ppm",
+                                                      "starts_at"
+                                                    ],
+                                                    "type": "object"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "slow_ms": {
+                                                    "maximum": 86400000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "categories",
+                                                  "sample_ppm",
+                                                  "slow_ms"
+                                                ],
+                                                "type": "object"
+                                              },
                                               "port": {
                                                 "maximum": 65535,
                                                 "minimum": 1,
@@ -33188,6 +34817,81 @@
                                                     "type": "object"
                                                   }
                                                 ]
+                                              },
+                                              "logging": {
+                                                "additionalProperties": false,
+                                                "properties": {
+                                                  "categories": {
+                                                    "items": {
+                                                      "enum": [
+                                                        "general",
+                                                        "query",
+                                                        "response",
+                                                        "forward",
+                                                        "recursive"
+                                                      ],
+                                                      "type": "string"
+                                                    },
+                                                    "maxItems": 5,
+                                                    "type": "array",
+                                                    "uniqueItems": true
+                                                  },
+                                                  "diagnostics": {
+                                                    "additionalProperties": false,
+                                                    "description": "Unix seconds in UTC. Diagnostics last 1 to 3600 seconds.",
+                                                    "properties": {
+                                                      "details": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "expires_at": {
+                                                        "maximum": 253402300799,
+                                                        "minimum": 1,
+                                                        "type": "integer"
+                                                      },
+                                                      "reveal_clients": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "reveal_names": {
+                                                        "type": "boolean"
+                                                      },
+                                                      "sample_ppm": {
+                                                        "maximum": 1000000,
+                                                        "minimum": 0,
+                                                        "type": "integer"
+                                                      },
+                                                      "starts_at": {
+                                                        "maximum": 253402300798,
+                                                        "minimum": 0,
+                                                        "type": "integer"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "details",
+                                                      "expires_at",
+                                                      "reveal_clients",
+                                                      "reveal_names",
+                                                      "sample_ppm",
+                                                      "starts_at"
+                                                    ],
+                                                    "type": "object"
+                                                  },
+                                                  "sample_ppm": {
+                                                    "maximum": 1000000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  },
+                                                  "slow_ms": {
+                                                    "maximum": 86400000,
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "categories",
+                                                  "sample_ppm",
+                                                  "slow_ms"
+                                                ],
+                                                "type": "object"
                                               },
                                               "recursion": {
                                                 "type": "boolean"

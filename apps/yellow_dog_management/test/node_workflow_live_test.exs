@@ -143,6 +143,103 @@ defmodule YellowDog.Management.NodeWorkflowLiveTest do
     assert has_element?(policy, "textarea[name='service[allow_query]']", "192.168.0.0/16")
   end
 
+  test "logging edits leave legacy listeners intact and diagnostics on their original clock", %{
+    conn: conn,
+    worker: worker
+  } do
+    diagnostics = %{
+      "starts_at" => 1_700_000_000,
+      "expires_at" => 1_700_000_060,
+      "reveal_names" => true
+    }
+
+    logging = %{
+      "categories" => ~w(response query),
+      "sample_ppm" => 42,
+      "diagnostics" => diagnostics
+    }
+
+    args =
+      put_in(DomainFixtures.service("node-a", worker["revision"]), ["config", "logging"], logging)
+
+    mutate("put_service", args)
+    {:ok, view, _} = live(conn, "/server/node-a/dns")
+
+    assert has_element?(view, "#dns-log-diagnostics", "2023-11-14T22:14:20Z")
+    assert has_element?(view, "#dns-log-diagnostics", "Reveals query names")
+    assert has_element?(view, "#dns-log-sample[value='42']")
+    assert has_element?(view, "#dns-logging-settings input[value='response'][checked]")
+    refute has_element?(view, "#dns-logging-settings input[value='general'][checked]")
+
+    # Submitting unchanged checkboxes in DOM order must preserve the sparse draft.
+    assert view |> form("#service-form") |> render_submit() =~ "Configuration saved"
+    assert [saved] = Domain.list_services("node-a")
+    assert saved["config"] == args["config"]
+
+    fields = %{"categories" => ~w(general response), "sample_ppm" => "0", "slow_ms" => "800"}
+    view |> form("#service-form", service: %{logging: fields}) |> render_submit()
+    assert [saved] = Domain.list_services("node-a")
+    assert Map.delete(saved["config"], "logging") == Map.delete(args["config"], "logging")
+
+    assert saved["config"]["logging"] == %{
+             "categories" => ~w(general response),
+             "sample_ppm" => 0,
+             "slow_ms" => 800,
+             "diagnostics" => diagnostics
+           }
+
+    {:ok, preview, _} = live(build_conn(), "/server/node-a/targets")
+    preview |> element("button[phx-click='preview']") |> render_click()
+
+    assert has_element?(
+             preview,
+             "#target-preview p",
+             "DNS logs general, response · 0 ppm · slow ≥ 800 ms"
+           )
+
+    assert has_element?(preview, "#target-preview p", "Reveals query names")
+
+    params = DnsSettings.form_params(saved)
+    # An unchecked checkbox group is omitted entirely by the browser.
+    fields = %{"sample_ppm" => "0", "slow_ms" => "800", "remove_diagnostics" => "true"}
+    submit(view, "save_service", %{"service" => Map.put(params, "logging", fields)})
+    assert [saved] = Domain.list_services("node-a")
+
+    assert saved["config"]["logging"] == %{
+             "categories" => [],
+             "sample_ppm" => 0,
+             "slow_ms" => 800
+           }
+
+    refute has_element?(view, "#dns-log-diagnostics")
+    refute has_element?(view, "#dns-logging-settings input[checked]")
+    assert {:error, %{code: "not_found"}} = Domain.get_target("node-a")
+  end
+
+  test "listener edits preserve other policies and cannot introduce a diagnostic window" do
+    config = %{"listen" => %{"mode" => "all"}, "views" => [], "logging" => %{"slow_ms" => 70}}
+
+    fields =
+      DnsSettings.form_params(%{"config" => config})
+      |> put_in(["transports", "udp", "port"], "5300")
+
+    for params <- [
+          Map.delete(fields, "logging"),
+          put_in(fields, ["logging", "diagnostics"], %{"reveal_clients" => true})
+        ] do
+      assert {:ok, updated} = DnsSettings.config(params, config)
+      assert updated["transports"]["udp"]["port"] == 5300
+      assert updated["views"] == []
+      assert updated["logging"] == config["logging"]
+    end
+
+    assert {:ok, defaults} = DnsSettings.config(DnsSettings.form_params(nil), %{})
+    refute Map.has_key?(defaults, "logging")
+
+    assert {:error, _} =
+             DnsSettings.config(put_in(fields, ["logging", "sample_ppm"], "1.5"), config)
+  end
+
   test "invalid policy CIDR displays a field error and saves nothing", %{
     conn: conn,
     worker: worker

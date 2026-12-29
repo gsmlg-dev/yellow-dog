@@ -1,21 +1,63 @@
 defmodule YellowDog.Worker.Dns.LogPolicy do
   @moduledoc false
 
+  @plan_defaults YellowDog.ConfigSpec.dns_logging_defaults()
   @categories [:general, :query, :response, :forward, :recursive]
   @defaults %{
     categories: @categories,
-    sample_rate: 0.01,
+    sample_ppm: @plan_defaults["sample_ppm"],
     details: false,
-    slow_ms: 500,
+    slow_ms: @plan_defaults["slow_ms"],
     reveal_names: false,
     reveal_clients: false,
     service_id: nil,
     protocol: nil
   }
+  @local_defaults @defaults
+                  |> Map.delete(:sample_ppm)
+                  |> Map.put(:sample_rate, @defaults.sample_ppm / 1_000_000)
 
-  # Read once at admission. The override is local, expires on the monotonic
-  # clock and never becomes part of a plan or an answer-cache key.
-  def current(service_id, protocol) do
+  # Compile on install, separately from the resolver's cache-sensitive policy.
+  # Only the fixed category allowlist can supply atoms.
+  def metadata(service, metadata) do
+    Map.merge(metadata, %{
+      service_id: service["id"],
+      log_policy: compile(get_in(service, ["config", "logging"]))
+    })
+  end
+
+  defp compile(nil), do: nil
+
+  defp compile(logging) do
+    config = Map.merge(@plan_defaults, logging)
+
+    baseline = %{
+      @defaults
+      | categories: Enum.filter(@categories, &(Atom.to_string(&1) in config["categories"])),
+        sample_ppm: config["sample_ppm"],
+        slow_ms: config["slow_ms"]
+    }
+
+    case config["diagnostics"] do
+      nil ->
+        baseline
+
+      %{"starts_at" => first, "expires_at" => last} = window ->
+        diagnostic = %{
+          baseline
+          | sample_ppm: Map.get(window, "sample_ppm", 1_000_000),
+            details: window["details"] == true,
+            reveal_names: window["reveal_names"] == true,
+            reveal_clients: window["reveal_clients"] == true
+        }
+
+        {baseline, first, last, diagnostic}
+    end
+  end
+
+  # A local override uses elapsed time. A published window uses UTC, so that
+  # replay, rollback and restart cannot grant another full interval.
+  def current(service_id, protocol, configured \\ nil) do
     now = System.monotonic_time(:millisecond)
 
     case :persistent_term.get(__MODULE__, nil) do
@@ -24,16 +66,27 @@ defmodule YellowDog.Worker.Dns.LogPolicy do
         policy
 
       _ ->
-        @defaults
+        active(configured)
     end
   end
 
+  defp active(nil), do: @defaults
+
+  defp active({baseline, first, last, diagnostic}) do
+    now = System.system_time(:second)
+    if first <= now and now < last, do: diagnostic, else: baseline
+  end
+
+  defp active(policy), do: policy
+
   def configure(opts, seconds) when is_map(opts) and is_integer(seconds) and seconds in 1..3600 do
-    policy = Map.merge(@defaults, opts)
+    policy = Map.merge(@local_defaults, opts)
 
     if valid?(policy) do
       expires = System.monotonic_time(:millisecond) + seconds * 1000
-      :persistent_term.put(__MODULE__, {expires, policy})
+      # Keep the console's fractional interface and compile its threshold once.
+      threshold = ceil(policy.sample_rate * 1_000_000)
+      :persistent_term.put(__MODULE__, {expires, Map.put(policy, :sample_ppm, threshold)})
     else
       {:error, :invalid_policy}
     end
@@ -47,7 +100,7 @@ defmodule YellowDog.Worker.Dns.LogPolicy do
   end
 
   defp valid?(p) do
-    map_size(p) == map_size(@defaults) and is_list(p.categories) and
+    map_size(p) == map_size(@local_defaults) and is_list(p.categories) and
       Enum.all?(p.categories, &(&1 in @categories)) and
       is_number(p.sample_rate) and p.sample_rate >= 0 and p.sample_rate <= 1 and
       is_integer(p.slow_ms) and p.slow_ms >= 0 and

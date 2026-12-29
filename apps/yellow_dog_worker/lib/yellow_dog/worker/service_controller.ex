@@ -2,7 +2,7 @@ defmodule YellowDog.Worker.ServiceController do
   @moduledoc "Serializes a single service's preparation, lifecycle and runtime repair."
   use GenServer
   alias YellowDog.Worker.{DnsAdapter, FlowAudit, OwnedShutdown}
-  alias YellowDog.Worker.Dns.{Log, ProtocolAdapter}
+  alias YellowDog.Worker.Dns.{Log, LogPolicy, ProtocolAdapter}
 
   # This is the entire executable service allowlist; no input becomes an atom/module.
   defp adapter(%{"type" => "dns", "config" => %{"listen" => _}}), do: {:ok, ProtocolAdapter}
@@ -10,11 +10,18 @@ defmodule YellowDog.Worker.ServiceController do
   defp adapter(%{"type" => "flow_audit"}), do: {:ok, FlowAudit}
   defp adapter(_), do: {:error, :unsupported_service}
 
+  def requires_quiesce?(_from, %{"desired_state" => "stopped"}), do: true
+
   def requires_quiesce?(from, to) do
-    from["type"] != to["type"] or to["desired_state"] == "stopped" or
-      (from["config"] != to["config"] and
-         {adapter(from), adapter(to)} != {{:ok, ProtocolAdapter}, {:ok, ProtocolAdapter}})
+    case {adapter(from), adapter(to)} do
+      {{:ok, ProtocolAdapter}, {:ok, ProtocolAdapter}} -> false
+      {{:ok, DnsAdapter}, {:ok, DnsAdapter}} -> dns_binding(from) != dns_binding(to)
+      {{:ok, FlowAudit}, {:ok, FlowAudit}} -> from["config"] != to["config"]
+      _ -> true
+    end
   end
+
+  defp dns_binding(service), do: Map.take(service["config"], ~w(listen_address port))
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
 
@@ -170,7 +177,7 @@ defmodule YellowDog.Worker.ServiceController do
       next = %{
         state
         | service: service,
-          log_metadata: Map.put(metadata, :service_id, service["id"]),
+          log_metadata: LogPolicy.metadata(service, metadata),
           resources: resources,
           adapter: adapter,
           suspended: false

@@ -450,6 +450,14 @@ save the desired state, then **Publish configuration**. Saving a service draft
 does not publish it. The Worker validates and applies the complete confirmed
 target through its existing durable execution path.
 
+Under **DNS logging**, select categories and set the sampling rate and slow
+query threshold. The editor shows any diagnostic window configured through
+the service API and can remove it from the draft. Saving other settings keeps
+the original expiry. See the [service logging policy](../yellow_dog_worker/README.md#service-logging-policy)
+for the `config.logging` fields and limits. After publishing, compare the
+Worker's reported revision and digest with the confirmed target. Only the
+Worker emits DNS events.
+
 **Services → Flow Audit** opens `/server/:server_id/flow-audit` for users with
 `config:read` and `audit:read`. The optional collector defaults to stopped.
 Save the [Worker settings](../yellow_dog_worker/README.md#flow-audit), select

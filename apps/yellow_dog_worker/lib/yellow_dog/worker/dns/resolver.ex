@@ -5,7 +5,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
   alias DNS.Message.{Domain, EDNS0, Record}
   alias DNS.Message.Record.Data
   alias DNS.ResourceRecordType
-  alias YellowDog.Worker.Dns.{Acl, Cache, Forwarder, Log, Recursor, Views}
+  alias YellowDog.Worker.Dns.{Acl, Cache, Forwarder, Log, LogPolicy, Recursor, Views}
 
   @types %{
     "A" => 1,
@@ -77,7 +77,7 @@ defmodule YellowDog.Worker.Dns.Resolver do
        %{
          zones: zones,
          audit_table: service[:audit_table],
-         log_metadata: Map.get(service, :log_metadata, %{service_id: service["id"]}),
+         log_metadata: LogPolicy.metadata(service, Map.get(service, :log_metadata, %{})),
          query_policy: query_policy,
          forward_zones: forward_zones,
          cache: cache,

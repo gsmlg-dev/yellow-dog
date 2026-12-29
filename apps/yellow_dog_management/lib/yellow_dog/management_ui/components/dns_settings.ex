@@ -2,6 +2,8 @@ defmodule YellowDog.ManagementUI.DnsSettings do
   @moduledoc false
   use YellowDog.ManagementUI, :html
 
+  alias YellowDog.ConfigSpec
+
   @transports [
     {"udp", "UDP", 53},
     {"tcp", "TCP", 53},
@@ -15,7 +17,7 @@ defmodule YellowDog.ManagementUI.DnsSettings do
     {"All IPv6", "all_ipv6"},
     {"Specific IP addresses", "specific"}
   ]
-  @policy_fields ~w(recursion allow_query forward_zones)
+  @policy_fields ~w(recursion allow_query forward_zones views logging)
 
   def form_params(service) do
     config = (service && service["config"]) || %{}
@@ -39,8 +41,19 @@ defmodule YellowDog.ManagementUI.DnsSettings do
 
     Map.merge(scope_params(listen, "all"), %{
       "desired_state" => (service && service["desired_state"]) || "running",
-      "transports" => transports
+      "transports" => transports,
+      "logging" => logging_params(config["logging"])
     })
+  end
+
+  defp logging_params(logging) do
+    policy = Map.merge(ConfigSpec.dns_logging_defaults(), logging || %{})
+
+    %{
+      "categories" => policy["categories"],
+      "sample_ppm" => to_string(policy["sample_ppm"]),
+      "slow_ms" => to_string(policy["slow_ms"])
+    }
   end
 
   defp security_params(%{"reverse_proxy" => %{"trusted_cidrs" => cidrs}}),
@@ -48,7 +61,57 @@ defmodule YellowDog.ManagementUI.DnsSettings do
 
   defp security_params(transport), do: %{"certificate_id" => transport["certificate_id"] || ""}
 
-  def config(params, previous) do
+  def config(params, previous, previous_state \\ nil) do
+    with {:ok, listeners} <- listener_config(params),
+         {:ok, config} <- update_logging(previous, params["logging"]) do
+      # A logging-only edit must not migrate a legacy listener to another adapter.
+      if previous != %{} and previous_state in [nil, params["desired_state"]] and
+           listener_config(form_params(%{"config" => previous})) == {:ok, listeners} do
+        {:ok, config}
+      else
+        {:ok, Map.merge(Map.take(config, @policy_fields), listeners)}
+      end
+    end
+  end
+
+  defp update_logging(config, nil), do: {:ok, config}
+
+  defp update_logging(config, %{"sample_ppm" => sample, "slow_ms" => slow} = params)
+       when is_binary(sample) and is_binary(slow) do
+    with {sample, ""} <- Integer.parse(sample),
+         {slow, ""} <- Integer.parse(slow),
+         categories when is_list(categories) <- Map.get(params, "categories", []) do
+      previous = Map.merge(ConfigSpec.dns_logging_defaults(), config["logging"] || %{})
+
+      # Browsers submit checkboxes in document order, regardless of the saved order.
+      categories =
+        if Enum.sort(categories) == Enum.sort(previous["categories"]),
+          do: previous["categories"],
+          else: categories
+
+      policy = %{
+        previous
+        | "categories" => categories,
+          "sample_ppm" => sample,
+          "slow_ms" => slow
+      }
+
+      # Only the stored diagnostic window is trusted. Form edits cannot extend it.
+      policy =
+        if params["remove_diagnostics"] == "true",
+          do: Map.delete(policy, "diagnostics"),
+          else: policy
+
+      {:ok, if(policy == previous, do: config, else: Map.put(config, "logging", policy))}
+    else
+      :error -> {:error, "DNS log sampling and slow query threshold must be integers"}
+      _ -> {:error, "Invalid DNS log settings"}
+    end
+  end
+
+  defp update_logging(_, _), do: {:error, "Invalid DNS log settings"}
+
+  defp listener_config(params) do
     submitted = if is_map(params["transports"]), do: params["transports"], else: %{}
 
     transports =
@@ -60,11 +123,7 @@ defmodule YellowDog.ManagementUI.DnsSettings do
       end)
 
     with {:ok, transports} <- transports do
-      {:ok,
-       Map.merge(Map.take(previous, @policy_fields), %{
-         "listen" => scope(params),
-         "transports" => transports
-       })}
+      {:ok, %{"listen" => scope(params), "transports" => transports}}
     end
   end
 
@@ -95,6 +154,40 @@ defmodule YellowDog.ManagementUI.DnsSettings do
   end
 
   def listener_summary(config), do: listener_label(config)
+
+  def logging_summary(nil), do: "Default DNS logging"
+
+  def logging_summary(policy) do
+    policy = Map.merge(ConfigSpec.dns_logging_defaults(), policy)
+
+    categories =
+      if policy["categories"] == [], do: "off", else: Enum.join(policy["categories"], ", ")
+
+    [
+      "DNS logs #{categories}",
+      "#{policy["sample_ppm"]} ppm",
+      "slow ≥ #{policy["slow_ms"]} ms",
+      diagnostic_summary(policy["diagnostics"])
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(" · ")
+  end
+
+  defp diagnostic_summary(nil), do: nil
+
+  defp diagnostic_summary(window) do
+    [
+      "Diagnostics from #{utc(window["starts_at"])} to #{utc(window["expires_at"])}",
+      "#{window["sample_ppm"] || 1_000_000} ppm",
+      if(window["details"], do: "Detailed events"),
+      if(window["reveal_names"], do: "Reveals query names"),
+      if(window["reveal_clients"], do: "Reveals client addresses")
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(" · ")
+  end
+
+  defp utc(seconds), do: seconds |> DateTime.from_unix!() |> DateTime.to_iso8601()
 
   defp scope_params(nil, default), do: %{"mode" => default, "addresses" => ""}
 
@@ -144,6 +237,7 @@ defmodule YellowDog.ManagementUI.DnsSettings do
   attr :form, Phoenix.HTML.Form, required: true
   attr :intent, :string, required: true
   attr :certificates, :list, required: true
+  attr :logging, :map, default: nil
 
   def editor(assigns) do
     assigns = assign(assigns, modes: @modes, protocols: @transports)
@@ -245,8 +339,74 @@ defmodule YellowDog.ManagementUI.DnsSettings do
           </select>
         </label>
       </fieldset>
+      <.logging_fields params={@form.params["logging"]} saved={@logging} />
       <button class="btn btn-primary" type="submit" phx-disable-with="Saving…">Save DNS settings</button>
     </.form>
+    """
+  end
+
+  attr :params, :map, required: true
+  attr :saved, :map, required: true
+
+  defp logging_fields(assigns) do
+    options =
+      for key <- ConfigSpec.dns_logging_defaults()["categories"],
+          do: {String.capitalize(key), key}
+
+    assigns =
+      assign(assigns,
+        options: options,
+        values:
+          if(is_map(assigns.params), do: assigns.params, else: logging_params(assigns.saved)),
+        diagnostics: assigns.saved["diagnostics"]
+      )
+
+    ~H"""
+    <fieldset
+      class="grid gap-4 border border-outline-variant rounded-lg p-4"
+      id="dns-logging-settings"
+    >
+      <legend>DNS logging</legend>
+      <.dm_input
+        id="dns-log-categories"
+        type="checkbox_group"
+        label="Log categories"
+        name="service[logging][categories]"
+        options={@options}
+        value={@values["categories"] || []}
+        helper="Clear all categories to disable DNS logs."
+      />
+      <.dm_input
+        id="dns-log-sample"
+        type="number"
+        label="Sampled requests per million"
+        name="service[logging][sample_ppm]"
+        value={@values["sample_ppm"]}
+        min="0"
+        max="1000000"
+        required
+        helper="Set 10,000 for 1% sampling. Slow requests and errors can still produce response logs."
+      />
+      <.dm_input
+        id="dns-log-slow"
+        type="number"
+        label="Slow query threshold (ms)"
+        name="service[logging][slow_ms]"
+        value={@values["slow_ms"]}
+        min="0"
+        max="86400000"
+        required
+      />
+      <div :if={@diagnostics} id="dns-log-diagnostics">
+        <p>{diagnostic_summary(@diagnostics)}</p>
+        <.dm_checkbox
+          id="dns-log-remove-diagnostics"
+          name="service[logging][remove_diagnostics]"
+          label="Remove diagnostic window from this draft"
+          checked={@values["remove_diagnostics"] == "true"}
+        />
+      </div>
+    </fieldset>
     """
   end
 
