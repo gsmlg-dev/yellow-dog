@@ -259,10 +259,28 @@ exchanges per second and per-family latency percentiles. The run fails on
 missing or unexpected replies. Recovery tests also cover process termination,
 loss of volatile offers, persistent declines, DUID stability and disk errors.
 
-The automated tests use ephemeral loopback ports. Before rollout capture a
-real DORA exchange and IPv6 Solicit/Advertise/Request/Reply on an isolated
-LAN. Check interface isolation, source addresses, broadcast delivery, IPv6
-link-local scope, router advertisements, renewal and recovery after power loss.
+#### Isolated Linux LAN acceptance
+
+The [packaged Worker exercise](../../scripts/e2e/worker_dhcp_lan.py) uses
+fresh Linux network and PID namespaces and two veth pairs. The runner
+refuses to start outside an empty network namespace as PID 1. On a disposable
+Linux host with user namespaces enabled, iproute2, util-linux, procps,
+Python 3.10+ and BusyBox with both DHCP clients, run from the umbrella root
+after building the Worker release.
+
+```sh
+unshare --map-root-user --net --pid --fork --kill-child --mount-proc -- \
+  python3 -B scripts/e2e/worker_dhcp_lan.py \
+  _build/prod/rel/yellow_dog_worker/bin/yellow_dog_worker "$(command -v busybox)"
+```
+
+The test checks a managed RA from a separate test sender, DHCPv4 broadcast
+and unicast renewal, DHCPv6 multicast and link-local delivery, silence on
+the other link, recovery after SIGKILL and a rollback between two independent
+Worker stores with disjoint address pools. It also checks stock clients with
+address and resolver hooks disabled. These are synthetic LANs. Use the
+[physical acceptance and rollback checklist](../../docs/phase1/native-dhcp-cutover.md)
+before enabling service on a real link.
 
 ### Flow Audit
 
