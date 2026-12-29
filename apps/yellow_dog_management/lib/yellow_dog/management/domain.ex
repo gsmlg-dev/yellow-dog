@@ -893,7 +893,7 @@ defmodule YellowDog.Management.Domain do
           entry
       end)
 
-    plan = unwrap_spec(ConfigSpec.normalize_plan(%{plan | "services" => services}))
+    plan = unwrap_spec(ConfigSpec.normalize_managed_plan(%{plan | "services" => services}))
     service |> Ecto.Changeset.change(desired_state: state) |> Repo.update!()
     publish_target(worker, plan)
   end
@@ -1103,7 +1103,7 @@ defmodule YellowDog.Management.Domain do
       |> Enum.sort_by(&{&1["id"], &1["version"]})
 
     unwrap_spec(
-      ConfigSpec.normalize_plan(%{
+      ConfigSpec.normalize_managed_plan(%{
         "schema_version" => 1,
         "worker_id" => worker_id,
         "revision" => revision,
@@ -1126,9 +1126,11 @@ defmodule YellowDog.Management.Domain do
     })
   end
 
+  defp target_config(_, _, _), do: abort("invalid_config", "Unsupported managed service type")
+
   defp empty_plan(worker_id) do
     unwrap_spec(
-      ConfigSpec.normalize_plan(%{
+      ConfigSpec.normalize_managed_plan(%{
         "schema_version" => 1,
         "worker_id" => worker_id,
         "revision" => 1,
@@ -1140,7 +1142,7 @@ defmodule YellowDog.Management.Domain do
 
   defp validate_service(worker_id, instance_id, type, state, config) do
     unwrap_spec(
-      ConfigSpec.normalize_plan(%{
+      ConfigSpec.normalize_managed_plan(%{
         "schema_version" => 1,
         "worker_id" => worker_id,
         "revision" => 1,

@@ -1,0 +1,46 @@
+# Standalone Worker test plan. Both listeners and replies stay on loopback.
+schema_version = 1
+worker_id = "lan-node"
+revision = 1
+resources = []
+
+[[services]]
+id = "lan4"
+type = "dhcpv4"
+desired_state = "running"
+resources = []
+
+[services.config]
+interface = "lo"
+listen_address = "127.0.0.1"
+server_id = "127.0.0.1"
+port = 1067
+client_port = 1068
+subnet = "192.168.1.0/24"
+range_start = "192.168.1.100"
+range_end = "192.168.1.199"
+lease_time = 3600
+router = "192.168.1.1"
+dns_servers = ["192.168.1.2"]
+excluded = ["192.168.1.110"]
+reservations = [{mac = "02:00:00:00:00:01", ip = "192.168.1.50"}]
+
+[[services]]
+id = "lan6"
+type = "dhcpv6"
+desired_state = "running"
+resources = []
+
+[services.config]
+interface = "lo"
+listen_address = "::1"
+server_id = "::1"
+port = 1547
+client_port = 1546
+subnet = "fd00:1::/64"
+range_start = "fd00:1::100"
+range_end = "fd00:1::1ff"
+lease_time = 3600
+preferred_lifetime = 1800
+dns_servers = ["fd00:1::2"]
+reservations = [{duid = "00030001020000000001", iaid = 1, ip = "fd00:1::50"}]

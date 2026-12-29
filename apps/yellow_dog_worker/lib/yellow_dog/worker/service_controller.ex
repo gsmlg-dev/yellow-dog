@@ -1,13 +1,14 @@
 defmodule YellowDog.Worker.ServiceController do
   @moduledoc "Serializes a single service's preparation, lifecycle and runtime repair."
   use GenServer
-  alias YellowDog.Worker.{DnsAdapter, FlowAudit, OwnedShutdown}
+  alias YellowDog.Worker.{Dhcp, DnsAdapter, FlowAudit, OwnedShutdown}
   alias YellowDog.Worker.Dns.{Log, LogPolicy, ProtocolAdapter}
 
   # This is the entire executable service allowlist; no input becomes an atom/module.
   defp adapter(%{"type" => "dns", "config" => %{"listen" => _}}), do: {:ok, ProtocolAdapter}
   defp adapter(%{"type" => "dns"}), do: {:ok, DnsAdapter}
   defp adapter(%{"type" => "flow_audit"}), do: {:ok, FlowAudit}
+  defp adapter(%{"type" => type}) when type in ["dhcpv4", "dhcpv6"], do: {:ok, Dhcp}
   defp adapter(_), do: {:error, :unsupported_service}
 
   def requires_quiesce?(_from, %{"desired_state" => "stopped"}), do: true
@@ -16,6 +17,7 @@ defmodule YellowDog.Worker.ServiceController do
     case {adapter(from), adapter(to)} do
       {{:ok, ProtocolAdapter}, {:ok, ProtocolAdapter}} -> false
       {{:ok, DnsAdapter}, {:ok, DnsAdapter}} -> dns_binding(from) != dns_binding(to)
+      {{:ok, Dhcp}, {:ok, Dhcp}} -> from != to
       {{:ok, FlowAudit}, {:ok, FlowAudit}} -> from["config"] != to["config"]
       _ -> true
     end
@@ -57,6 +59,7 @@ defmodule YellowDog.Worker.ServiceController do
        applied_resources: nil,
        owner: hd(Process.get(:"$ancestors")),
        observer: Keyword.get(opts, :observer),
+       dhcp_gate: opts[:dhcp_gate],
        audit_table: Keyword.get(opts, :audit_table),
        data_dir: Keyword.get(opts, :data_dir),
        adapter: nil,
@@ -240,6 +243,7 @@ defmodule YellowDog.Worker.ServiceController do
     state.service
     |> Map.put(:log_metadata, state.log_metadata)
     |> Map.put(:audit_table, state.audit_table)
+    |> Map.put(:dhcp_gate, state.dhcp_gate)
   end
 
   defp start_runtime(state) do
@@ -268,7 +272,7 @@ defmodule YellowDog.Worker.ServiceController do
     notify_ownership(observed)
 
     cond do
-      current[:ready] != true ->
+      current[:ready] != true and not (state.adapter == Dhcp and current[:prepared] == true) ->
         reason = {:runtime_not_ready, current}
         {{:error, reason}, %{observed | error: reason}}
 

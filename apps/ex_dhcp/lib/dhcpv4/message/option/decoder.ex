@@ -16,13 +16,11 @@ defmodule DHCPv4.Message.Option.Decoder do
 
   Returns {:ok, options} on success or {:error, reason} on failure.
   """
-  def parse(data) do
-    try do
-      {:ok, parse_dhcp_options(data)}
-    catch
-      {:parse_dhcp_options_failed, reason} -> {:error, reason}
-    end
-  end
+  def parse(<<>>), do: {:ok, []}
+  def parse(data), do: parse_dhcp_options(data, nil)
+
+  @doc false
+  def parse_strict(data), do: parse_dhcp_options(data, %{})
 
   @doc """
   Decode an option value based on its type and length.
@@ -114,36 +112,51 @@ defmodule DHCPv4.Message.Option.Decoder do
     end
   end
 
-  # Private parsing functions
+  # A nil seen map preserves the permissive legacy API. Both paths consume
+  # single-octet PADs and report truncated TLVs without raising.
+  defp parse_dhcp_options(<<@magic_cookie::binary, rest::binary>>, seen),
+    do: parse_options(rest, [], seen)
 
-  defp parse_dhcp_options(<<>>), do: []
-  defp parse_dhcp_options(<<@magic_cookie::binary, rest::binary>>), do: parse_options(rest)
+  defp parse_dhcp_options(_, _),
+    do: {:error, "dhcp options must start with magic cookie #{inspect(@magic_cookie)}"}
 
-  defp parse_dhcp_options(_),
-    do:
-      throw(
-        {:parse_dhcp_options_failed,
-         "dhcp options must start with magic cookie #{@magic_cookie |> inspect}"}
-      )
+  defp parse_options(<<0, rest::binary>>, acc, seen), do: parse_options(rest, acc, seen)
 
-  defp parse_options(<<@end_option, _rest::binary>>), do: []
-
-  defp parse_options(<<code, length, value::binary-size(length), rest::binary>>) do
-    [Helpers.new(code, length, value) | parse_options(rest)]
+  defp parse_options(<<@end_option, _::binary>>, acc, seen) do
+    if is_nil(seen) or is_map_key(seen, 53),
+      do: {:ok, Enum.reverse(acc)},
+      else: {:error, "missing DHCP message type"}
   end
 
-  # Catch truncated options: `code` and `length` are present but the value binary
-  # is shorter than `length` bytes.  Without this clause a FunctionClauseError
-  # would escape the try/catch in parse/1, crashing the caller.
-  defp parse_options(<<code, length, _truncated::binary>>) do
-    throw(
-      {:parse_dhcp_options_failed,
-       "option #{code} declares length #{length} but insufficient bytes remain"}
-    )
+  defp parse_options(<<code, length, value::binary-size(length), rest::binary>>, acc, seen) do
+    with {:ok, seen} <- check_option(code, value, seen) do
+      parse_options(rest, [Helpers.new(code, length, value) | acc], seen)
+    end
   end
 
-  defp parse_options(<<>>) do
-    # Reached end of buffer without an explicit End option (255) — treat as valid.
-    []
+  defp parse_options(<<code, length, _::binary>>, _, _),
+    do: {:error, "option #{code} declares length #{length} but insufficient bytes remain"}
+
+  defp parse_options(<<code>>, _, _), do: {:error, "option #{code} is missing its length"}
+  defp parse_options(<<>>, acc, nil), do: {:ok, Enum.reverse(acc)}
+  defp parse_options(<<>>, _, _), do: {:error, "missing DHCP end option"}
+
+  defp check_option(_, _, nil), do: {:ok, nil}
+  defp check_option(52, _, _), do: {:error, "option overload is unsupported"}
+
+  defp check_option(code, value, seen) when code in [50, 51, 53, 54, 57, 58, 59, 61] do
+    cond do
+      is_map_key(seen, code) -> {:error, "duplicate option #{code}"}
+      valid_option?(code, value) -> {:ok, Map.put(seen, code, true)}
+      true -> {:error, "invalid option #{code}"}
+    end
   end
+
+  defp check_option(_, _, seen), do: {:ok, seen}
+
+  defp valid_option?(53, value), do: byte_size(value) == 1
+  defp valid_option?(57, <<size::16>>), do: size >= 576
+  defp valid_option?(57, _), do: false
+  defp valid_option?(61, value), do: byte_size(value) >= 2
+  defp valid_option?(_, value), do: byte_size(value) == 4
 end

@@ -8,7 +8,8 @@ defmodule YellowDog.ReleaseBoundary do
   def check!(root) do
     products = [:yellow_dog_management, :yellow_dog_worker]
 
-    expected_apps = products ++ [:yellow_dog_config_spec, :ex_dns] ++ @management_library_apps
+    expected_apps =
+      products ++ [:yellow_dog_config_spec, :ex_dns, :ex_dhcp] ++ @management_library_apps
 
     config = Mix.Project.config()
 
@@ -157,6 +158,10 @@ defmodule YellowDog.ReleaseBoundary do
         require!(native_artifacts == [], "#{product}: optional native artifact is packaged")
 
         {_, product_specification} = Map.fetch!(specifications, product)
+
+        if product == :yellow_dog_worker do
+          require!(:ex_dhcp in names, "Worker: missing DHCP protocol library")
+        end
 
         require!(:abyss in names, "#{product}: Abyss runtime dependency is missing")
 

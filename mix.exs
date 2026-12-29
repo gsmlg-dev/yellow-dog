@@ -12,6 +12,7 @@ defmodule YellowDog.Umbrella.MixProject do
         :yellow_dog_management,
         :yellow_dog_worker,
         :ex_dns,
+        :ex_dhcp,
         :yellow_dog_whois,
         :yellow_dog_mac,
         :yellow_dog_proxy_rules

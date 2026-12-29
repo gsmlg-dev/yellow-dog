@@ -223,35 +223,55 @@ defmodule DHCPv4.Message do
 
   """
   @spec from_iodata(binary()) :: t()
-  def from_iodata(
-        <<op::8, htype::8, hlen::8, hops::8, xid::32, secs::16, flags::16, ciaddr::32, yiaddr::32,
-          siaddr::32, giaddr::32, chaddr::binary-size(16), sname::binary-size(64),
-          file::binary-size(128), options::binary>>
-      ) do
-    case Option.parse(options) do
-      {:ok, parsed_options} ->
-        %__MODULE__{
-          op: op,
-          htype: htype,
-          hlen: hlen,
-          hops: hops,
-          xid: xid,
-          secs: secs,
-          flags: flags,
-          ciaddr: binary_to_ip4_address(<<ciaddr::32>>),
-          yiaddr: binary_to_ip4_address(<<yiaddr::32>>),
-          siaddr: binary_to_ip4_address(<<siaddr::32>>),
-          giaddr: binary_to_ip4_address(<<giaddr::32>>),
-          chaddr: chaddr,
-          sname: sname,
-          file: file,
-          options: parsed_options
-        }
-
-      {:error, reason} ->
-        raise ArgumentError, "Failed to parse DHCP options: #{reason}"
+  def from_iodata(packet) do
+    case parse(packet, &Option.parse/1) do
+      {:ok, message} -> message
+      {:error, reason} -> raise ArgumentError, "Failed to parse DHCP options: #{reason}"
     end
   end
+
+  @doc """
+  Decode an untrusted DHCPv4 datagram without raising.
+
+  Requires a cookie, a message type and END. Checks singleton options used
+  for address assignment and rejects option overload and fragmented client
+  identifiers. Other options are retained in wire order as opaque bytes.
+  """
+  @spec decode(binary()) :: {:ok, t()} | {:error, String.t()}
+  def decode(packet) when is_binary(packet) and byte_size(packet) <= 4096,
+    do: parse(packet, &Option.Decoder.parse_strict/1)
+
+  def decode(_), do: {:error, "invalid DHCPv4 datagram or size exceeds 4096 bytes"}
+
+  defp parse(
+         <<op::8, htype::8, hlen::8, hops::8, xid::32, secs::16, flags::16, ciaddr::32,
+           yiaddr::32, siaddr::32, giaddr::32, chaddr::binary-size(16), sname::binary-size(64),
+           file::binary-size(128), options::binary>>,
+         decoder
+       ) do
+    with {:ok, parsed_options} <- decoder.(options) do
+      {:ok,
+       %__MODULE__{
+         op: op,
+         htype: htype,
+         hlen: hlen,
+         hops: hops,
+         xid: xid,
+         secs: secs,
+         flags: flags,
+         ciaddr: binary_to_ip4_address(<<ciaddr::32>>),
+         yiaddr: binary_to_ip4_address(<<yiaddr::32>>),
+         siaddr: binary_to_ip4_address(<<siaddr::32>>),
+         giaddr: binary_to_ip4_address(<<giaddr::32>>),
+         chaddr: chaddr,
+         sname: sname,
+         file: file,
+         options: parsed_options
+       }}
+    end
+  end
+
+  defp parse(_, _), do: {:error, "truncated BOOTP header"}
 
   # Convert 32-bit binary to IPv4 address tuple
   defp binary_to_ip4_address(<<a::8, b::8, c::8, d::8>>) do

@@ -11,6 +11,49 @@ defmodule YellowDog.Management.NodeWorkflowDomainTest do
     :ok
   end
 
+  test "valid standalone DHCP services cannot be published through Management" do
+    worker = worker("local-dhcp")
+
+    for {type, config} <- [
+          {"dhcpv4",
+           %{
+             "interface" => "eth0",
+             "server_id" => "192.0.2.2",
+             "subnet" => "192.0.2.0/24",
+             "range_start" => "192.0.2.10",
+             "range_end" => "192.0.2.20",
+             "dns_servers" => ["192.0.2.2"],
+             "lease_time" => 3600
+           }},
+          {"dhcpv6",
+           %{
+             "interface" => "eth0",
+             "server_id" => "2001:db8::2",
+             "subnet" => "2001:db8::/64",
+             "range_start" => "2001:db8::10",
+             "range_end" => "2001:db8::20",
+             "dns_servers" => ["2001:db8::2"],
+             "lease_time" => 3600,
+             "preferred_lifetime" => 1800
+           }}
+        ] do
+      params = %{
+        service_params(worker)
+        | "instance_id" => type,
+          "type" => type,
+          "config" => config
+      }
+
+      assert {:error, %{code: "invalid_config"}} =
+               Domain.mutate("create_service", params, "operator", Ecto.UUID.generate())
+
+      assert command("create_service", params, Ecto.UUID.generate()).status == 422
+    end
+
+    assert {:ok, %{"plan" => %{"services" => []}}} = Domain.preview_target(worker["id"])
+    assert Domain.list_worker_target_history(worker["id"]) == []
+  end
+
   test "create and scoped update preserve separate intent, identity, receipts and stopped references" do
     worker = worker("node-a")
     other = worker("node-b")

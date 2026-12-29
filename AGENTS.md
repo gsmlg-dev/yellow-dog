@@ -88,19 +88,19 @@ When tackling complex tasks, the main Pi agent should emulated specific sub-agen
 | Category | Apps Path | Description / Key Modules |
 | :--- | :--- | :--- |
 | **Management (Phase 1)** | `apps/yellow_dog_management` | Independent PostgreSQL configuration domain, DuskMoon UI/API without built-in login on port 4270, local CSS and JS built with DuskmoonBundler, logical Workers, immutable versions and TOML export; no Worker service execution. |
-| **Worker (Phase 1)** | `apps/yellow_dog_worker` | Owns network-service execution, including Netboot and Identity; local TOML or opt-in token-authenticated Management WebSocket target push, durable snapshots and DNS (authoritative, forward, optional recursion); no Management application/PG/legacy Agent dependency. Other service implementations are deferred. |
+| **Worker (Phase 1)** | `apps/yellow_dog_worker` | Owns network-service execution, including Netboot and Identity; local TOML or opt-in token-authenticated Management WebSocket target push, durable snapshots and DNS (authoritative, forward, optional recursion), Flow Audit and opt-in local-only DHCPv4/v6 from `YellowDog.Worker.Dhcp`. No Management application/PG/legacy Agent dependency. |
 | **Shared contract** | `apps/yellow_dog_config_spec` | One pure WorkerPlan codec, validator, digest and shared fixtures for both products. |
 | **Legacy Management** | `apps/yellow_dog_management_core`, `apps/yellow_dog_server_agent`, `apps/yellow_dog_sync`, `apps/yellow_dog_tasks` | Retained reusable source outside the supported Phase 1 build. |
 | **Core & Store** | `apps/yellow_dog`, `apps/yellow_dog_config`, `apps/yellow_dog_store`, `apps/yellow_dog_telemetry` | Service orchestration, TOML/config lifecycle, Concord + ETS storage facades, and telemetry. |
 | **Protocols** | `apps/yellow_dog_dns`, `_dns_provider`, `_dhcpv4`, `_dhcpv6`, `_mdns`, `_netboot` | DNS providers, protocol servers, packet handlers, zone/lease management, and network boot. |
 | **Client/Host** | `apps/yellow_dog_dhcp_client`, `_resolved`, `_identity`, `_fingerprint` | DHCP client, DNS stub caching, host trust, and device identification. |
 | **Web Console** | `apps/yellow_dog_console` | Phoenix LiveView controllers, DuskMoon UI templates, asset compilation via DuskmoonBundler. |
-| **Libraries** | Hex `:abyss`, `apps/ex_dns`, `apps/ex_dhcp`, `apps/geo_ip_db` | UDP infrastructure from Hex; local DNS protocol, DHCP messages, and GeoIP libraries. Native DHCP sockets require the separate upstream `:abyss_raw` package. |
+| **Libraries** | Hex `:abyss`, `apps/ex_dns`, `apps/ex_dhcp`, `apps/geo_ip_db` | UDP infrastructure from Hex; local DNS protocol, DHCP messages, and GeoIP libraries. Worker DHCP uses core Abyss UDP. Only the excluded legacy raw-socket client requires `:abyss_raw`. |
 | **HTTP transport** | Hex `:gaoxy_http`, `:gaoxy`, `:hell`, `:gaoxy_websock_adapter` | Management HTTP/Phoenix/LiveView transport. The WebSock package retains OTP application `:websock_adapter`; core Abyss supplies infrastructure without starting UDP services. |
 
 ### Storage Patterns
 *   **Server Store**: `YellowDog.Store.*` uses Concord as the source of truth and a write-through ETS cache for local reads. Server apps must use these typed facades instead of calling Concord directly.
-*   **DHCP Leases**: DHCPv4/v6 lease tables currently use Mnesia `disc_copies` with secondary indexes for transactional allocation and lookup.
+*   **DHCP Leases**: Worker uses private per-family snapshots in `YellowDog.Worker.Dhcp.Store`. Only legacy DHCPv4/v6 lease tables use Mnesia `disc_copies` with secondary indexes for transactional allocation and lookup.
 *   **DNS Zones**: Zone and view state is managed through `YellowDog.Store.Zone`; legacy BIND/TOML import/export paths remain where the app documents them.
 *   **DHCP Client**: Client leases are persisted locally as TOML through `LeaseStore`, without a `yellow_dog_store` dependency.
 *   **Task and management state**: Runtime records and scheduled-job state are stored under the configured data directory through the management/store boundaries.

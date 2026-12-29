@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [yellow_dog_config_spec, yellow_dog_proxy_rules, yellow_dog_worker]
+        app: [ex_dhcp, yellow_dog_config_spec, yellow_dog_proxy_rules, yellow_dog_worker]
     steps:
       - uses: actions/checkout@v6
       - uses: erlef/setup-beam@v1

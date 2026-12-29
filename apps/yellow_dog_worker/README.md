@@ -9,7 +9,8 @@ WorkerPlans through `YellowDog.Worker.submit_plan/2`, the same path as local rel
 
 Worker owns network-service execution, including Netboot and Identity. Management
 authors service configuration but does not run provisioning or identity/trust
-services. The executable service types are DNS and optional Flow Audit.
+services. The Worker executes DNS, optional Flow Audit and, in local TOML mode,
+optional DHCPv4 and DHCPv6.
 
 ## Build and run
 
@@ -175,6 +176,67 @@ See [DNS Views and cloud synchronization](../../docs/phase1/management-data-work
 C0 bounds a plan to 1 MiB, 64 services, 256 resources and 1,024 records per zone;
 IDs and domain/record fields have additional shared bounds. Input digests are
 recomputed. No configuration string is converted to an executable module or atom.
+
+### Native DHCP
+
+A standalone Linux Worker can run one `dhcpv4` and one `dhcpv6` service, independently
+or together with DNS and Flow Audit. Both are off when omitted. Management
+publication and managed Workers reject these types, including during recovery.
+There is no automatic DNS registration or Flow Audit lease import from this store.
+
+Start with the [loopback plan](examples/dhcp-loopback.toml) using a private test
+data directory. It only accepts packets from the specified client ports and sends
+replies to loopback. The [LAN configuration fixture](../yellow_dog_config_spec/test/fixtures/standalone_dhcp.toml)
+shows reservations and exclusions for both families. Use that fixture only as a
+reference. Before any live cutover, test in an isolated network and account for
+existing leases. Keep one allocator per pool. Never run two Workers against the
+same lease directory or share a pool with another server.
+
+| Setting | DHCPv4 | DHCPv6 |
+| --- | --- | --- |
+| LAN socket | UDP 67 to client 68, broadcast before address configuration | UDP 547 to client 546, join `ff02::1:2`, scoped unicast replies |
+| Server identity | `server_id` is the IPv4 address advertised in Option 54 | `server_id` checks the local IPv6 address. The protocol uses a persistent DUID-UUID |
+| Client identity | Opaque Option 61, otherwise Ethernet MAC | DUID and IAID, one address per IA_NA |
+| Reservation | `mac` and `ip` | Hex `duid`, numeric `iaid` and `ip` |
+| Lifetime | `lease_time` in seconds | `lease_time` is valid lifetime, `preferred_lifetime` cannot exceed it |
+
+Use an up interface with the configured server address, one aligned `subnet`,
+an inclusive `range_start` through `range_end` of at most 4,096 addresses,
+one to four `dns_servers` and empty service `resources`. Static reservations may
+sit outside the dynamic range within the same subnet. Use `excluded` to protect
+addresses inside the range, including the server or IPv4 `router`. LAN listeners
+use wildcard addresses restricted to the named device. The host must permit
+device binding, low ports and IPv6 multicast membership. Failure to prepare
+a listener rejects the plan. IPv6 router advertisements remain the router's
+responsibility. Relay, prefix delegation, automatic conflict probes and HA
+are outside this direct-link implementation.
+
+The Worker prepares sockets silently and authorizes replies only after the
+plan commits. Check `YellowDog.Worker.status().services[id].active` for
+`prepared`, `ready`, `leases`, `offers` and `declined`. A tentative offer lasts
+60 seconds in memory. A matching DECLINE quarantines an address for 600 seconds.
+Each family has a single writer. It syncs the lease snapshot, replaces it
+atomically and verifies the result before sending a grant. Files under
+`dhcpv4/leases.v1` and `dhcpv6/leases.v1` contain private client identifiers.
+Keep them with the Worker data directory, maintain accurate system time, and
+preserve them across upgrades, service renames, stops and plan rollbacks.
+
+A clock step of more than five seconds relative to the runtime's monotonic
+clock suspends replies with `dhcp_clock_changed`. Correct the system clock
+before reloading. Recovery refuses a clock earlier than the last snapshot
+write. A clock that is too far ahead after a reboot can still expire leases
+early, so ensure the host has synchronized time before starting the Worker.
+
+A failed lease write suppresses the response and forces recovery. A corrupt
+or missing snapshot in an initialized directory stops the service. A changed
+pool that would invalidate a live binding is rejected. Revert the configuration
+or wait for expiry. Restore a consistent backup after storage failure. Deleting
+a family's entire directory loses its history and can cause duplicate leases.
+
+The automated tests use ephemeral loopback ports. Before rollout capture a
+real DORA exchange and IPv6 Solicit/Advertise/Request/Reply on an isolated
+LAN. Check interface isolation, source addresses, broadcast delivery, IPv6
+link-local scope, router advertisements, renewal and recovery after power loss.
 
 ### Flow Audit
 

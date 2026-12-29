@@ -428,7 +428,7 @@ defmodule YellowDog.Worker.Connection do
 
   defp accept_target(%{"revision" => revision, "digest" => digest, "plan" => plan}, status, state) do
     with true <- is_integer(revision) and revision > 0,
-         {:ok, normalized} <- ConfigSpec.normalize_plan(plan),
+         {:ok, normalized} <- ConfigSpec.normalize_managed_plan(plan),
          true <-
            normalized["worker_id"] == state.worker_id and normalized["revision"] == revision,
          {:ok, actual_digest} <- ConfigSpec.plan_digest(normalized),
