@@ -22,7 +22,7 @@ defmodule YellowDog.Management.OpenAPI do
         "title" => "Yellow Dog Management API",
         "version" => "1.0.0",
         "description" =>
-          "Management configuration only. DNS Views, ACLs and IP artifacts are excluded from Worker targets. Remote adapters require explicit enablement and verified authorization.",
+          "Management configuration and read-only live DHCP lease queries. Remote adapters require explicit enablement and verified authorization.",
         "license" => %{"name" => "Private deployment"}
       },
       "servers" => [%{"url" => "/"}],
