@@ -19,7 +19,11 @@ defmodule YellowDog.Worker.Application do
 
             case options[:connection] do
               nil ->
-                services
+                services ++
+                  YellowDog.Worker.LocalReload.children(
+                    options[:source],
+                    System.get_env("YELLOW_DOG_WORKER_RELOAD_DIR")
+                  )
 
               _connection ->
                 services ++

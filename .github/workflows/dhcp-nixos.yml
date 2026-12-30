@@ -1,0 +1,40 @@
+name: Native DHCP on NixOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/dhcp-nixos.yml
+      - flake.*
+      - default.nix
+      - nix/**
+      - mix.*
+      - apps/ex_dhcp/**
+      - apps/yellow_dog_config_spec/**
+      - apps/yellow_dog_worker/**
+      - scripts/e2e/*dhcp*.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dhcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: DeterminateSystems/nix-installer-action@v22
+        with:
+          extra-conf: |
+            extra-system-features = kvm
+            extra-sandbox-paths = /dev/kvm
+      - uses: DeterminateSystems/magic-nix-cache-action@v14
+      - name: Exercise dual-stack DHCP under the NixOS systemd unit
+        run: |
+          test -c /dev/kvm
+          sudo chgrp nixbld /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          nix build --print-build-logs --no-link .#checks.x86_64-linux.dhcp

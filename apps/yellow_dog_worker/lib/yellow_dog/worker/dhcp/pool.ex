@@ -28,6 +28,22 @@ defmodule YellowDog.Worker.Dhcp.Pool do
     Map.put(config, :pool, pool)
   end
 
+  # Only count addresses inside the dynamic range. A client may have both
+  # an active lease and a pending offer for the same address.
+  def availability(state, %{pool: pool}) do
+    protected = MapSet.union(pool.excluded, MapSet.new(Map.keys(pool.reserved)))
+    in_range = &(&1 >= pool.first and &1 <= pool.last)
+    capacity = number(pool.last) - number(pool.first) + 1 - Enum.count(protected, in_range)
+
+    held =
+      state.leases
+      |> Map.merge(state.offers)
+      |> Map.merge(state.declined)
+      |> Enum.count(fn {addr, _} -> in_range.(addr) and not MapSet.member?(protected, addr) end)
+
+    %{capacity: capacity, available: capacity - held}
+  end
+
   def on_link?(config, address) do
     [network, length] = String.split(config["subnet"], "/")
     base = ip(network)

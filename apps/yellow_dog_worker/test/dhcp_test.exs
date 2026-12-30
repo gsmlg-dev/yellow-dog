@@ -2,6 +2,7 @@ defmodule YellowDog.Worker.DhcpTest do
   use ExUnit.Case, async: false
   alias YellowDog.Worker.{FileOps, ServiceManager}
   alias YellowDog.ConfigSpec
+  alias YellowDog.Worker.Dhcp.Ingress
   @v4 {127, 0, 0, 1}
   @v6 {0, 0, 0, 0, 0, 0, 0, 1}
   @fixture Path.expand("../../yellow_dog_config_spec/test/fixtures/standalone_dhcp.toml", __DIR__)
@@ -136,6 +137,101 @@ defmodule YellowDog.Worker.DhcpTest do
     duid
   end
 
+  test "usable interfaces require carrier, the server address and link-local IPv6" do
+    props = [flags: [:up, :running], addr: @v4, addr: @v6]
+    assert Ingress.usable?(props, @v4)
+    refute Ingress.usable?(props, @v6)
+    refute Ingress.usable?(props, {192, 0, 2, 1})
+    refute Ingress.usable?(Keyword.put(props, :flags, [:up]), @v4)
+    refute Ingress.usable?(Keyword.put(props, :flags, [:running]), @v4)
+    assert Ingress.usable?([{:addr, {0xFE80, 0, 0, 0, 0, 0, 0, 1}} | props], @v6)
+  end
+
+  test "a changed index revokes the old listener and restores the same dual-stack writer", ctx do
+    pid = manager(ctx)
+    assert ServiceManager.status(pid).ready
+    duid = acquire(ctx)
+    runtime = ServiceManager.status(pid).services["lan6"].runtime_pid
+    original = :sys.get_state(runtime).listener
+
+    # Loopback has no automatic probes and always resolves to index nil.
+    # Emulate a previous generation whose interface had another index.
+    :sys.replace_state(runtime, &put_in(&1, [:listener, :index], 100))
+    send(runtime, :check_interface)
+
+    assert %{ready: false, error: :dhcp_interface_unavailable, leases: 1} =
+             YellowDog.Worker.Dhcp.status(runtime)
+
+    silent(ctx.c6, v6(1))
+    assert {:error, :not_running} = YellowDog.Worker.dhcp_leases("dhcpv6", %{}, pid)
+    assert ServiceManager.status(pid).services["lan4"].ready
+
+    assert %{ready: true, runtime_pid: ^runtime} = await_ready(pid, "lan6", 100)
+    refute Process.alive?(original.pid)
+    assert :drop = GenServer.call(runtime, {:packet, original.token, @v6, v6(1)})
+    assert duid == acquire(ctx)
+  end
+
+  test "stopping during an interface outage prevents local recovery", ctx do
+    pid = manager(ctx)
+    assert ServiceManager.status(pid).ready
+    writer = ServiceManager.status(pid).services["lan4"].runtime_pid
+    :sys.replace_state(writer, &put_in(&1, [:listener, :index], 100))
+    send(writer, :check_interface)
+    refute YellowDog.Worker.Dhcp.status(writer).ready
+    plan = put_in(ctx.plan, ["services", Access.at(0), "desired_state"], "stopped")
+    assert {:ok, :committed} = ServiceManager.submit_plan(pid, plan)
+    refute Process.alive?(writer)
+    silent(ctx.c4, v4(1))
+    assert ServiceManager.status(pid).ready
+  end
+
+  defp await_ready(_, _, 0), do: flunk("DHCP listener did not recover")
+
+  defp await_ready(pid, id, attempts) do
+    case ServiceManager.status(pid).services[id] do
+      %{ready: true} = service ->
+        service
+
+      _ ->
+        Process.sleep(50)
+        await_ready(pid, id, attempts - 1)
+    end
+  end
+
+  test "dynamic capacity excludes reservations, exclusions and distinct unexpired holds", ctx do
+    pid = manager(ctx)
+    assert %{ready: true, services: services} = ServiceManager.status(pid)
+    assert %{capacity: 99, available: 99, packets: 0} = services["lan4"].active
+    assert %{capacity: 256, available: 256} = services["lan6"].active
+    duid = acquire(ctx)
+    # The same IP now appears in both the offer and lease maps.
+    exchange(ctx.c4, v4(1))
+    silent(ctx.c4, <<1, 2, 3>>)
+    second_offers(ctx, duid, 8)
+    services = ServiceManager.status(pid).services
+
+    assert %{
+             available: 97,
+             offers: 2,
+             leases: 1,
+             packets: 5,
+             dropped_packets: 1,
+             persistence_errors: 0,
+             max_latency_us: peak
+           } = services["lan4"].active
+
+    assert peak > 0
+
+    assert %{available: 254, offers: 1, leases: 1, packets: 3, dropped_packets: 0} =
+             services["lan6"].active
+
+    silent(ctx.c4, v4(4))
+
+    assert %{available: 97, declined: 1, dropped_packets: 1} =
+             ServiceManager.status(pid).services["lan4"].active
+  end
+
   test "both families stay silent until durable plan commit, restore and stop together", ctx do
     Process.register(self(), Barrier)
     pid = manager(ctx, Barrier)
@@ -189,6 +285,7 @@ defmodule YellowDog.Worker.DhcpTest do
              YellowDog.Worker.dhcp_leases("dhcpv4", %{}, managed)
 
     acquire(ctx)
+    assert %{capacity: 98, available: 98} = ServiceManager.status(managed).services["lan4"].active
 
     assert {:ok, %{"leases" => [lease], "total" => 1, "service_id" => "lan4"}} =
              YellowDog.Worker.dhcp_leases("dhcpv4", %{"limit" => 1, "q" => " 02:03 "}, managed)
@@ -423,7 +520,10 @@ defmodule YellowDog.Worker.DhcpTest do
       File.rm!(dir)
       File.rename!(dir <> ".saved", dir)
       assert {:error, :timeout} = :gen_udp.recv(elem(client, 0), 0, 150)
-      assert %{leases: 0, offers: 0} = await_repair(pid, ctx.service_id, runtime, 100)
+
+      assert %{leases: 0, offers: 0, persistence_errors: 1} =
+               await_repair(pid, ctx.service_id, runtime, 100)
+
       acquire(ctx)
     end
   end

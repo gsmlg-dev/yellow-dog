@@ -2,39 +2,72 @@ defmodule YellowDog.Worker.Dhcp.Ingress do
   @moduledoc false
   @behaviour Abyss.DatagramHandler
   alias Abyss.Transport.UDP.{Broadcast, Unicast}
+  alias YellowDog.Worker.Dhcp.Metrics
+  alias YellowDog.Worker.OwnedShutdown
 
   @servers {0xFF02, 0, 0, 0, 0, 0, 1, 2}
 
-  def open(config, gate) do
+  def open(config, gate, metrics, index) do
     {:ok, ip} = :inet.parse_strict_address(String.to_charlist(config["listen_address"]))
     port = config["port"]
+    {transport, opts} = transport(ip, index)
+    token = :atomics.new(1, [])
 
-    with {:ok, binding, index} <- interface(config) do
-      {transport, opts} = transport(ip, index)
-      handler = %{owner: self(), gate: gate, port: config["client_port"], index: index, ip: ip}
-      options = opts ++ binding ++ [ip: ip, reuseaddr: false, reuseport: false]
+    handler = %{
+      owner: self(),
+      gate: gate,
+      token: token,
+      metrics: metrics,
+      port: config["client_port"],
+      index: index,
+      ip: ip
+    }
 
-      case Abyss.Endpoint.start_link(
-             transport_module: transport,
-             port: port,
-             transport_options: options,
-             datagram_handler: __MODULE__,
-             handler_options: [handler: handler],
-             execution: :endpoint,
-             num_listeners: 1,
-             max_packet_size: 4096,
-             runtime_options: [max_key_queue: 64]
-           ) do
-        {:ok, pid} -> await_binding(pid, {ip, port}, 50)
-        {:error, _} -> {:error, :dhcp_listener_failed}
-      end
+    binding = if index, do: [bind_to_device: config["interface"]], else: []
+    options = opts ++ binding ++ [ip: ip, reuseaddr: false, reuseport: false]
+
+    case Abyss.Endpoint.start_link(
+           transport_module: transport,
+           port: port,
+           transport_options: options,
+           datagram_handler: __MODULE__,
+           handler_options: [handler: handler],
+           execution: :endpoint,
+           num_listeners: 1,
+           max_packet_size: 4096,
+           runtime_options: [max_key_queue: 64]
+         ) do
+      {:ok, pid} ->
+        with :ok <- await_binding(pid, {ip, port}, 50),
+             {:ok, ^index} <- interface(config) do
+          :atomics.put(token, 1, 1)
+
+          {:ok,
+           %{
+             pid: pid,
+             address: {ip, port},
+             index: index,
+             token: token,
+             owned: OwnedShutdown.tree(pid)
+           }}
+        else
+          failure ->
+            OwnedShutdown.stop(pid)
+
+            if match?({:error, _}, failure),
+              do: failure,
+              else: {:error, :dhcp_interface_unavailable}
+        end
+
+      {:error, _} ->
+        {:error, :dhcp_listener_failed}
     end
   end
 
   # Local, high-port tests must never broadcast or join a LAN group.
-  defp interface(%{"interface" => name}) when name in ["lo", "lo0"], do: {:ok, [], nil}
+  def interface(%{"interface" => name}) when name in ["lo", "lo0"], do: {:ok, nil}
 
-  defp interface(config) do
+  def interface(config) do
     name = String.to_charlist(config["interface"])
 
     with {:unix, :linux} <- :os.type(),
@@ -42,11 +75,20 @@ defmodule YellowDog.Worker.Dhcp.Ingress do
          {:ok, interfaces} <- :inet.getifaddrs(),
          {_, properties} <- List.keyfind(interfaces, name, 0),
          {:ok, server} <- :inet.parse_strict_address(String.to_charlist(config["server_id"])),
-         true <- :up in properties[:flags] and server in Keyword.get_values(properties, :addr) do
-      {:ok, [bind_to_device: config["interface"]], index}
+         true <- usable?(properties, server) do
+      {:ok, index}
     else
       _ -> {:error, :dhcp_interface_unavailable}
     end
+  end
+
+  def usable?(properties, server) do
+    flags = Keyword.get(properties, :flags, [])
+    addresses = Keyword.get_values(properties, :addr)
+
+    :up in flags and :running in flags and server in addresses and
+      (tuple_size(server) == 4 or
+         Enum.any?(addresses, &(tuple_size(&1) == 8 and elem(&1, 0) in 0xFE80..0xFEBF)))
   end
 
   defp transport(ip, _) when tuple_size(ip) == 4, do: {Broadcast, []}
@@ -60,14 +102,13 @@ defmodule YellowDog.Worker.Dhcp.Ingress do
   defp await_binding(pid, address, attempts) do
     cond do
       Abyss.Endpoint.local_endpoint(pid) == {:ok, address} ->
-        {:ok, pid, address}
+        :ok
 
       attempts > 0 and Process.alive?(pid) ->
         Process.sleep(20)
         await_binding(pid, address, attempts - 1)
 
       true ->
-        if Process.alive?(pid), do: Abyss.Endpoint.stop(pid, 1_000)
         {:error, :dhcp_listener_failed}
     end
   end
@@ -78,26 +119,52 @@ defmodule YellowDog.Worker.Dhcp.Ingress do
     ArgumentError -> false
   end
 
+  # A listener's token is never re-enabled after a link failure. In-flight
+  # packets from an old interface must not be dispatched by a new binding.
+  def suspend(listener), do: :atomics.put(listener.token, 1, 0)
+
+  def close(nil), do: :ok
+
+  def close(listener) do
+    suspend(listener)
+    OwnedShutdown.stop(listener.pid, listener.owned)
+  end
+
+  defp enabled?(state) do
+    :atomics.get(state.token, 1) == 1 and authorized?(state.gate, state.owner)
+  end
+
   @impl true
   def init(opts, _), do: {:ok, Keyword.fetch!(opts, :handler)}
 
   @impl true
-  def handle_datagram(
-        %Abyss.Datagram{peer: %{addr: ip, port: port} = peer, payload: bytes},
-        %{port: port} = state
-      ) do
-    with true <- authorized?(state.gate, state.owner),
-         {addr, reply} <- GenServer.call(state.owner, {:packet, ip, bytes}, 5_000),
-         true <- authorized?(state.gate, state.owner) do
-      {:ok, state, [{:send, destination(peer, addr, state), reply}]}
-    else
+  def handle_datagram(datagram, state) do
+    started = System.monotonic_time(:microsecond)
+    result = dispatch(datagram, state)
+    Metrics.observe(state.metrics, result, started)
+
+    case result do
+      {addr, reply} -> {:ok, state, [{:send, destination(datagram.peer, addr, state), reply}]}
       _ -> {:ok, state, []}
     end
-  catch
-    :exit, _ -> {:ok, state, []}
   end
 
-  def handle_datagram(_, state), do: {:ok, state, []}
+  defp dispatch(
+         %Abyss.Datagram{peer: %{addr: ip, port: port}, payload: bytes},
+         %{port: port} = state
+       ) do
+    with true <- enabled?(state),
+         reply <- GenServer.call(state.owner, {:packet, state.token, ip, bytes}, 5_000),
+         true <- enabled?(state) do
+      reply
+    else
+      _ -> :drop
+    end
+  catch
+    :exit, _ -> :drop
+  end
+
+  defp dispatch(_, _), do: :drop
 
   defp destination(peer, _, %{index: nil, ip: loopback}), do: %{peer | addr: loopback}
 

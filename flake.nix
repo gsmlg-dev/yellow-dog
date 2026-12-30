@@ -43,6 +43,11 @@
         packages = [pkgs.beam28Packages.elixir pkgs.cargo pkgs.rustc pkgs.postgresql_16 pkgs.util-linux pkgs.coreutils pkgs.inotify-tools];
       };
       checks = pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+        dhcp = import ./nix/tests/dhcp.nix {
+          inherit pkgs;
+          workerPackage = worker;
+          workerModule = self.nixosModules.worker;
+        };
         worker = import ./nix/tests/worker.nix {
           inherit pkgs;
           workerPackage = worker;

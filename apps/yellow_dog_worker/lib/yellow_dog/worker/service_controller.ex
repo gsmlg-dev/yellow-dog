@@ -131,6 +131,17 @@ defmodule YellowDog.Worker.ServiceController do
   end
 
   @impl true
+  def handle_info({:dhcp_rebound, pid, owned}, %{runtime: pid, adapter: Dhcp} = state) do
+    next = %{state | owned: owned}
+    notify_ownership(next)
+    # A plan repair attempted while the link was down may have revoked the
+    # manager grant. Only the manager may reinstate it for the committed plan.
+    if not Dhcp.Ingress.authorized?(state.dhcp_gate, pid), do: send(self(), {:repair, pid})
+    {:noreply, next}
+  end
+
+  def handle_info({:dhcp_rebound, _, _}, state), do: {:noreply, state}
+
   def handle_info({:EXIT, pid, reason}, %{runtime: pid} = state) do
     Log.general(state.log_metadata, :service_exited, %{reason: :runtime_exit})
     Process.send_after(self(), {:repair, pid}, 200)

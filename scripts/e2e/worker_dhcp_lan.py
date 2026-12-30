@@ -47,19 +47,29 @@ def client_link(server_iface):
             raise RuntimeError("client network namespace creation timed out")
 
         enter = ["nsenter", "--net", "--target", str(child.pid), "--"]
-        run("ip", "link", "add", server_iface, "type", "veth", "peer", "name", CLIENT,
-            "netns", str(child.pid))
-        run(*enter, "ip", "link", "set", "lo", "up")
-        run(*enter, "ip", "link", "set", CLIENT, "address", "02:00:00:00:00:02")
-        setup_interface([], server_iface, "fe80::1")
-        setup_interface(enter, CLIENT, "fe80::2")
-        broadcast_route(enter)
-        run(*enter, "ip", "-6", "route", "replace", "ff02::/16", "dev", CLIENT)
-        run(*enter, "sysctl", "-qw", f"net.ipv6.conf.{CLIENT}.accept_ra=2")
+        connect_link(enter, server_iface)
         yield enter
     finally:
         child.terminate()
         child.wait(timeout=5)
+
+
+def connect_link(enter, server_iface):
+    run("ip", "link", "add", server_iface, "type", "veth", "peer", "name", CLIENT,
+        "netns", enter[enter.index("--target") + 1])
+    run(*enter, "ip", "link", "set", "lo", "up")
+    run(*enter, "ip", "link", "set", CLIENT, "address", "02:00:00:00:00:02")
+    setup_interface([], server_iface, "fe80::1")
+    setup_interface(enter, CLIENT, "fe80::2")
+    broadcast_route(enter)
+    run(*enter, "ip", "-6", "route", "replace", "ff02::/16", "dev", CLIENT)
+    run(*enter, "sysctl", "-qw", f"net.ipv6.conf.{CLIENT}.accept_ra=2")
+
+
+def assign_server():
+    run("ip", "addr", "replace", "192.0.2.1/24", "dev", LAN)
+    run("ip", "-6", "addr", "replace", "fd42:1::1/64", "dev", LAN, "nodad")
+    run("ip", "-6", "addr", "replace", "fe80::1/64", "dev", LAN, "nodad")
 
 
 def check_router(enter):
@@ -233,6 +243,62 @@ def detach(enter, binding):
     client(enter, "quiet")
 
 
+def expect_links(rpc, v4, v6):
+    # Check both manager readiness and the runtime error. An old wildcard
+    # socket alone does not establish that either service is operational.
+    expected = ", ".join("{true, nil}" if up else "{false, :dhcp_interface_unavailable}"
+                         for up in [v4, v6])
+    rpc("""
+    :ok = Enum.reduce_while(1..50, nil, fn _, _ ->
+      s = YellowDog.Worker.status()
+      links = for id <- ["lan4", "lan6"] do
+        service = s.services[id]
+        {service.ready, service.active[:error]}
+      end
+      if links == [%s] and s.ready == %s do
+        {:halt, :ok}
+      else
+        Process.sleep(150)
+        {:cont, {s.ready, links}}
+      end
+    end)
+    """ % (expected, str(v4 and v6).lower()))
+
+
+def exercise_link_faults(rpc, enter, other, active):
+    run("ip", "addr", "del", "192.0.2.1/24", "dev", LAN)
+    expect_links(rpc, False, True)
+    run("ip", "-6", "addr", "del", "fe80::1/64", "dev", LAN)
+    expect_links(rpc, False, False)
+    detach(enter, active)
+    client(other, "quiet")
+    assign_server()
+    expect_links(rpc, True, True)
+    assert client(enter, "acquire") == active
+    print("PASS server and IPv6 link-local loss suspend only the affected family", flush=True)
+
+    run("ip", "link", "set", LAN, "down")
+    expect_links(rpc, False, False)
+    run("ip", "link", "set", LAN, "up")
+    assign_server()
+    expect_links(rpc, True, True)
+    client(enter, "renew", *active)
+    assert_leases(rpc, active)
+
+    old_index = socket.if_nametoindex(LAN)
+    run("ip", "link", "del", LAN)
+    expect_links(rpc, False, False)
+    connect_link(enter, LAN)
+    assert socket.if_nametoindex(LAN) != old_index
+    assign_server()
+    expect_links(rpc, True, True)
+    assert client(enter, "acquire") == active
+    client(enter, "renew", *active)
+    assert_leases(rpc, active)
+    client(other, "quiet")
+    print("PASS link flap and same-name recreation retained both bindings and DUID", flush=True)
+
+
 def exercise(binary, root, enter, other, busybox):
     # Two independent local installations model a non-overlapping handoff.
     old, new = root / "old", root / "new"
@@ -270,6 +336,7 @@ def exercise(binary, root, enter, other, busybox):
         assert_leases(rpc, active)
         client(enter, "renew", *active)
         print("PASS incompatible pool rejected and active plan restored", flush=True)
+        exercise_link_faults(rpc, enter, other, active)
     detach(enter, active)
 
     with worker(binary, old, "snapshot") as (_, rpc):
@@ -297,8 +364,7 @@ def main(binary, busybox):
     run("ip", "link", "set", "lo", "up")
     with (tempfile.TemporaryDirectory(prefix="yd-dhcp-") as tmp,
           client_link(LAN) as enter, client_link("ydother0") as other):
-        run("ip", "addr", "add", "192.0.2.1/24", "dev", LAN)
-        run("ip", "-6", "addr", "add", "fd42:1::1/64", "dev", LAN, "nodad")
+        assign_server()
         run("ip", "addr", "add", "198.51.100.1/24", "dev", "ydother0")
         check_router(enter)
         exercise(Path(binary).resolve(strict=True), Path(tmp), enter, other,

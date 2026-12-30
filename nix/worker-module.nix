@@ -58,6 +58,7 @@ in {
       environment = {
         YELLOW_DOG_WORKER_BOOTSTRAP = "%d/bootstrap.toml";
         RELEASE_DISTRIBUTION = "none";
+        YELLOW_DOG_WORKER_RELOAD_DIR = "/run/yellow-dog-worker";
       };
       script = ''
         export RELEASE_COOKIE="$(${pkgs.coreutils}/bin/head -c 32 /dev/urandom | ${pkgs.coreutils}/bin/base64)"
@@ -66,6 +67,19 @@ in {
       serviceConfig = {
         User = "yellow-dog-worker";
         Group = "yellow-dog-worker";
+        RuntimeDirectory = "yellow-dog-worker";
+        RuntimeDirectoryMode = "0700";
+        # Success means that the complete local plan was accepted. Managed
+        # Workers have no reload socket and take targets only over the channel.
+        ExecReload = pkgs.writeShellScript "yellow-dog-worker-reload" ''
+          set -euo pipefail
+          result=$(echo reload | ${pkgs.socat}/bin/socat -t 125 - UNIX-CONNECT:/run/yellow-dog-worker/reload.sock)
+          if [[ "$result" != ok ]]; then
+            echo "Local plan reload failed. Check Worker status before retrying." >&2
+            exit 1
+          fi
+        '';
+        TimeoutStartSec = 135;
         StateDirectory = "yellow-dog-worker";
         StateDirectoryMode = "0700";
         WorkingDirectory = "/var/lib/yellow-dog-worker";
