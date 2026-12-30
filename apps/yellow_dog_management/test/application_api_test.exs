@@ -141,7 +141,7 @@ defmodule YellowDog.Management.ApplicationAPITest do
            }
   end
 
-  test "all 42 finite operations execute schema-valid canonical results", %{caller: caller} do
+  test "all 43 finite operations execute schema-valid canonical results", %{caller: caller} do
     {:ok, worker} =
       Domain.mutate(
         "create_worker",
@@ -152,6 +152,13 @@ defmodule YellowDog.Management.ApplicationAPITest do
 
     q(caller, "worker_list", %{})
     q(caller, "worker_get", %{"worker_id" => worker["id"]})
+    args = %{"worker_id" => worker["id"], "type" => "dhcpv4"}
+    assert %{"status" => "offline", "page" => nil} = q(caller, "dhcp_leases", args)
+
+    for scopes <- [["config:read"], ["audit:read"]] do
+      assert {:error, %{code: "forbidden"}} =
+               ApplicationAPI.query(%{caller | scopes: scopes}, "dhcp_leases", args)
+    end
 
     worker =
       c(caller, "worker_update", %{
@@ -800,8 +807,8 @@ defmodule YellowDog.Management.ApplicationAPITest do
   end
 
   test "all operation input and output schemas build as JSON Schema2020-12" do
-    assert length(Operations.all()) == 42
-    assert length(Enum.uniq_by(Operations.all(), & &1.id)) == 42
+    assert length(Operations.all()) == 43
+    assert length(Enum.uniq_by(Operations.all(), & &1.id)) == 43
 
     for entry <- Operations.all() do
       assert {:ok, _} = JSV.build(entry.input_schema)

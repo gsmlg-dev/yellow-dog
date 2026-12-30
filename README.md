@@ -12,12 +12,16 @@ Phase 1 has exactly two independent business releases:
 - `yellow_dog_worker`: local TOML or authenticated Management WebSocket target push, durable
   committed snapshots, explicit reload, and DNS over UDP/TCP (authoritative zones, forward
   zones and optional recursion). Optional [Flow Audit](apps/yellow_dog_worker/README.md#flow-audit)
-  associates NetFlow v9 traffic with static labels, local or OPNsense Kea leases
+  associates NetFlow v9 traffic with static labels, native, file or OPNsense Kea leases
   and recent DNS answers. It runs inside the Worker and shows possible DNS
   bypass, asymmetric uploads and periodic connections in the Management console.
   [Alert history and notifications](apps/yellow_dog_management/README.md#flow-audit-history)
   and [operator-confirmed temporary blocks](apps/yellow_dog_management/README.md#manual-response)
   are independently disabled by default.
+  Standalone and managed Workers support opt-in [DHCPv4 and DHCPv6](apps/yellow_dog_worker/README.md#native-dhcp)
+  for a directly attached network using the local `ex_dhcp` protocol library.
+  Management can [publish pools and reservations and inspect live leases](apps/yellow_dog_management/README.md#native-dhcp).
+  Both services default to off.
 
 Service configuration belongs to Management; network services execute on Worker.
 Netboot and Identity are exclusively Worker capabilities, not Management boot
@@ -81,9 +85,8 @@ to an existing database. Repeated runs preserve existing data and report
 Worker services, and normal `start` does not automatically migrate or create a
 database. There is no sample-data seed step.
 
-The umbrella selects the two products plus `yellow_dog_config_spec` and `ex_dns`.
-Worker uses the Hex `abyss` package (`~> 0.9.0`) for UDP infrastructure; core Abyss
-does not compile a DHCP Rust NIF. Management serves HTTP/LiveView through Hex
+The products share `yellow_dog_config_spec`. Worker uses `ex_dns`, `ex_dhcp`
+and Hex `abyss` (`~> 1.0`) for UDP services without a DHCP Rust NIF. Management serves HTTP/LiveView through Hex
 `gaoxy_http` and its `gaoxy_websock_adapter`, using Hell TCP and core Abyss
 infrastructure without starting Worker services. Neither product requires Bandit
 or ThousandIsland. See [the HTTP migration guide](docs/phase1/gaoxy-http-migration.md).
@@ -257,7 +260,7 @@ full service/UI acceptance.
 Run the following commands from the repository root inside `devenv shell`:
 
 ```sh
-mix cmd --app yellow_dog_config_spec --app yellow_dog_worker mix test
+mix cmd --app ex_dhcp --app yellow_dog_config_spec --app yellow_dog_worker mix test
 scripts/e2e/phase1_postgres.sh mix cmd --app yellow_dog_management mix test
 mix format --check-formatted mix.exs config/config.exs apps/yellow_dog_management/mix.exs apps/yellow_dog_worker/mix.exs
 (cd apps/yellow_dog_config_spec && mix format --check-formatted)

@@ -33,6 +33,23 @@ defmodule YellowDog.Management.Operations do
     base = [
       list.("worker_list", "/workers", %{}, S.worker()),
       query.("worker_get", "/workers/:worker_id", worker, S.worker()),
+      entry(
+        "dhcp_leases",
+        :query,
+        "GET",
+        "/workers/:worker_id/dhcp/:type/leases",
+        S.object(
+          Map.merge(worker, %{
+            "type" => S.enum(~w(dhcpv4 dhcpv6)),
+            "q" => S.string(128),
+            "page" => S.integer(1, 8192),
+            "limit" => S.integer(1, 100)
+          }),
+          ~w(worker_id type)
+        ),
+        lease_result(),
+        "audit:read"
+      ),
       command.(
         "worker_update",
         "update_worker",
@@ -349,6 +366,36 @@ defmodule YellowDog.Management.Operations do
         "openWorldHint" => false
       }
     }
+  end
+
+  def required_scopes(%{id: "dhcp_leases"}), do: ~w(config:read audit:read)
+  def required_scopes(operation), do: [operation.scope]
+
+  defp lease_result do
+    lease =
+      S.object(%{
+        "ip" => S.text(45),
+        "client" => S.text(271),
+        "reserved" => S.boolean(),
+        "expires_at" => S.integer(1, 253_402_300_799)
+      })
+
+    page =
+      S.object(%{
+        "type" => S.enum(~w(dhcpv4 dhcpv6)),
+        "service_id" => S.identity(),
+        "worker_id" => S.identity(),
+        "revision" => S.revision(),
+        "page" => S.integer(1, 8192),
+        "limit" => S.integer(1, 100),
+        "total" => S.integer(0, 8192),
+        "leases" => S.array(lease)
+      })
+
+    S.object(%{
+      "status" => S.enum(~w(ready offline stale not_running unavailable timeout)),
+      "page" => S.nullable(page)
+    })
   end
 
   defp scoped_metadata("dns_view"),

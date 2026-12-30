@@ -257,13 +257,14 @@ def main():
     assert list(release.glob("erts-*/bin/beam.smp")), "archive must contain its ERTS runtime"
     assert (release / "README.md").is_file(), "archive must include operator instructions"
     assert (release / "examples/anonymous-bootstrap.toml").is_file(), "archive must include URL-only example"
+    assert (release / "examples/dhcp-loopback.toml").is_file(), "missing isolated DHCP example"
     assert not shutil.which("elixir") and not shutil.which("mix") and not pathlib.Path("/nix").exists()
     abyss_apps = list(release.glob("lib/abyss-*/ebin/abyss.app"))
     assert len(abyss_apps) == 1, "archive must include the Abyss runtime"
     for optional in ("abyss_raw", "abyss_dhcp_socket", "rustler", "rustler_precompiled"):
         assert not list(release.glob(f"lib/{optional}-*")), f"archive must exclude {optional}"
-    assert not list(release.glob("lib/**/Elixir.AbyssDhcpSocket.Native.beam")), "archive must exclude native DHCP implementation"
-    assert not list(release.glob("lib/**/priv/**/*dhcp_socket*.so")), "archive must exclude native DHCP artifacts"
+    assert not list(release.glob("lib/**/Elixir.AbyssDhcpSocket.Native.beam")), "unexpected legacy socket module"
+    assert not list(release.glob("lib/**/priv/**/*dhcp_socket*.so")), "unexpected legacy socket NIF"
     abyss_version = abyss_apps[0].parent.parent.name.removeprefix("abyss-")
     for elf in release.glob("erts-*/bin/beam.smp"):
         result = subprocess.run(["ldd", str(elf)], capture_output=True, text=True)
@@ -275,15 +276,18 @@ def main():
         '{:module, Abyss.Transport.UDP} = Code.ensure_loaded(Abyss.Transport.UDP); '
         '{:error, :nofile} = Code.ensure_loaded(Abyss.DhcpSocket.Native); '
         '{:error, :nofile} = Code.ensure_loaded(AbyssDhcpSocket.Native); '
+        '{:module, YellowDog.Worker.Dhcp} = Code.ensure_loaded(YellowDog.Worker.Dhcp); '
+        '{:module, DHCPv4.Message} = Code.ensure_loaded(DHCPv4.Message); '
+        '{:module, DHCPv6.Direct} = Code.ensure_loaded(DHCPv6.Direct); '
         'IO.puts("ABYSS=" <> to_string(Application.spec(:abyss, :vsn))); '
-        'IO.puts("DHCP=optional_dependency_absent"); '
+        'IO.puts("DHCP=ex_dhcp"); '
         'IO.puts("WORKER=" <> to_string(Application.spec(:yellow_dog_worker, :vsn))); '
         'IO.puts("ERTS=" <> to_string(:erlang.system_info(:version))); '
         'IO.puts("RELEASE=" <> System.get_env("RELEASE_VSN"))'],
         env=dict(os.environ, ERL_FLAGS="+S 2:2 +A 2"), capture_output=True, text=True, timeout=30)
     assert version.returncode == 0, version.stdout + version.stderr
     assert f"ABYSS={abyss_version}" in version.stdout
-    assert "DHCP=optional_dependency_absent" in version.stdout
+    assert "DHCP=ex_dhcp" in version.stdout
     assert "WORKER=" in version.stdout and "ERTS=" in version.stdout and "RELEASE=" in version.stdout
     print("PASS bundled executable version/eval: " + version.stdout.strip().replace("\n", "; "), flush=True)
     fixture = (release / "examples/plan.toml").read_text()

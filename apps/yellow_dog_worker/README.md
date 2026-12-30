@@ -9,7 +9,8 @@ WorkerPlans through `YellowDog.Worker.submit_plan/2`, the same path as local rel
 
 Worker owns network-service execution, including Netboot and Identity. Management
 authors service configuration but does not run provisioning or identity/trust
-services. The executable service types are DNS and optional Flow Audit.
+services. The Worker executes DNS, optional Flow Audit and
+optional DHCPv4 and DHCPv6.
 
 ## Build and run
 
@@ -49,9 +50,11 @@ from 1 to 30 seconds. There is no HTTP polling; `poll_interval_ms` is no longer
 accepted. HTTPS verifies the server certificate and
 hostname. Optional `tls_ca_file`, `tls_cert_file`, and `tls_key_file` configure a
 private CA and client certificate; client certificate and key must be provided
-together. TLS file paths resolve relative to the bootstrap. Plain HTTP (`ws://`)
-is not restricted by the Worker; use it only on loopback or a private network
-such as a VPN, because the join payload (and token) then travels unencrypted. Redirects are refused; inbound messages are bounded to 1 MiB.
+together. TLS file paths resolve relative to the bootstrap. Use HTTPS for remote
+Workers. Plain HTTP (`ws://`) sends the join token in clear text. The Worker
+rejects DHCP plans, lease queries and Flow Audit policies on remote plaintext
+connections, even over a VPN.
+Redirects are refused. Inbound messages are bounded to 1 MiB.
 
 An empty first boot waits for Management without starting services. Restart restores
 the last committed snapshot before reconnecting. Connection loss or a rejected
@@ -176,6 +179,116 @@ C0 bounds a plan to 1 MiB, 64 services, 256 resources and 1,024 records per zone
 IDs and domain/record fields have additional shared bounds. Input digests are
 recomputed. No configuration string is converted to an executable module or atom.
 
+### Native DHCP
+
+A Linux Worker can run one `dhcpv4` and one `dhcpv6` service, independently
+or together with DNS and Flow Audit. Both are off when omitted. Use local TOML or a
+[confirmed Management target](../yellow_dog_management/README.md#native-dhcp).
+Use HTTPS for remote Management. The Worker accepts DHCP targets and answers
+live lease queries only over WSS or the numeric loopback addresses `127.0.0.1`
+and `::1`. A disconnected Worker keeps running the committed plan and recovers
+its private leases on restart. No dynamic DNS records are created.
+
+Start with the [loopback plan](examples/dhcp-loopback.toml) using a private test
+data directory. It only accepts packets from the specified client ports and sends
+replies to loopback. The [LAN configuration fixture](../yellow_dog_config_spec/test/fixtures/standalone_dhcp.toml)
+shows reservations and exclusions for both families. Use that fixture only as a
+reference. Before any live cutover, test in an isolated network and account for
+existing leases. Keep one allocator per pool. Never run two Workers against the
+same lease directory or share a pool with another server.
+
+| Setting | DHCPv4 | DHCPv6 |
+| --- | --- | --- |
+| LAN socket | UDP 67 to client 68, broadcast before address configuration | UDP 547 to client 546, join `ff02::1:2`, scoped unicast replies |
+| Server identity | `server_id` is the IPv4 address advertised in Option 54 | `server_id` checks the local IPv6 address. The protocol uses a persistent DUID-UUID |
+| Client identity | Opaque Option 61, otherwise Ethernet MAC | DUID and IAID, one address per IA_NA |
+| Reservation | `mac` and `ip` | Hex `duid`, numeric `iaid` and `ip` |
+| Lifetime | `lease_time` in seconds | `lease_time` is valid lifetime, `preferred_lifetime` cannot exceed it |
+
+Use an up interface with the configured server address, one aligned `subnet`,
+an inclusive `range_start` through `range_end` of at most 4,096 addresses,
+one to four `dns_servers` and empty service `resources`. Static reservations may
+sit outside the dynamic range within the same subnet. Use `excluded` to protect
+addresses inside the range, including the server or IPv4 `router`. LAN listeners
+use wildcard addresses restricted to the named device. The host must permit
+device binding, low ports and IPv6 multicast membership. Failure to prepare
+a listener rejects the plan. IPv6 router advertisements remain the router's
+responsibility. Relay, prefix delegation, automatic conflict probes and HA
+are outside this direct-link implementation.
+
+The Worker prepares sockets silently and authorizes replies only after the
+plan commits. Check `YellowDog.Worker.status().services[id].active` for
+`prepared`, `ready`, `leases`, `offers` and `declined`. A tentative offer lasts
+60 seconds in memory. A matching DECLINE quarantines an address for 600 seconds.
+Each family has a single writer. It syncs the lease snapshot, replaces it
+atomically, syncs the directory and verifies the result before sending a grant.
+The filesystem must support directory fsync. Files under
+`dhcpv4/leases.v1` and `dhcpv6/leases.v1` contain private client identifiers.
+Keep them with the Worker data directory, maintain accurate system time, and
+preserve them across upgrades, service renames, stops and plan rollbacks.
+
+A clock step of more than five seconds relative to the runtime's monotonic
+clock suspends replies with `dhcp_clock_changed`. Correct the system clock
+before reloading. Recovery refuses a clock earlier than the last snapshot
+write. A clock that is too far ahead after a reboot can still expire leases
+early, so ensure the host has synchronized time before starting the Worker.
+
+A failed lease write suppresses the response and forces recovery. Missing or
+corrupt snapshots stop the service. Keep the zero-length `dhcpv4.initialized`
+and `dhcpv6.initialized` markers in the parent data directory. A marker
+prevents silently starting an empty pool after loss of a family directory.
+Existing snapshots are validated before creating markers on upgrade. Losing
+both the marker and the directory looks like a first boot and risks duplicate
+leases. Restore a consistent backup of the entire Worker data directory
+before resuming service. A changed pool that would invalidate a live binding
+is rejected. Revert the configuration or wait for expiry.
+
+#### Loopback load and recovery checks
+
+Run these from the umbrella root on Linux. Use a private `TMPDIR` on the
+intended storage class to include its write latency. The load script creates
+its own temporary Worker and uses only unprivileged loopback ports.
+
+```sh
+MIX_ENV=test DHCP_CLIENTS=512 DHCP_BATCH=32 mix run --no-start scripts/e2e/managed_dhcp_load.exs
+mix test apps/yellow_dog_worker/test/dhcp{,_store,_lease_binding}_test.exs apps/yellow_dog_worker/test/connection_test.exs
+```
+
+Both settings are per family. The script verifies offers, committed leases,
+replayed requests, reservations, exclusions and exhausted pools. Its last
+phase uses IPv4 INIT-REBOOT and IPv6 RENEW. Each phase reports combined
+exchanges per second and per-family latency percentiles. The run fails on
+missing or unexpected replies. Recovery tests also cover process termination,
+loss of volatile offers, persistent declines, DUID stability and disk errors.
+
+#### Isolated Linux LAN acceptance
+
+The [packaged Worker exercise](../../scripts/e2e/worker_dhcp_lan.py) uses
+fresh Linux network and PID namespaces and two veth pairs. The runner
+refuses to start outside an empty network namespace as PID 1. On a disposable
+Linux host with user namespaces enabled, iproute2, util-linux, procps,
+Python 3.10+ and BusyBox with both DHCP clients, run from the umbrella root
+after building the Worker release.
+
+```sh
+unshare --map-root-user --net --pid --fork --kill-child --mount-proc -- \
+  python3 -B scripts/e2e/worker_dhcp_lan.py \
+  _build/prod/rel/yellow_dog_worker/bin/yellow_dog_worker "$(command -v busybox)"
+```
+
+On the GitHub-hosted runner the fixture creates the network, then runs the
+release as the original unprivileged user and verifies its only effective
+capability is `CAP_NET_BIND_SERVICE`. The local user-namespace command above
+uses namespace root for the release.
+
+The test checks a managed RA from a separate test sender, DHCPv4 broadcast
+and unicast renewal, DHCPv6 multicast and link-local delivery, silence on
+the other link, recovery after SIGKILL and a rollback between two independent
+Worker stores with disjoint address pools. It also checks stock clients with
+address and resolver hooks disabled. These are synthetic LANs. Use the
+[physical acceptance and rollback checklist](../../docs/phase1/native-dhcp-cutover.md)
+before enabling service on a real link.
+
 ### Flow Audit
 
 Use the [OPNsense acceptance guide](../../docs/phase1/flow-audit-acceptance.md)
@@ -260,8 +373,23 @@ redaction and sampling are independent of this explicitly enabled feature.
 
 #### DHCP identities
 
+The default `lease_source` is `disabled`. Select `native` to correlate flows
+with confirmed leases owned by this Worker. No lease export file is required.
+Each DHCP runtime generates its own temporary `dhcp-…` labels. IPv4 uses
+the allocation identity and IPv6 uses DUID and IAID. Labels rotate on runtime
+replacement. They do not link the same client across protocols. The in-memory
+index uses event timestamps to distinguish address reuse. It retains up to eight
+intervals per address, pruning old intervals on subsequent writes. A restart
+begins a new observation interval, even for a restored lease.
+
+Sampled DNS query and response diagnostics can include `dhcp_client` when
+`reveal_clients` is explicitly enabled in a live diagnostic window. This
+lookup is independent of the Flow Audit source. Neither feature copies raw
+lease identifiers into the DNS log or Flow Audit. Static device labels configured
+by the operator still take precedence for Flow Audit.
+
 Set `lease_source` to `local` to read `flow-audit-leases.json` in the private
-Worker `data_dir` at startup and every 15 seconds. The default is `disabled`.
+Worker `data_dir` at startup and every 15 seconds.
 Use a trusted producer to atomically rename a full snapshot into place. Give
 only the Worker and producer access to the file. This mode is file-only.
 The Worker leaves the input in place on shutdown.

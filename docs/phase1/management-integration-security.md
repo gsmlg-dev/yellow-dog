@@ -83,10 +83,10 @@ Every mounted callback (events, parameter changes, messages and async completion
 | `targets:publish` | Publish the exact reviewed Worker revision as a prepared immutable target |
 | `sync:run` | Queue supported City/Country synchronization and receive a persistent job ID |
 | `sync:settings` | Edit supported City/Country task settings with expected revision |
-| `audit:read` | Read redacted audit metadata |
+| `audit:read` | Read redacted audit metadata. Together with `config:read`, inspect live DHCP client identifiers. |
 | `ui:admin` | UI-only administrative capabilities; never grants a remote generic dispatcher |
 
-All remote operations are enumerated in the shared 42-entry registry. Closed schemas reject forged actor/source/scope fields and contradictory identities. Permission checks occur before queries or receipt lookup and again inside the locked mutation transaction, including replay. Worker IDs, service database UUIDs, Zone IDs and fixed resource-version ownership are explicit. A user-visible DNS instance label cannot stand in for a service UUID.
+All remote operations are enumerated in the shared 43-entry registry. Closed schemas reject forged actor/source/scope fields and contradictory identities. Permission checks occur before queries or receipt lookup and again inside the locked mutation transaction, including replay. Worker IDs, service database UUIDs, Zone IDs and fixed resource-version ownership are explicit. A user-visible DNS instance label cannot stand in for a service UUID.
 
 HTTP writes use `Idempotency-Key`; MCP writes require `logical_request_key`, each 1–128 bytes. The verified issuer/subject/client plus that stable logical key identify the receipt namespace, independently of source, transport request IDs and correlation IDs. Canonical operation/payload equality permits cross-adapter retry. Different payload under the same key conflicts. Revoked/expired permissions cannot retrieve a successful receipt through replay. New intents and corrected input after a reviewed conflict need new keys. Queries create no configuration changes.
 

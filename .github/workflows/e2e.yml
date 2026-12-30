@@ -42,6 +42,16 @@ jobs:
       - name: Worker release smoke
         if: matrix.release == 'yellow_dog_worker'
         run: scripts/e2e/release_smoke.sh yellow_dog_worker
+      - name: Check DHCPv4 and DHCPv6 in disposable Linux namespaces
+        if: matrix.release == 'yellow_dog_worker'
+        run: |
+          tools=$(mktemp -d)
+          (cd "$tools" && apt-get download busybox-static && dpkg-deb -x ./*.deb .)
+          busybox=$(find "$tools" -type f -name busybox -print -quit)
+          test -x "$busybox"
+          sudo -n unshare --net --pid --fork --kill-child --mount-proc -- \
+            python3 -B scripts/e2e/worker_dhcp_lan.py \
+            _build/prod/rel/yellow_dog_worker/bin/yellow_dog_worker "$busybox"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

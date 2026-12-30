@@ -206,7 +206,7 @@ defmodule YellowDog.ConfigSpecTest do
     base = plan()
     missing = put_in(base, ["services", Access.at(0), "resources"], ["zone-unknown"])
     assert error_code(ConfigSpec.normalize_plan(missing)) == :missing_reference
-    unsupported = put_in(base, ["services", Access.at(0), "type"], "dhcpv4")
+    unsupported = put_in(base, ["services", Access.at(0), "type"], "unsupported")
     assert error_code(ConfigSpec.normalize_plan(unsupported)) == :unsupported_value
 
     unsupported_record =

@@ -77,7 +77,9 @@ defmodule YellowDog.ManagementUI.IntegrationsLive do
           </thead>
           <tbody>
             <tr :for={tool <- @tools}>
-              <td><code>{tool.id}</code></td><td>{tool.scope}</td><td>{tool.description}</td>
+              <td><code>{tool.id}</code></td>
+              <td>{Enum.join(Operations.required_scopes(tool), " + ")}</td>
+              <td>{tool.description}</td>
             </tr>
           </tbody>
         </.data_grid>

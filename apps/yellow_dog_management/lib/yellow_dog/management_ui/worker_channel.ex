@@ -12,7 +12,15 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
   """
   use Phoenix.Channel, log_join: false, log_handle_in: false
   require Logger
-  alias YellowDog.Management.{DnsCertificates, Domain, FlowAudit, FlowPolicies, WorkerConnections}
+
+  alias YellowDog.Management.{
+    DhcpLeases,
+    DnsCertificates,
+    Domain,
+    FlowAudit,
+    FlowPolicies,
+    WorkerConnections
+  }
 
   @impl true
   def join(
@@ -30,6 +38,12 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
         Logger.debug(fn -> "Authenticated Worker channel worker:#{id}" end)
         :ok = Phoenix.PubSub.subscribe(YellowDog.ManagementUI.PubSub, "worker_target:" <> id)
         :ok = Phoenix.PubSub.subscribe(YellowDog.ManagementUI.PubSub, FlowPolicies.topic(id))
+
+        if socket.assigns.private_transport do
+          :ok = Phoenix.PubSub.subscribe(YellowDog.ManagementUI.PubSub, DhcpLeases.topic(id))
+        end
+
+        socket = assign(socket, :lease_requests, %{})
         :ok = DnsCertificates.subscribe()
         send(self(), {:push_target, target})
         {:ok, socket |> assign(:pushed_revision, nil) |> observe(report, target)}
@@ -102,6 +116,21 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
     _ -> {:reply, {:error, %{"code" => "unavailable"}}, socket}
   end
 
+  def handle_in("dhcp_lease_page", %{"request_id" => id} = response, socket) do
+    case Map.pop(socket.assigns.lease_requests, id) do
+      {nil, _} ->
+        {:reply, {:error, %{"code" => "unknown_request"}}, socket}
+
+      {{reply, request, timer}, remaining} ->
+        valid =
+          Process.cancel_timer(timer) != false and current_lease_scope?(socket, request["scope"])
+
+        result = if valid, do: DhcpLeases.decode(response, request), else: {:error, :stale}
+        send(reply, {reply, result})
+        {:reply, {:ok, %{}}, assign(socket, :lease_requests, remaining)}
+    end
+  end
+
   def handle_in(_event, _payload, socket),
     do: {:reply, {:error, %{"code" => "invalid_report"}}, socket}
 
@@ -146,7 +175,41 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
     sync_policies(socket, socket.assigns.worker_id, revision)
   end
 
+  def handle_info(
+        {:dhcp_lease_query, reply, %{"scope" => scope, "request_id" => id} = request},
+        socket
+      ) do
+    pending = socket.assigns.lease_requests
+
+    cond do
+      not current_lease_scope?(socket, scope) ->
+        {:noreply, socket}
+
+      map_size(pending) >= 8 ->
+        send(reply, {reply, {:error, :unavailable}})
+        {:noreply, socket}
+
+      true ->
+        timer = Process.send_after(self(), {:expire_lease_query, id}, DhcpLeases.timeout())
+        push(socket, "dhcp_lease_query", request)
+        {:noreply, assign(socket, :lease_requests, Map.put(pending, id, {reply, request, timer}))}
+    end
+  end
+
+  def handle_info({:expire_lease_query, id}, socket) do
+    {:noreply, assign(socket, :lease_requests, Map.delete(socket.assigns.lease_requests, id))}
+  end
+
   def handle_info(_message, socket), do: {:noreply, socket}
+
+  defp current_lease_scope?(socket, scope) do
+    assigns = socket.assigns
+
+    assigns.private_transport and assigns.worker_id == scope["worker_id"] and
+      assigns.lease_revision == scope["revision"] and
+      scope["service_id"] in assigns.lease_services and
+      DhcpLeases.current?(scope, assigns.worker_token.())
+  end
 
   defp sync_policies(socket, id, disabled_revision) do
     case FlowPolicies.dispatch(id, socket.assigns.worker_token.()) do
@@ -205,14 +268,29 @@ defmodule YellowDog.ManagementUI.WorkerChannel do
       FlowAudit.forget(socket.assigns.worker_id)
     end
 
-    assign(socket, :flow_report, match)
+    services = for {id, %{"dhcp" => _}} <- report["services"], do: id
+
+    socket
+    |> assign(:flow_report, match)
+    |> assign(:lease_revision, if(is_nil(report["apply_error"]), do: report["applied_revision"]))
+    |> assign(:lease_services, services)
   end
 
   defp push_target(socket, target) do
-    push_certificates(socket, DnsCertificates.target_ids(target))
-    push(socket, "target", %{"target" => target})
+    if not socket.assigns.private_transport and dhcp_target?(target) do
+      push(socket, "target", %{"error" => "dhcp_requires_tls"})
+    else
+      push_certificates(socket, DnsCertificates.target_ids(target))
+      push(socket, "target", %{"target" => target})
+    end
+
     assign(socket, :pushed_revision, target && target["revision"])
   end
+
+  defp dhcp_target?(nil), do: false
+
+  defp dhcp_target?(target),
+    do: Enum.any?(target["plan"]["services"], &(&1["type"] in ~w(dhcpv4 dhcpv6)))
 
   defp push_certificates(socket, ids) do
     case DnsCertificates.payloads(ids) do

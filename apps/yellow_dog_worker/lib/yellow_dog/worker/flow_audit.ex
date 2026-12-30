@@ -6,6 +6,7 @@ defmodule YellowDog.Worker.FlowAudit do
   """
   use GenServer
 
+  alias YellowDog.Worker.Dhcp.Identities
   alias YellowDog.Worker.FlowAudit.{Check, Ingress, LeaseSource, NetFlowV9, Window}
   alias YellowDog.Worker.OwnedShutdown
 
@@ -196,7 +197,7 @@ defmodule YellowDog.Worker.FlowAudit do
   def handle_call({:flow_check, probe}, _, state) do
     t = now()
     {observed_state, counts} = observe_loss(state, t)
-    observed = Check.observe(observed_state, counts, provider(state), probe, t)
+    observed = Check.observe(observed_state, counts, provider(observed_state), probe, t)
     {:reply, {observed, state.data_dir}, state}
   end
 
@@ -226,8 +227,19 @@ defmodule YellowDog.Worker.FlowAudit do
     counts = counters(state, Abyss.Endpoint.info(state.endpoint))
     loss = counts.overload + counts.transport_dropped
     window = if loss != state.previous_loss, do: Window.loss(state.window, t), else: state.window
-    {%{state | window: window, previous_loss: loss}, counts}
+    {native_sources(%{state | window: window, previous_loss: loss}), counts}
   end
+
+  # No polling or mailbox messages for local leases. Resolve the current
+  # authorization and live ETS handles on each status/probe request.
+  defp native_sources(%{source: %{native: true}} = state) do
+    {sources, since} = Identities.sources(state.service[:audit_table])
+    status = if since, do: :ready, else: :unavailable
+    source = %{state.source | status: status, ready_since: since}
+    %{state | source: source, window: %{state.window | native: sources}}
+  end
+
+  defp native_sources(state), do: state
 
   defp provider(state) do
     table = state.service[:audit_table]

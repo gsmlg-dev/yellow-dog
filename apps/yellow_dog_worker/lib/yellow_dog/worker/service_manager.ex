@@ -11,6 +11,23 @@ defmodule YellowDog.Worker.ServiceManager do
   def submit_plan(server, plan), do: GenServer.call(server, {:submit, plan}, 120_000)
   def status(server), do: GenServer.call(server, :status, 30_000)
   def check(server), do: GenServer.call(server, :check, 30_000)
+
+  # A live page has a three-second deadline, including two binding checks and
+  # a 1.5s lease read. Query only the selected controller, outside the manager.
+  @doc false
+  def dhcp_binding(server, type) when type in ["dhcpv4", "dhcpv6"] do
+    with {:ok, controller, service, scope} <-
+           GenServer.call(server, {:dhcp_binding, type}, 200),
+         %{ready: true, applied: ^service, runtime_pid: pid} when is_pid(pid) <-
+           GenServer.call(controller, :status, 300) do
+      {:ok, pid, scope, service["config"]}
+    else
+      _ -> {:error, :not_running}
+    end
+  catch
+    :exit, _ -> {:error, :unavailable}
+  end
+
   @doc false
   def sync_policies(server, batch, channel),
     do: GenServer.call(server, {:sync_policies, batch, channel})
@@ -38,6 +55,8 @@ defmodule YellowDog.Worker.ServiceManager do
         controllers: %{},
         defense: nil,
         # Scoped to this Worker. Neither observations nor live rules enter the plan.
+        dhcp_gate: :ets.new(:dhcp_gate, [:set, :protected, read_concurrency: true]),
+        prepared_dhcp: [],
         audit_table: :ets.new(:audit_observer, [:set, :public, read_concurrency: true]),
         owned: %{},
         error: nil,
@@ -91,6 +110,27 @@ defmodule YellowDog.Worker.ServiceManager do
   end
 
   def handle_call(:status, _from, state), do: {:reply, inspect_state(state), state}
+
+  def handle_call({:dhcp_binding, type}, _from, state) when type in ["dhcpv4", "dhcpv6"] do
+    result =
+      with %{"services" => services} = plan <- state.plan,
+           %{"desired_state" => "running", "id" => id} = service <-
+             Enum.find(services, &(&1["type"] == type)),
+           controller when is_pid(controller) <- state.controllers[id] do
+        scope = %{
+          "worker_id" => plan["worker_id"],
+          "revision" => plan["revision"],
+          "service_id" => id,
+          "type" => type
+        }
+
+        {:ok, controller, service, scope}
+      else
+        _ -> {:error, :not_running}
+      end
+
+    {:reply, result, state}
+  end
 
   def handle_call({:sync_policies, batch, channel}, {owner, _}, state) do
     if ConfigSpec.FlowPolicy.valid_batch?(state.plan, batch, System.system_time(:millisecond)) do
@@ -203,6 +243,7 @@ defmodule YellowDog.Worker.ServiceManager do
 
   @impl true
   def terminate(_reason, state) do
+    :ets.delete_all_objects(state.dhcp_gate)
     if state.defense, do: OwnedShutdown.stop(state.defense)
 
     results =
@@ -324,8 +365,13 @@ defmodule YellowDog.Worker.ServiceManager do
     end
   end
 
+  defp normalize(plan, %{source: source, connection_bootstrap: nil}) when not is_nil(source),
+    do: ConfigSpec.normalize_plan(plan)
+
+  defp normalize(plan, _), do: ConfigSpec.normalize_managed_plan(plan)
+
   defp validate(plan, state) do
-    with {:ok, normalized} <- ConfigSpec.normalize_plan(plan),
+    with {:ok, normalized} <- normalize(plan, state),
          true <- normalized["worker_id"] == state.worker_id,
          :ok <- validate_services(normalized) do
       {:ok, normalized}
@@ -357,6 +403,7 @@ defmodule YellowDog.Worker.ServiceManager do
               :ok ->
                 case LocalStore.commit(state.store, candidate) do
                   :ok ->
+                    activate_dhcp(next)
                     log_transition(plan, state.plan, :config_committed, %{result: :ok})
                     {{:ok, :committed}, %{next | plan: plan, error: nil, direction: nil}}
 
@@ -446,6 +493,7 @@ defmodule YellowDog.Worker.ServiceManager do
         case result do
           :ok ->
             finalized = LocalStore.finish(state.store, "repaired")
+            if finalized == :ok, do: activate_dhcp(next)
 
             {if(finalized == :ok, do: {:ok, :unchanged}, else: finalized),
              %{next | error: error(finalized), direction: nil}}
@@ -460,6 +508,14 @@ defmodule YellowDog.Worker.ServiceManager do
   end
 
   defp restore_runtime(plan, state) do
+    # Recovery can run independently of submit/2 after an interrupted commit.
+    case validate(plan, state) do
+      {:ok, normalized} -> restore_validated(normalized, state)
+      {:error, _} = error -> {error, state}
+    end
+  end
+
+  defp restore_validated(plan, state) do
     record = LocalStore.status(state.store).transition
     pending = record && record["phase"] != "complete"
 
@@ -505,6 +561,7 @@ defmodule YellowDog.Worker.ServiceManager do
             end
 
           finalized = LocalStore.finish(state.store, outcome)
+          if finalized == :ok, do: activate_dhcp(next)
           {finalized, %{next | direction: nil}}
         else
           {result, %{next | direction: nil}}
@@ -515,7 +572,14 @@ defmodule YellowDog.Worker.ServiceManager do
     end
   end
 
+  # Only the manager can authorize a prepared PID. Revoke before draining
+  # any old binding. A manager exit also destroys all grants automatically.
+  defp activate_dhcp(state), do: :ets.insert(state.dhcp_gate, state.prepared_dhcp)
+
   defp apply_services(plan, state) do
+    :ets.delete_all_objects(state.dhcp_gate)
+    state = %{state | prepared_dhcp: []}
+
     target_ids = MapSet.new(Enum.map(plan["services"], & &1["id"]))
 
     {removed, _retained} =
@@ -593,7 +657,20 @@ defmodule YellowDog.Worker.ServiceManager do
                 {:ok, pid, next} ->
                   result = call_controller(pid, service, resources, log_metadata(plan))
                   current = observation(pid)
-                  result = accept_observation(result, service, resources, current)
+
+                  prepared =
+                    service["type"] in ["dhcpv4", "dhcpv6"] and
+                      get_in(current, [:active, :prepared]) == true and current[:error] == nil
+
+                  result = accept_observation(result, service, resources, current, prepared)
+
+                  next =
+                    if prepared and result == :ok do
+                      %{next | prepared_dhcp: [{current.runtime_pid, true} | next.prepared_dhcp]}
+                    else
+                      next
+                    end
+
                   owned = Map.get(current, :owned_pids, Map.get(next.owned, id, []))
                   {result, %{next | owned: Map.put(next.owned, id, owned)}}
 
@@ -633,10 +710,12 @@ defmodule YellowDog.Worker.ServiceManager do
     end
   end
 
-  defp accept_observation(:ok, service, resources, current) do
+  defp accept_observation(result, service, resources, current, prepared \\ false)
+
+  defp accept_observation(:ok, service, resources, current, prepared) do
     expected = Enum.map(resources, &Map.take(&1, ~w(id version digest)))
 
-    if current[:ready] == true and current[:desired] == service and
+    if (current[:ready] == true or prepared) and current[:desired] == service and
          current[:applied] == service and current[:prepared_resources] == expected and
          current[:applied_resources] == expected and
          (service["desired_state"] == "stopped" or
@@ -645,7 +724,7 @@ defmodule YellowDog.Worker.ServiceManager do
        else: {:error, {:service_not_applied, current}}
   end
 
-  defp accept_observation(result, _service, _resources, _current), do: result
+  defp accept_observation(result, _service, _resources, _current, _prepared), do: result
 
   defp controller(state, id) do
     case Map.get(state.controllers, id) do
@@ -662,6 +741,7 @@ defmodule YellowDog.Worker.ServiceManager do
       ServiceController.start_link(
         observer: self(),
         data_dir: state.data_dir,
+        dhcp_gate: state.dhcp_gate,
         audit_table: state.audit_table
       )
 

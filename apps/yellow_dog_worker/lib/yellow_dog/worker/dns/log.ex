@@ -4,6 +4,7 @@ defmodule YellowDog.Worker.Dns.Log do
   all of its upstream work. Its policy snapshot follows it through delivery.
   Only sequence and transport-attempt totals change across nested lookups.
   """
+  alias YellowDog.Worker.Dhcp.Identities
   alias YellowDog.Worker.Dns.LogPolicy
   alias YellowDog.Worker.EventLog
 
@@ -28,7 +29,15 @@ defmodule YellowDog.Worker.Dns.Log do
       policy.sample_ppm == 1_000_000 or
         (policy.sample_ppm > 0 and :erlang.phash2(id, 1_000_000) < policy.sample_ppm)
 
+    # Snapshot the pseudonym at request admission. Never attach a later
+    # occupant to an in-flight response or reveal it in unsampled events.
+    lease =
+      if sampled and policy.reveal_clients do
+        Identities.lookup(context[:audit_table], ip, System.system_time(:millisecond))
+      end
+
     %{
+      dhcp_client: lease,
       started: started,
       request_id: "#{System.system_time(:microsecond)}-#{id}",
       counters: :atomics.new(2, []),
@@ -68,11 +77,14 @@ defmodule YellowDog.Worker.Dns.Log do
 
   # Raw addresses and names stay in this handler until a record is selected.
   defp query_fields(trace) do
-    Map.merge(trace.query, %{
-      qname: LogPolicy.name(trace.query.qname, trace.policy),
-      client_ip: LogPolicy.client(trace.client, trace.policy),
-      proxy_peer: LogPolicy.client(trace.proxy, trace.policy)
-    })
+    fields =
+      Map.merge(trace.query, %{
+        qname: LogPolicy.name(trace.query.qname, trace.policy),
+        client_ip: LogPolicy.client(trace.client, trace.policy),
+        proxy_peer: LogPolicy.client(trace.proxy, trace.policy)
+      })
+
+    if trace[:dhcp_client], do: Map.put(fields, :dhcp_client, trace.dhcp_client), else: fields
   end
 
   def step(nil, _, _, _), do: :ok

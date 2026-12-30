@@ -7,7 +7,11 @@ defmodule YellowDog.ConfigSpec do
   Unknown fields and unsupported DNS data are errors, never ignored.
   """
 
+  import YellowDog.ConfigSpec.Validation
+  alias YellowDog.ConfigSpec.Dhcp
+
   @max_toml_bytes 1_048_576
+  @service_types ~w(dns flow_audit dhcpv4 dhcpv6)
   @max_services 64
   @max_resources 256
   @max_records 1_024
@@ -88,6 +92,25 @@ defmodule YellowDog.ConfigSpec do
 
   def normalize_resource(_), do: err([], :invalid_type, "resource must be a map")
 
+  @doc "Executable service types shared by standalone Workers and Management targets."
+  def service_types, do: @service_types
+
+  @doc """
+  Canonical capabilities for a normalized plan. DNS is always available.
+  A configured service is reported even when its desired state is stopped.
+  """
+  @spec capabilities(map() | nil) :: [String.t()]
+  def capabilities(nil), do: ["dns"]
+
+  def capabilities(%{"services" => services}) do
+    types = MapSet.new(services, & &1["type"])
+    Enum.filter(@service_types, &(&1 == "dns" or MapSet.member?(types, &1)))
+  end
+
+  @doc "Managed and standalone plans use the same bounded service contract."
+  @spec normalize_managed_plan(map()) :: {:ok, map()} | {:error, [error()]}
+  def normalize_managed_plan(plan), do: normalize_plan(plan)
+
   @spec normalize_plan(map()) :: {:ok, map()} | {:error, [error()]}
   def normalize_plan(plan) when is_map(plan) do
     with :ok <- shape(plan, ~w(schema_version worker_id revision services resources), [], []),
@@ -102,7 +125,8 @@ defmodule YellowDog.ConfigSpec do
          :ok <- unique(resources, "id", ["resources"]),
          :ok <- references(services, resources),
          :ok <- target_zones(services, resources),
-         :ok <- unique(services, "type", ["services"], :duplicate_service_type) do
+         :ok <- unique(services, "type", ["services"], :duplicate_service_type),
+         :ok <- Dhcp.validate_listeners(services) do
       normalized = %{
         "schema_version" => 1,
         "worker_id" => worker_id,
@@ -230,7 +254,7 @@ defmodule YellowDog.ConfigSpec do
   defp service(service, path) when is_map(service) do
     with :ok <- shape(service, ~w(id type desired_state config resources), [], path),
          {:ok, id} <- identity(service["id"], path ++ ["id"]),
-         :ok <- member(service["type"], ~w(dns flow_audit), path ++ ["type"]),
+         :ok <- member(service["type"], @service_types, path ++ ["type"]),
          :ok <- member(service["desired_state"], ~w(running stopped), path ++ ["desired_state"]),
          {:ok, config} <- service_config(service["type"], service["config"], path ++ ["config"]),
          :ok <- service_resources(service, path ++ ["resources"]),
@@ -250,10 +274,14 @@ defmodule YellowDog.ConfigSpec do
 
   defp service(_, path), do: err(path, :invalid_type, "service must be a map")
 
-  defp service_resources(%{"type" => "flow_audit", "resources" => refs}, path) when refs != [],
-    do: err(path, :invalid_value, "flow_audit cannot reference DNS resources")
+  defp service_resources(%{"type" => type, "resources" => refs}, path)
+       when type != "dns" and refs != [],
+       do: err(path, :invalid_value, "#{type} cannot reference DNS resources")
 
   defp service_resources(_, _), do: :ok
+
+  defp service_config(type, config, path) when type in ~w(dhcpv4 dhcpv6),
+    do: Dhcp.normalize(type, config, path)
 
   defp service_config("dns", config, path), do: dns_config(config, path)
 
@@ -285,7 +313,11 @@ defmodule YellowDog.ConfigSpec do
 
   defp audit_options(config, path) do
     with :ok <-
-           member(config["lease_source"], ~w(disabled local opnsense), path ++ ["lease_source"]),
+           member(
+             config["lease_source"],
+             ~w(disabled local opnsense native),
+             path ++ ["lease_source"]
+           ),
          {:ok, _} <- integer(config["history_days"], 0, 30, path ++ ["history_days"]),
          :ok <-
            member(config["response_mode"], ~w(disabled dns alias both), path ++ ["response_mode"]),
@@ -976,18 +1008,6 @@ defmodule YellowDog.ConfigSpec do
     if overlapping?, do: err(path, code, "DNS zone names must be unique within a view"), else: :ok
   end
 
-  defp shape(map, required, optional, path) do
-    keys = Map.keys(map)
-    missing = required -- keys
-    unknown = keys -- (required ++ optional)
-
-    cond do
-      missing != [] -> err(path ++ [hd(missing)], :missing_field, "required field is missing")
-      unknown != [] -> err(path ++ [hd(unknown)], :unsupported_field, "field is not supported")
-      true -> :ok
-    end
-  end
-
   defp identity(value, path) when is_binary(value) do
     if byte_size(value) in 1..@max_id_bytes and Regex.match?(@id_pattern, value) do
       {:ok, value}
@@ -1106,17 +1126,6 @@ defmodule YellowDog.ConfigSpec do
   defp unmap_ipv4({0, 0, 0, 0, 0, 0xFFFF, _, _}, _prefix), do: :short_mapped
   defp unmap_ipv4(tuple, prefix), do: {:ok, tuple, prefix}
 
-  defp tuple_width(tuple) when tuple_size(tuple) == 4, do: 32
-  defp tuple_width(tuple) when tuple_size(tuple) == 8, do: 128
-
-  defp tuple_to_bits(tuple) do
-    group = if tuple_size(tuple) == 4, do: 8, else: 16
-
-    tuple
-    |> Tuple.to_list()
-    |> Enum.reduce(0, fn part, acc -> Bitwise.bsl(acc, group) + part end)
-  end
-
   defp bits_to_tuple(bits, 32), do: bits_to_tuple(bits, 4, 8)
   defp bits_to_tuple(bits, 128), do: bits_to_tuple(bits, 8, 16)
 
@@ -1128,8 +1137,6 @@ defmodule YellowDog.ConfigSpec do
     end
     |> List.to_tuple()
   end
-
-  defp tuple_ntoa(tuple), do: tuple |> :inet.ntoa() |> to_string() |> String.downcase()
 
   @doc "Normalize the forwarding zones used by a Worker DNS service."
   def normalize_forward_zones(value), do: forward_zones(value, ["forward_zones"])
@@ -1184,12 +1191,6 @@ defmodule YellowDog.ConfigSpec do
 
   defp positive(value, path), do: integer(value, 1, @max_revision, path)
 
-  defp integer(value, min, max, _path) when is_integer(value) and value >= min and value <= max,
-    do: {:ok, value}
-
-  defp integer(_, min, max, path),
-    do: err(path, :invalid_integer, "integer must be in #{min}..#{max}")
-
   defp equal(value, value, _path), do: :ok
 
   defp equal(_, expected, path),
@@ -1201,46 +1202,8 @@ defmodule YellowDog.ConfigSpec do
       else: err(path, :unsupported_value, "expected one of #{inspect(values)}")
   end
 
-  defp bounded_list(value, max, path) when is_list(value) do
-    if length(value) <= max,
-      do: {:ok, value},
-      else: err(path, :too_many, "list exceeds #{max} entries")
-  end
-
-  defp bounded_list(_, _, path),
-    do: err(path, :invalid_type, "required array is missing or invalid")
-
-  defp map_indexed(list, fun, path) do
-    list
-    |> Enum.with_index()
-    |> Enum.reduce_while({:ok, []}, fn {item, index}, {:ok, acc} ->
-      result = if is_function(fun, 2), do: fun.(item, path ++ [index]), else: fun.(item)
-
-      case result do
-        {:ok, normalized} -> {:cont, {:ok, [normalized | acc]}}
-        {:error, errors} -> {:halt, {:error, prefix_errors(errors, path ++ [index], fun)}}
-      end
-    end)
-    |> case do
-      {:ok, items} -> {:ok, Enum.reverse(items)}
-      error -> error
-    end
-  end
-
-  defp prefix_errors(errors, path, fun) do
-    if is_function(fun, 1),
-      do: Enum.map(errors, &Map.update!(&1, :path, fn p -> path ++ p end)),
-      else: errors
-  end
-
   defp unique(items, key, path, code \\ :duplicate),
     do: unique_values(Enum.map(items, & &1[key]), path, code)
-
-  defp unique_values(values, path, code \\ :duplicate) do
-    if length(values) == length(Enum.uniq(values)),
-      do: :ok,
-      else: err(path, code, "duplicate entries are not allowed")
-  end
 
   defp semantic_digest(content) do
     :crypto.hash(:sha256, canonical(content)) |> Base.encode16(case: :lower)
@@ -1273,6 +1236,4 @@ defmodule YellowDog.ConfigSpec do
 
   # Device IP addresses must remain single literal keys, including IPv4 dots.
   defp toml_key(key), do: if(String.contains?(key, [".", ":"]), do: toml(key), else: key)
-
-  defp err(path, code, message), do: {:error, [%{path: path, code: code, message: message}]}
 end

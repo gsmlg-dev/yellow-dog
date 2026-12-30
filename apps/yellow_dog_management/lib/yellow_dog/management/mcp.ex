@@ -219,7 +219,7 @@ defmodule YellowDog.Management.MCP do
 
   defp handle_request(conn, caller, id, "tools/list", params) do
     if only_keys?(params, ~w(_meta)) do
-      tools = Operations.all() |> Enum.filter(&authorized?(caller, &1.scope)) |> Enum.map(&tool/1)
+      tools = Operations.all() |> Enum.filter(&authorized?(caller, &1)) |> Enum.map(&tool/1)
       result(conn, id, %{"tools" => tools})
     else
       rpc_error(
@@ -276,7 +276,7 @@ defmodule YellowDog.Management.MCP do
 
   defp valid_initialize?(_params), do: false
   defp only_keys?(params, keys), do: Enum.all?(Map.keys(params), &(&1 in keys))
-  defp authorized?(caller, scope), do: Access.authorize(caller, scope) == :ok
+  defp authorized?(caller, op), do: Access.authorize_operation(caller, op) == :ok
   defp invalid_params(conn, id), do: rpc_error(conn, 200, id, -32602, "Invalid method parameters")
 
   defp tool(operation) do

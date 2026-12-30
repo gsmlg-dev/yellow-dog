@@ -138,6 +138,20 @@ defmodule YellowDog.Management.MCPTest do
     assert Domain.list_zones() == []
   end
 
+  test "live DHCP leases require both read scopes for discovery and invocation" do
+    input = %{"worker_id" => "test-dhcp", "type" => "dhcpv6"}
+    tools = request(rpc("tools/list")) |> body() |> get_in(["result", "tools"])
+    assert Enum.any?(tools, &(&1["name"] == "dhcp_leases"))
+
+    for scope <- ~w(config:read audit:read) do
+      configure(%{allowed_scopes: [scope]})
+      tools = request(rpc("tools/list")) |> body() |> get_in(["result", "tools"])
+      refute Enum.any?(tools, &(&1["name"] == "dhcp_leases"))
+      denied = call("dhcp_leases", input)
+      assert denied["result"]["structuredContent"]["error"]["code"] == "forbidden"
+    end
+  end
+
   test "canonical results, business errors and same logical-key replay survive a new connection" do
     params = Map.put(DomainFixtures.zone(), "logical_request_key", "create-zone")
     first = call("zone_create", params)["result"]

@@ -18,6 +18,7 @@ defmodule YellowDog.Worker.MixProject do
         {:abyss, "~> 1.0"},
         {:elixir_quic, "~> 1.0"},
         {:ex_dns, in_umbrella: true},
+        {:ex_dhcp, in_umbrella: true},
         {:http_core, "~> 1.0"},
         {:jason, "~> 1.4"},
         {:phoenix_socket_client, "~> 0.10"},

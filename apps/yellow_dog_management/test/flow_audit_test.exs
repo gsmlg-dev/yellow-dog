@@ -96,6 +96,50 @@ defmodule YellowDog.Management.FlowAuditTest do
     assert {:ok, _, "running"} = FlowAuditSettings.settings(FlowAuditSettings.form_params(flow))
   end
 
+  test "native lease coverage requires a running DHCP observation for the same target", context do
+    %{id: id, token: token, dns: dns} = context
+    fixture = "../yellow_dog_config_spec/test/fixtures/standalone_dhcp.toml"
+    {:ok, plan} = YellowDog.ConfigSpec.decode(File.read!(fixture))
+    [lan | _] = plan["services"]
+
+    service =
+      mutate("create_service", %{
+        "worker_id" => id,
+        "instance_id" => lan["id"],
+        "type" => lan["type"],
+        "desired_state" => "running",
+        "config" => lan["config"],
+        "expected_revision" => dns["worker_revision"]
+      })
+
+    flow =
+      DomainFixtures.flow_audit(id, service["worker_revision"])
+      |> put_in(["config", "lease_source"], "native")
+
+    {socket, report, target} = connect_worker(context, flow)
+
+    report =
+      report
+      |> Map.put("capabilities", ~w(dns flow_audit dhcpv4))
+      |> put_in(["services", "lan4"], %{"state" => "error"})
+
+    ref = push(socket, "report", report)
+    assert_reply ref, :ok, %{}
+    sample = DomainFixtures.flow_sample_v2(target, "flow_audit")
+    assert_invalid(socket, sample)
+
+    observed = %{"state" => "running", "dhcp" => %{"leases" => 1, "offers" => 0, "declined" => 0}}
+    ref = push(socket, "report", put_in(report, ["services", "lan4"], observed))
+    assert_reply ref, :ok, %{}
+    assert_invalid(socket, DomainFixtures.flow_sample(target, "flow_audit"))
+    ref = push(socket, "flow_audit", sample)
+    assert_reply ref, :ok, %{}
+    assert {:ok, worker} = WorkerConnections.authenticated_connection(id, token)
+
+    assert %{lease_status: "ready"} =
+             FlowAudit.snapshot(context.caller, Map.put(worker, "id", id))
+  end
+
   test "a first DNS start does not publish an unrelated running audit draft", context do
     flow = mutate("create_service", service(context))
 
@@ -995,7 +1039,10 @@ defmodule YellowDog.Management.FlowAuditTest do
       "apply_error" => nil
     }
 
-    {:ok, socket} = connect(WorkerSocket, %{"worker_id" => id})
+    {:ok, socket} =
+      connect(WorkerSocket, %{"worker_id" => id},
+        connect_info: %{uri: URI.parse("https://example.com")}
+      )
 
     {:ok, _, socket} =
       subscribe_and_join(socket, WorkerChannel, "worker:" <> id, %{

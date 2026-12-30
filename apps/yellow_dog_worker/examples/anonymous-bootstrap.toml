@@ -1,3 +1,4 @@
 # Enable anonymous initialization in Management's Workers page first.
-# The VPN endpoint can use HTTP; HTTPS and optional TLS settings are also supported.
-management_url = "http://VPN_MANAGEMENT_ADDRESS:4270"
+# Replace this with the actual HTTPS endpoint before enrollment.
+# Remote DHCP plans and live lease reads require HTTPS even on a VPN.
+management_url = "https://management.example.com"

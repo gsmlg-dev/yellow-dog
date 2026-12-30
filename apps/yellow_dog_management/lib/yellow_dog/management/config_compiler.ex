@@ -6,7 +6,7 @@ defmodule YellowDog.Management.ConfigCompiler do
 
   def export_target(worker_id, revision \\ :latest) do
     with {:ok, target} <- Domain.get_target(worker_id, revision),
-         {:ok, plan} <- ConfigSpec.normalize_plan(target["plan"]),
+         {:ok, plan} <- ConfigSpec.normalize_managed_plan(target["plan"]),
          {:ok, toml} <- ConfigSpec.encode(plan),
          {:ok, decoded} <- ConfigSpec.decode(toml),
          {:ok, expected_digest} <- ConfigSpec.plan_digest(plan),

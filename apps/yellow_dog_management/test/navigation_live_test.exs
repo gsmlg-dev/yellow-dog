@@ -121,7 +121,11 @@ defmodule YellowDog.Management.NavigationLiveTest do
              "ACLs / matching rules"
            )
 
-    assert has_element?(view, "[data-nav-item='dhcpv4_data'][aria-disabled='true']", "Planned")
+    for item <- ["dhcpv4_data", "dhcpv6_data"] do
+      assert has_element?(view, "[data-nav-item='#{item}'][aria-disabled='true']")
+      refute has_element?(view, "[data-nav-item='#{item}']", "Planned")
+    end
+
     assert has_element?(view, "[data-nav-item='ip_database'][href='/system/ip-database']")
   end
 

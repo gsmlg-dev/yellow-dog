@@ -11,6 +11,7 @@ defmodule YellowDog.Worker.FlowAudit.Window do
   to avoid churning counters and histories within a single export batch.
   """
 
+  alias YellowDog.Worker.Dhcp.Identities
   alias YellowDog.Worker.Dns.Acl
   alias YellowDog.Worker.FlowAudit.{Detector, Leases}
 
@@ -34,6 +35,7 @@ defmodule YellowDog.Worker.FlowAudit.Window do
     :dns_age,
     :flows,
     :leases,
+    :native,
     :detector,
     :dns_seen,
     :loss_at,
@@ -249,7 +251,7 @@ defmodule YellowDog.Worker.FlowAudit.Window do
     # With no identity history the ETS keys already match the lookup scope.
     # Reindex only when a label or lease could join or split addresses.
     answers =
-      if map_size(window.devices) == 0 and Leases.empty?(window.leases),
+      if is_nil(window.native) and map_size(window.devices) == 0 and Leases.empty?(window.leases),
         do: :direct,
         else: index_answers(window)
 
@@ -405,6 +407,7 @@ defmodule YellowDog.Worker.FlowAudit.Window do
 
   defp subject(w, client, at) do
     case w.devices[client] do
+      nil when is_map(w.native) -> Identities.scope(w.native, client, at)
       nil -> Leases.scope(w.leases, client, at)
       label when at + @clock_ms >= w.since -> {:static, label}
       _ -> {:before, client}

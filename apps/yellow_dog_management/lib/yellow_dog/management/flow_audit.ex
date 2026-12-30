@@ -114,20 +114,25 @@ defmodule YellowDog.Management.FlowAudit do
   # The exporter cannot claim DHCP or complete DNS coverage independently
   # of the published services and their latest runtime observations.
   defp matches_sources?(%{version: 1}, config, _, _),
-    do: config["lease_source"] != "opnsense" and Map.get(config, "history_days", 0) == 0
+    do:
+      config["lease_source"] not in ["opnsense", "native"] and
+        Map.get(config, "history_days", 0) == 0
 
   defp matches_sources?(sample, config, plan, connection) do
-    leases_enabled = config["lease_source"] in ["local", "opnsense"]
+    leases_enabled = config["lease_source"] in ["local", "opnsense", "native"]
     reported_leases = sample.lease_status != "disabled"
 
     reported_leases == leases_enabled and
+      (config["lease_source"] != "native" or sample.lease_status != "ready" or
+         running_service?(plan, connection, ~w(dhcpv4 dhcpv6))) and
       (sample.dns_status != "ready" or
-         (sample.lease_status in ["disabled", "ready"] and running_dns?(plan, connection)))
+         (sample.lease_status in ["disabled", "ready"] and
+            running_service?(plan, connection, ["dns"])))
   end
 
-  defp running_dns?(plan, connection) do
+  defp running_service?(plan, connection, types) do
     Enum.any?(plan["services"], fn service ->
-      service["type"] == "dns" and service["desired_state"] == "running" and
+      service["type"] in types and service["desired_state"] == "running" and
         get_in(connection, ["reported_services", service["id"], "state"]) == "running"
     end)
   end
