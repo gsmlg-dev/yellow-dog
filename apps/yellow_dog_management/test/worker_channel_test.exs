@@ -160,6 +160,14 @@ defmodule YellowDog.ManagementUI.WorkerChannelTest do
       })
 
     for bad <- [
+          put_in(report, ["services", "lan4"], %{
+            "state" => "error",
+            "dhcp_error" => "sensitive details"
+          }),
+          put_in(report, ["services", "dns"], %{
+            "state" => "error",
+            "dhcp_error" => "dhcp_interface_unavailable"
+          }),
           put_in(report, ["services", "lan4", "dhcp", "client"], "ignored"),
           put_in(report, ["services", "lan4", "dhcp", "offers"], -1),
           put_in(report, ["services", "dns"], observed),

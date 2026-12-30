@@ -169,6 +169,48 @@ defmodule YellowDog.ManagementUI.DhcpLiveTest do
     refute Jason.encode!(Domain.list_audit()) =~ "192.168.1.151"
   end
 
+  test "show pool pressure and storage errors only while the current service is healthy" do
+    {token, report} = connect_worker()
+    :ok = Phoenix.PubSub.subscribe(PubSub, DhcpLeases.topic("lan-node"))
+    {:ok, view, _} = live(build_conn(), "/server/lan-node/dhcpv4")
+    reply(1, "", 0, [])
+    assert render_async(view) =~ "No active leases."
+    refute has_element?(view, "#dhcp-health")
+
+    health = %{
+      "leases" => 90,
+      "offers" => 0,
+      "declined" => 0,
+      "capacity" => 99,
+      "available" => 9,
+      "dropped_packets" => 5,
+      "packets" => 342,
+      "persistence_errors" => 1,
+      "max_latency_us" => 900
+    }
+
+    update = fn observation ->
+      next = put_in(report, ["services", "office-dhcp"], observation)
+      assert {:ok, _} = WorkerConnections.connect(token, next)
+      send(view.pid, :refresh_connection)
+    end
+
+    update.(%{"state" => "running", "dhcp" => health})
+    assert has_element?(view, "#dhcp-health", "Low pool capacity")
+    assert has_element?(view, "#dhcp-health", "Dropped 5")
+    assert has_element?(view, "#dhcp-health", "Lease writes have failed")
+    assert has_element?(view, "#dhcp-health", "900 µs")
+
+    update.(%{"state" => "running", "dhcp" => %{health | "available" => 0, "leases" => 99}})
+    assert has_element?(view, "#dhcp-health", "Dynamic pool exhausted")
+    refute has_element?(view, "#dhcp-health", "Low pool capacity")
+    update.(%{"state" => "error", "dhcp_error" => "dhcp_interface_unavailable"})
+    assert has_element?(view, "#dhcp-lease-status", "Replies paused")
+    refute has_element?(view, "#dhcp-health")
+    refute has_element?(view, "#dhcp-lease-search")
+    refute_received {:dhcp_lease_query, _, _}
+  end
+
   defp connect_worker do
     {:ok, result} = WorkerConnections.rotate("lan-node")
     {:ok, config, _} = DhcpSettings.settings("dhcpv4", settings("dhcpv4"))
@@ -214,6 +256,7 @@ defmodule YellowDog.ManagementUI.DhcpLiveTest do
     }
 
     assert {:ok, _} = WorkerConnections.connect(result["token"], report)
+    {result["token"], report}
   end
 
   defp reply(page, q, total, rows) do

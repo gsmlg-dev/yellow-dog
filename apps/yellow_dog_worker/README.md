@@ -227,6 +227,23 @@ The filesystem must support directory fsync. Files under
 Keep them with the Worker data directory, maintain accurate system time, and
 preserve them across upgrades, service renames, stops and plan rollbacks.
 
+For a running LAN service, the Worker samples carrier, interface index,
+server address and IPv6 link-local availability every second. The first
+failed observation invalidates the listener token. Two matching healthy
+observations allow a fresh binding and multicast join, preserving the writer,
+leases and DUID. The committed plan must still authorize replies. Polling
+can miss a change shorter than the sampling interval. Initial startup still
+requires a valid link. Verify the intended network before reusing a device name.
+
+`capacity` counts dynamic addresses after exclusions and reservations.
+`available` subtracts distinct active leases, offers and declines in that
+space. Per-family counters survive listener repairs and reset when the Worker
+service manager restarts. `packets` counts handler invocations, `dropped_packets`
+counts rejected or failed invocations, `persistence_errors` counts failed lease
+commits and `max_latency_us` is the peak handler time including commit.
+These observations exclude kernel and queue losses. A protocol decision to
+remain silent on a valid message is separate from a handler failure.
+
 A clock step of more than five seconds relative to the runtime's monotonic
 clock suspends replies with `dhcp_clock_changed`. Correct the system clock
 before reloading. Recovery refuses a clock earlier than the last snapshot
@@ -283,9 +300,11 @@ uses namespace root for the release.
 
 The test checks a managed RA from a separate test sender, DHCPv4 broadcast
 and unicast renewal, DHCPv6 multicast and link-local delivery, silence on
-the other link, recovery after SIGKILL and a rollback between two independent
+the other link, address removal, link flaps, same-name interface recreation,
+recovery after SIGKILL and a rollback between two independent
 Worker stores with disjoint address pools. It also checks stock clients with
-address and resolver hooks disabled. These are synthetic LANs. Use the
+address and resolver hooks disabled. These are synthetic LANs. Run the
+[offline lease preflight](../../docs/phase1/dhcp-preflight.md) and the
 [physical acceptance and rollback checklist](../../docs/phase1/native-dhcp-cutover.md)
 before enabling service on a real link.
 

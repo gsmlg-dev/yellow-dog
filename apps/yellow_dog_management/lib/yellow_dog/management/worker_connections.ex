@@ -291,9 +291,12 @@ defmodule YellowDog.Management.WorkerConnections do
   end
 
   defp valid_service_observation?(%{"state" => "running", "dhcp" => counters} = observation)
-       when map_size(observation) == 2 and is_map(counters) and map_size(counters) == 3 do
-    Enum.all?(~w(leases offers declined), &(counters[&1] in 0..8192))
-  end
+       when map_size(observation) == 2,
+       do: ConfigSpec.DhcpReport.valid_counters?(counters)
+
+  defp valid_service_observation?(%{"state" => "error", "dhcp_error" => code} = observation)
+       when map_size(observation) == 2,
+       do: ConfigSpec.DhcpReport.valid_error?(code)
 
   defp valid_service_observation?(_), do: false
 
@@ -368,12 +371,14 @@ defmodule YellowDog.Management.WorkerConnections do
           do: {service["id"], service["desired_state"]}
 
     Enum.all?(reports, fn {id, report} ->
-      not Map.has_key?(report, "dhcp") or Map.has_key?(dhcp, id)
+      (not Map.has_key?(report, "dhcp") and not Map.has_key?(report, "dhcp_error")) or
+        Map.has_key?(dhcp, id)
     end) and
       Enum.all?(dhcp, fn {id, desired} ->
         case reports[id] do
           %{"state" => "running", "dhcp" => _} -> desired == "running"
           %{"state" => "stopped"} = report -> desired == "stopped" and map_size(report) == 1
+          %{"state" => "error", "dhcp_error" => _} -> desired == "running"
           %{"state" => "error"} = report -> map_size(report) == 1
           _ -> false
         end

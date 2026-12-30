@@ -17,6 +17,9 @@ An untested physical link or storage path remains a deployment gate.
   Include server, router and DNS addresses. Use `excluded` only inside the
   dynamic range. Check reservations outside it separately. YellowDog has no
   lease import or automatic conflict probe. If ownership is unclear, stop here.
+- [ ] For OPNsense Kea, run the [offline preflight](dhcp-preflight.md)
+  against the candidate and a fresh, complete inventory. Resolve conflicts
+  and unknown results before serving. Verify that no leases changed after capture.
 - [ ] Prepare a rollback range that excludes all possible new grants. Verify
   clients can reacquire addresses when changing servers. Existing bindings
   from another server may fail to renew.
@@ -30,7 +33,8 @@ An untested physical link or storage path remains a deployment gate.
   Stage both families as `stopped`. For local TOML, change the complete source
   plan and invoke `YellowDog.Worker.reload()` when local runtime access
   is available. The [NixOS module](../deployment/worker-nixos.md) disables
-  Erlang distribution. Use Management for connected changes on that setup.
+  Erlang distribution. Use `systemctl reload yellow-dog-worker` for its
+  standalone plan. Connected Workers accept changes through Management.
   For [Management](../../apps/yellow_dog_management/README.md#native-dhcp), use WSS,
   preview and publish the complete target, then verify applied revision and
   digest. Restarting restores the committed plan. Disconnecting Management

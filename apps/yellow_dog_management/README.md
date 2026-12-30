@@ -495,8 +495,13 @@ When readers are busy, retry later. Pages are independent snapshots, so
 the total may change between reads.
 
 Treat displayed client identifiers, configured reservations and exports as
-private. Keep HTTP query strings out of proxy logs. Only counters and state
-go into routine Worker reports. Management does not persist live lease rows.
+private. Keep HTTP query strings out of proxy logs. Only counters, state
+and allowlisted fault codes go into routine Worker reports. Management does
+not persist live lease rows. The lease panel shows dynamic space separately
+from reserved grants, warns at 10% or less remaining and flags exhaustion
+and storage errors. The counters cover handler traffic since Worker service
+manager startup. Loss of the current binding clears the displayed page and
+capacity figures. An error report cannot authorize live lease reads.
 Pool and reservation configuration is part of the versioned plan. Rolling
 back a plan does not rewind the Worker's lease files.
 

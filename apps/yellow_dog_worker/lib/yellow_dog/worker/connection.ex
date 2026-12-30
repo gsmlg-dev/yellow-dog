@@ -463,15 +463,15 @@ defmodule YellowDog.Worker.Connection do
     }
   end
 
-  defp runtime_report("running", %{
-         applied: %{"type" => type},
-         active: %{leases: count, offers: offers, declined: declined}
-       })
+  defp runtime_report("running", %{applied: %{"type" => type}, active: active})
        when type in ~w(dhcpv4 dhcpv6) do
-    %{
-      "state" => "running",
-      "dhcp" => %{"leases" => count, "offers" => offers, "declined" => declined}
-    }
+    %{"state" => "running", "dhcp" => ConfigSpec.DhcpReport.counters(active)}
+  end
+
+  defp runtime_report("error", %{desired: %{"type" => type}} = service)
+       when type in ~w(dhcpv4 dhcpv6) do
+    reason = get_in(service, [:active, :error]) || service[:error]
+    %{"state" => "error", "dhcp_error" => ConfigSpec.DhcpReport.error(reason)}
   end
 
   defp runtime_report(state, service),

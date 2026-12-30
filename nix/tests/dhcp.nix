@@ -24,6 +24,7 @@ in
       # Create credentials in the guest before starting the actual service.
       systemd.services.yellow-dog-worker.wantedBy = lib.mkForce [];
       networking.hosts."127.0.0.1" = ["management.test"];
+      networking.dhcpcd.denyInterfaces = ["ydlan0"];
       networking.firewall.interfaces.ydlan0.allowedUDPPorts = [67 547];
       # DHCPDISCOVER arrives without a routable source address.
       networking.firewall.checkReversePath = false;
@@ -38,8 +39,8 @@ in
       worker.wait_for_unit("multi-user.target")
       worker.succeed("install -d -m 0700 /run/dhcp-test")
       try:
-          worker.succeed("${python}/bin/python3 -Bu ${fixtures}/dhcp.py ${workerPackage}/bin/yellow_dog_worker", timeout=240)
+          print(worker.succeed("${python}/bin/python3 -Bu ${fixtures}/dhcp.py ${workerPackage}/bin/yellow_dog_worker", timeout=240))
       finally:
-          worker.succeed("journalctl -u yellow-dog-worker --no-pager")
+          print(worker.succeed("journalctl -u yellow-dog-worker --no-pager"))
     '';
   }

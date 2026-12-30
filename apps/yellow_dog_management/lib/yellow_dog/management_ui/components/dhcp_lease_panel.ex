@@ -49,6 +49,9 @@ defmodule YellowDog.ManagementUI.DhcpLeasePanel do
           assigns.target["digest"] != worker["applied_digest"] ->
         {:error, :stale}
 
+      report["state"] == "error" and is_binary(report["dhcp_error"]) ->
+        {:error, report["dhcp_error"]}
+
       report["state"] in ["error", "stopped"] ->
         {:error, :not_running}
 
@@ -138,6 +141,15 @@ defmodule YellowDog.ManagementUI.DhcpLeasePanel do
   defp receive_page(socket, {:ok, {:error, reason}}), do: assign(socket, :error, reason)
   defp receive_page(socket, _), do: assign(socket, :error, :unavailable)
 
+  defp status("dhcp_interface_unavailable"),
+    do: "Replies paused. Check the interface, server address and IPv6 link-local address."
+
+  defp status("dhcp_listener_failed"),
+    do: "DHCP listener unavailable. Check the device and UDP port."
+
+  defp status("dhcp_clock_changed"), do: "Replies paused. Check the Worker clock."
+  defp status("dhcp_commit_failed"), do: "Lease write failed. Check persistent storage."
+  defp status("dhcp_runtime_unavailable"), do: "DHCP runtime unavailable. Check Worker logs."
   defp status(:offline), do: "Worker offline. Current leases are unavailable."
   defp status(:not_running), do: "This DHCP service is not running."
   defp status(:stale), do: "Waiting for a current Worker service report."
@@ -164,6 +176,31 @@ defmodule YellowDog.ManagementUI.DhcpLeasePanel do
             "declined"
           ]}
         </p>
+        <div :if={@counts && @counts["capacity"]} id="dhcp-health">
+          <p>
+            Dynamic addresses available · {@counts["available"]} of {@counts["capacity"]}
+          </p>
+          <p :if={@counts["capacity"] == 0} role="status">
+            No dynamic addresses configured.
+          </p>
+          <p :if={@counts["capacity"] > 0 and @counts["available"] == 0} role="alert">
+            Dynamic pool exhausted. New clients need a free address or a reservation.
+          </p>
+          <p
+            :if={@counts["available"] > 0 and @counts["available"] * 10 <= @counts["capacity"]}
+            role="alert"
+          >
+            Low pool capacity. At most 10% of dynamic addresses remain.
+          </p>
+          <p class="management-help">
+            Since Worker startup · Packets {@counts["packets"]} · Dropped {@counts["dropped_packets"]} · Peak handler time {@counts[
+              "max_latency_us"
+            ]} µs · Lease write failures {@counts["persistence_errors"]}
+          </p>
+          <p :if={@counts["persistence_errors"] > 0} role="alert">
+            Lease writes have failed. Check Worker storage before expanding the pool.
+          </p>
+        </div>
         <form
           :if={@binding}
           id="dhcp-lease-search"

@@ -42,9 +42,23 @@ modules = [
 Erlang release 所需的随机 cookie，并关闭 Erlang distribution。
 无需额外维护 Erlang cookie；此服务配置不启用远程 Erlang RPC。
 
+## 单机配置重载和隔离验收
+
+单机模式下，原子替换 bootstrap 中 `source` 指向的完整 TOML 文件，再执行
+`systemctl reload yellow-dog-worker`。单元通过私有目录
+`/run/yellow-dog-worker`（0700）中的 Unix 套接字发送固定命令。
+Worker 只读取启动时指定的路径，提交成功或配置一致时确认。命令失败或超时后，
+先检查实际状态和日志。重启会优先恢复已提交快照。更改 bootstrap 本身仍需重启。
+
+托管模式不创建本地重载套接字，配置通过 Management 发布。
+在有 KVM 的 x86_64 Linux 主机运行 `nix build --no-link .#checks.x86_64-linux.dhcp`，
+可在一次性 NixOS 虚拟机中验证实际 systemd 单元、双栈客户端、单机重载、
+WSS 测试端下发、回退和失联重启。真实路由器与存储掉电另行验收。
+
 ## 原生 DHCP 上线前检查
 
-两族默认关闭。先在独立测试接口上按[验收和回滚清单](../phase1/native-dhcp-cutover.md)
+两族默认关闭。使用 OPNsense Kea 时，先对配置和导出的旧租约做
+[离线冲突预检](../phase1/dhcp-preflight.md)。在独立测试接口上按[验收和回滚清单](../phase1/native-dhcp-cutover.md)
 核对原有租约、保留地址、地址池边界和唯一分配者。接口应有固定服务地址，
 IPv6 还应有链路本地地址，路由器负责发送 RA。若接口重建或地址变化，重新确认
 绑定并抓包验证，不要仅依赖控制台状态。

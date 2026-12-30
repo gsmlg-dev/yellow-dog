@@ -299,6 +299,37 @@ def exercise_link_faults(rpc, enter, other, active):
     print("PASS link flap and same-name recreation retained both bindings and DUID", flush=True)
 
 
+def preflight(binary, root, original):
+    command = release_command(binary, root)
+    env = dict(PATH=os.environ["PATH"], HOME=str(root), LANG="C.UTF-8",
+               RELEASE_DISTRIBUTION="none", RELEASE_COOKIE=secrets.token_hex(32),
+               ERL_FLAGS="+S 2:2 +A 2")
+    now = int(time.time())
+    inventory = {"captured_at": now}
+    for family, address in zip(("dhcpv4", "dhcpv6"), original):
+        row = {"type": "IA_NA", "address": address, "state": 0, "expire": now + 3500,
+               "valid_lifetime": 3600}
+        grid = {"current": 1, "total": 1, "rowCount": 1, "rows": [row]}
+        inventory[family] = {"leases": grid, "protected": []}
+
+    path = root / "inventory.json"
+    for status, verdict in enumerate(("clear", "conflict", "unknown")):
+        if status == 1:
+            inventory["dhcpv6"]["protected"] = ["fd42:1::101"]
+        elif status == 2:
+            inventory["captured_at"] -= 600
+        path.write_text(json.dumps(inventory))
+        path.chmod(0o644)  # synthetic inputs inside a private per-test directory
+        result = subprocess.run([*command, "eval", "YellowDog.Worker.Dhcp.Preflight.main()",
+                                 root / "plan.toml", path], env=env, text=True, capture_output=True,
+                                timeout=20)
+        assert result.returncode == status, (result.returncode, result.stderr[-500:])
+        assert json.loads(result.stdout)["verdict"] == verdict
+        assert not any(value in result.stdout for value in original[:2])
+        assert not (root / "state").exists()
+    print("PASS packaged offline preflight distinguishes clear, overlap and stale evidence")
+
+
 def exercise(binary, root, enter, other, busybox):
     # Two independent local installations model a non-overlapping handoff.
     old, new = root / "old", root / "new"
@@ -311,6 +342,7 @@ def exercise(binary, root, enter, other, busybox):
     detach(enter, original)
     print("PASS old allocator stopped, both families silent", flush=True)
 
+    preflight(binary, new, original)
     with worker(binary, new, "source") as (proc, rpc):
         client(other, "quiet")
         active = client(enter, "acquire")

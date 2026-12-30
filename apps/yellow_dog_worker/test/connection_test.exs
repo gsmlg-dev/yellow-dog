@@ -132,7 +132,17 @@ defmodule YellowDog.Worker.ConnectionTest do
     assert report["services"] == %{
              "lan4" => %{
                "state" => "running",
-               "dhcp" => %{"leases" => 0, "declined" => 0, "offers" => 0}
+               "dhcp" => %{
+                 "leases" => 0,
+                 "declined" => 0,
+                 "offers" => 0,
+                 "capacity" => 99,
+                 "available" => 99,
+                 "packets" => 0,
+                 "dropped_packets" => 0,
+                 "persistence_errors" => 0,
+                 "max_latency_us" => 0
+               }
              }
            }
 
