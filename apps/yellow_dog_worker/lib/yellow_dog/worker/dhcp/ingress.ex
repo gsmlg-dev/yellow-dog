@@ -5,6 +5,7 @@ defmodule YellowDog.Worker.Dhcp.Ingress do
   alias YellowDog.Worker.Dhcp.Metrics
   alias YellowDog.Worker.OwnedShutdown
 
+  @writer_timeout 5_000
   @servers {0xFF02, 0, 0, 0, 0, 0, 1, 2}
 
   def open(config, gate, metrics, index) do
@@ -35,7 +36,13 @@ defmodule YellowDog.Worker.Dhcp.Ingress do
            execution: :endpoint,
            num_listeners: 1,
            max_packet_size: 4096,
-           runtime_options: [max_key_queue: 64]
+           # An expired Abyss callback retires the endpoint worker and its
+           # queued packets. Let the bounded writer call finish first.
+           runtime_options: [
+             max_key_queue: 64,
+             callback_timeout: @writer_timeout + 500,
+             send_timeout: 1_000
+           ]
          ) do
       {:ok, pid} ->
         with :ok <- await_binding(pid, {ip, port}, 50),
@@ -154,7 +161,7 @@ defmodule YellowDog.Worker.Dhcp.Ingress do
          %{port: port} = state
        ) do
     with true <- enabled?(state),
-         reply <- GenServer.call(state.owner, {:packet, state.token, ip, bytes}, 5_000),
+         reply <- GenServer.call(state.owner, {:packet, state.token, ip, bytes}, @writer_timeout),
          true <- enabled?(state) do
       reply
     else

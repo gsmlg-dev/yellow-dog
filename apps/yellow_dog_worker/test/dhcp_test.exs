@@ -147,6 +147,32 @@ defmodule YellowDog.Worker.DhcpTest do
     assert Ingress.usable?([{:addr, {0xFE80, 0, 0, 0, 0, 0, 0, 1}} | props], @v6)
   end
 
+  test "a slow writer does not discard the next queued client", ctx do
+    manager = manager(ctx)
+    assert %{ready: true, services: services} = ServiceManager.status(manager)
+    writer = services["lan4"].runtime_pid
+    {socket, ip, port} = ctx.c4
+
+    # Emulate a slow lease commit inside the five-second writer budget.
+    # An earlier callback watchdog used to discard the whole endpoint queue.
+    assert {:ok, _} = DHCPv4.Message.decode(exchange(ctx.c4, v4(1)))
+    :ok = :sys.suspend(writer)
+
+    try do
+      :ok = send_packet(ctx.c4, v4(3))
+      :ok = send_packet(ctx.c4, v4(1, 8))
+      assert {:error, :timeout} = :gen_udp.recv(socket, 0, 1_250)
+    after
+      :sys.resume(writer)
+    end
+
+    for type <- [5, 2] do
+      assert {:ok, {^ip, ^port, bytes}} = :gen_udp.recv(socket, 0, 2_000)
+      assert {:ok, message} = DHCPv4.Message.decode(bytes)
+      assert hd(message.options).value == <<type>>
+    end
+  end
+
   test "a changed index revokes the old listener and restores the same dual-stack writer", ctx do
     pid = manager(ctx)
     assert ServiceManager.status(pid).ready
